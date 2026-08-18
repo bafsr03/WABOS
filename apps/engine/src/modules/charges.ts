@@ -1,4 +1,5 @@
 import { one, many, none, getAllSettings } from '../db/index.js';
+import { currentBusinessId } from '../context.js';
 import { bus } from '../events.js';
 import { recordEvent } from './analytics.js';
 import { createSaleFromCharge } from './sales.js';
@@ -294,14 +295,16 @@ export async function setReceiptNotification(id: number, notificationId: number)
   await none('UPDATE receipts SET notification_id = $1 WHERE id = $2', [notificationId, id]);
 }
 
+// Scoped to the current business: another shop verifying the same operation
+// number is none of our business, and must not read as a reused receipt here.
 export async function isOperationNumberUsed(provider: string, operationNumber: string, excludeReceiptId?: number): Promise<boolean> {
   const row = await one(`
     SELECT id FROM receipts
-    WHERE provider = $1 AND operation_number = $2
+    WHERE business_id = $1 AND provider = $2 AND operation_number = $3
       AND outcome IN ('auto_verified','manual_verified')
-      AND id <> $3
+      AND id <> $4
     LIMIT 1
-  `, [provider, operationNumber, excludeReceiptId ?? -1]);
+  `, [currentBusinessId(), provider, operationNumber, excludeReceiptId ?? -1]);
   return row !== undefined;
 }
 

@@ -22,9 +22,10 @@ import { recordEvent } from '../modules/analytics.js';
 
 const ACK_MESSAGE = 'Recibimos tu comprobante, lo estamos validando ✅';
 
-// Postgres raises code 23505 on a unique-constraint violation (our partial
-// idx_receipts_opnum), the async analogue of SQLite's "UNIQUE" error.
-const isUniqueViolation = (err: any) => err?.code === '23505' || String(err?.message ?? '').includes('UNIQUE');
+// Only the partial idx_receipts_opnum means "this operation number is already
+// spent". Any other 23505 raised inside the transaction is a real bug, and must
+// surface as a failed job instead of being reported to the customer as fraud.
+const isOpnumViolation = (err: any) => err?.code === '23505' && err?.constraint === 'idx_receipts_opnum';
 
 function renderTemplate(template: string, charge: Charge): string {
   return template
@@ -191,7 +192,7 @@ async function confirmPaymentAtomically(
   } catch (err: any) {
     const msg = String(err?.message ?? err);
     if (msg.includes('NOTIFICATION_CONSUMED')) return { ok: false, reason: 'notification_already_used' };
-    if (isUniqueViolation(err)) return { ok: false, reason: 'operation_number_reused' };
+    if (isOpnumViolation(err)) return { ok: false, reason: 'operation_number_reused' };
     throw err;
   }
 }
@@ -233,7 +234,7 @@ export async function approveReceipt(receiptId: number): Promise<{ ok: boolean; 
   try {
     await setReceiptOutcome(receipt.id, 'manual_verified', [], charge.id, 'manual');
   } catch (err: any) {
-    if (isUniqueViolation(err)) {
+    if (isOpnumViolation(err)) {
       return { ok: false, error: 'Operation number already used by another verified receipt' };
     }
     throw err;

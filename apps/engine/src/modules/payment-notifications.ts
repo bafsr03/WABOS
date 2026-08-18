@@ -36,7 +36,7 @@ export async function insertNotification(input: {
     INSERT INTO payment_notifications
       (business_id, source, provider, amount, currency, operation_number, sender_name, raw_text, received_at, external_id)
     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
-    ON CONFLICT (source, external_id) DO NOTHING
+    ON CONFLICT (business_id, source, external_id) DO NOTHING
     RETURNING *
   `, [
     currentBusinessId(),
@@ -50,7 +50,7 @@ export async function insertNotification(input: {
     input.receivedAt ?? Math.floor(Date.now() / 1000),
     input.externalId,
   ]);
-  if (!row) return null; // duplicate (source, external_id)
+  if (!row) return null; // duplicate (business_id, source, external_id)
   bus.emitEvent({ type: 'payment.notification', notification: row });
   return row;
 }

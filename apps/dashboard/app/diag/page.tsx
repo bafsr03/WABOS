@@ -24,9 +24,28 @@ const rows: [string, () => string][] = [
   ['-webkit-fill-available', () => measure('-webkit-fill-available')],
   ['inset top', () => measure('env(safe-area-inset-top)')],
   ['inset bottom', () => measure('env(safe-area-inset-bottom)')],
+  ['--nav-inset', () => cssVar('--nav-inset')],
+  ['--nav-clearance', () => cssVar('--nav-clearance')],
+  // The shell box must equal the window on every route: the nav bar is absolute
+  // against it, so if the shell isn't the window, the bar can't be either.
+  ['shell h (want innerH)', () => {
+    const shell = document.querySelector('[data-shell]')?.getBoundingClientRect();
+    return shell ? String(Math.round(shell.height)) : '—';
+  }],
+  // How far the nav pill's bottom edge sits from the bottom of the window. If
+  // this differs between two pages, the bar is being laid out against two
+  // different viewports, not two different stylesheets.
+  ['pill→bottom gap', () => {
+    const pill = document.querySelector('[data-nav-bar] nav')?.getBoundingClientRect();
+    return pill ? String(Math.round(window.innerHeight - pill.bottom)) : 'no bar';
+  }],
   ['standalone', () => String((window.navigator as any).standalone === true || window.matchMedia('(display-mode: standalone)').matches)],
   ['devicePixelRatio', () => String(window.devicePixelRatio)],
 ];
+
+function cssVar(name: string): string {
+  return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || '—';
+}
 
 function measure(value: string): string {
   const el = document.createElement('div');

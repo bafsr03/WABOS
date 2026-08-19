@@ -29,7 +29,12 @@
  * answer. It is appended and removed synchronously, so it never paints.
  *
  * Deliberately reads innerHeight and not visualViewport.height: the keyboard
- * shrinks the visual viewport, and the shell must not resize under it.
+ * shrinks the visual viewport, and the shell must not resize under it. It does
+ * still listen for visualViewport resizes, which is not a contradiction — the
+ * event only re-runs the same keyboard-independent measurement, and a candidate
+ * is taken only when it is TALLER than innerHeight, so the keyboard can never
+ * shrink --app-h. What it buys is the iOS cases where the visual viewport
+ * resizes and the window does not: rotation in standalone, toolbar transitions.
  */
 const SCRIPT = `(function(){try{
 var e=document.documentElement;

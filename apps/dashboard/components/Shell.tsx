@@ -16,7 +16,6 @@ import { StatusDot } from '@/components/ui/primitives';
 import BusinessSwitcher from '@/components/BusinessSwitcher';
 import MobileMenuSheet from '@/components/MobileMenuSheet';
 import InstallPrompt from '@/components/InstallPrompt';
-import NavDebug from '@/components/NavDebug';
 import Tour from '@/components/onboarding/Tour';
 import { TOUR_STEPS } from '@/components/onboarding/steps';
 import { ThemeToggle } from '@/components/ThemeToggle';
@@ -219,6 +218,8 @@ export default function Shell({ children, fill = false }: { children: React.Reac
     // `fixed` bar. `relative` then makes it the containing block for that bar,
     // so the bar is placed against a box the app measured itself instead of
     // against whatever the web view currently calls the viewport.
+    // The 100% fallback differs from the one in globals.css on purpose: body is
+    // already sized there, so a percentage resolves correctly here even with no JS.
     <div data-shell className="relative flex h-[var(--app-h,100%)] overflow-hidden bg-bg text-fg">
       {/* Static sidebar (desktop) */}
       <aside className="relative hidden w-60 shrink-0 border-r border-border lg:block">{sidebar()}</aside>
@@ -243,7 +244,6 @@ export default function Shell({ children, fill = false }: { children: React.Reac
 
       <InstallPrompt />
 
-      <NavDebug />
 
       <Tour steps={TOUR_STEPS} open={tourOpen} onClose={endTour} onFinish={endTour} />
 

@@ -44,7 +44,10 @@ export default function MobileMenuSheet({ open, onClose, groups, activeHref, waS
         <div className="fixed inset-0 z-50 lg:hidden">
           <motion.div className="absolute inset-0 bg-black/40 backdrop-blur-sm dark:bg-black/60" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={onClose} />
           <motion.div
-            className="liquid-glass absolute inset-x-0 bottom-0 flex max-h-[88dvh] flex-col rounded-t-3xl"
+            className="liquid-glass absolute inset-x-0 bottom-0 flex flex-col rounded-t-3xl"
+            // dvh under-reports in the installed iOS app — the whole reason --app-h
+            // is measured — so the sheet is sized against the same number.
+            style={{ maxHeight: 'calc(var(--app-h, 88dvh) * 0.88)' }}
             initial={{ y: '100%' }} animate={{ y: 0 }} exit={{ y: '100%' }} transition={{ type: 'spring', stiffness: 340, damping: 34 }}
             drag="y"
             dragListener={false}
@@ -113,11 +116,10 @@ export default function MobileMenuSheet({ open, onClose, groups, activeHref, waS
                 Cerrar sesión
               </button>
               </div>
-              {/* Temporary. Installed to the home screen there is no address
-                  bar, so this link is the only way to open the screen
-                  diagnostics from inside the app — which is the one place the
-                  numbers mean anything, since standalone is where the layout
-                  differs. Goes away with NavDebug. */}
+              {/* Installed to the home screen there is no address bar, so this
+                  link is the only way to open the screen diagnostics from inside
+                  the app — which is the one place the numbers mean anything,
+                  since standalone is where the layout differs. */}
               <Link href="/diag" onClick={onClose}
                 className="mt-2 block text-center text-[11px] text-subtle">
                 Diagnóstico de pantalla

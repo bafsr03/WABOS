@@ -4,6 +4,14 @@ import { bus } from '../events.js';
 import { recordEvent } from './analytics.js';
 import { createSaleFromCharge } from './sales.js';
 
+// What a charge is for, when the AI raised it from the catalog. NULL on charges
+// created from the dashboard or the API, which know an amount and not much else.
+export interface ChargeItem {
+  productId: number;
+  qty: number;
+  unitPrice?: number;
+}
+
 export interface Charge {
   id: number;
   contact_id: number;
@@ -17,6 +25,7 @@ export interface Charge {
   receipt_id: number | null;
   last_reminded_at: number | null;
   reminder_count: number;
+  items: ChargeItem[] | null;
   created_at: number;
 }
 
@@ -130,13 +139,17 @@ export async function createCharge(input: {
   currency?: string;
   concept?: string;
   dueAt?: number | null;
+  items?: ChargeItem[] | null;
   createdBy?: 'dashboard' | 'ai';
 }): Promise<Charge> {
   const charge = (await one<Charge>(`
-    INSERT INTO charges (business_id, contact_id, amount, currency, concept, due_at, created_by)
-    VALUES ((SELECT business_id FROM contacts WHERE id = $1), $1, $2, $3, $4, $5, $6)
+    INSERT INTO charges (business_id, contact_id, amount, currency, concept, due_at, created_by, items)
+    VALUES ((SELECT business_id FROM contacts WHERE id = $1), $1, $2, $3, $4, $5, $6, $7::jsonb)
     RETURNING *
-  `, [input.contactId, input.amount, input.currency ?? 'PEN', input.concept ?? '', input.dueAt ?? null, input.createdBy ?? 'dashboard']))!;
+  `, [
+    input.contactId, input.amount, input.currency ?? 'PEN', input.concept ?? '', input.dueAt ?? null,
+    input.createdBy ?? 'dashboard', input.items?.length ? JSON.stringify(input.items) : null,
+  ]))!;
   recordEvent('charge.created', { contactId: charge.contact_id, amount: charge.amount, meta: { createdBy: charge.created_by } });
   await emitChargeUpdated(charge.id);
   return charge;

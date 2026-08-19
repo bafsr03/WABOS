@@ -31,7 +31,7 @@ const settings: PaymentSettings = {
 const charge: Charge = {
   id: 1, contact_id: 1, amount: 150, currency: 'PEN', concept: 'Pedido #12',
   status: 'pending', created_by: 'dashboard', due_at: null, paid_at: null, receipt_id: null,
-  last_reminded_at: null, reminder_count: 0,
+  last_reminded_at: null, reminder_count: 0, items: null,
   created_at: Math.floor(NOW.getTime() / 1000),
 };
 

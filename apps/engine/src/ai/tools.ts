@@ -19,6 +19,23 @@ const CREATE_CHARGE_TOOL: Anthropic.Tool = {
       amount: { type: 'number', description: 'Amount to charge, e.g. 50 for S/ 50.00' },
       concept: { type: 'string', description: 'Short description of what is being charged, e.g. "2 polos azules"' },
       due_in_hours: { type: 'number', description: 'Optional: hours from now until the payment is due (used for reminders).' },
+      items: {
+        type: 'array',
+        description:
+          'Optional but strongly preferred: the products behind this amount, so the sale records what was sold ' +
+          'and stock is discounted. Use ONLY product ids you saw in a search_catalog result (the #12 prefix). ' +
+          'Whole units only. If you are not sure which products these are, omit this entirely — a charge without ' +
+          'items still works.',
+        items: {
+          type: 'object',
+          properties: {
+            product_id: { type: 'integer', description: 'The id from search_catalog, e.g. 12 for "#12 Polo rojo".' },
+            qty: { type: 'integer', description: 'How many units, a whole number.' },
+            unit_price: { type: 'number', description: 'Optional: price per unit if it differs from the catalog price.' },
+          },
+          required: ['product_id', 'qty'],
+        },
+      },
     },
     required: ['amount'],
   },
@@ -27,7 +44,9 @@ const CREATE_CHARGE_TOOL: Anthropic.Tool = {
 const BASE_TOOLS: Anthropic.Tool[] = [
   {
     name: 'search_catalog',
-    description: 'Search the business product catalog by name or description. Use it whenever the customer asks about products, prices or availability.',
+    description:
+      'Search the business product catalog by name or description. Use it whenever the customer asks about products, ' +
+      'prices or availability. Each result starts with its product id (#12) — pass those ids to create_charge.',
     input_schema: {
       type: 'object',
       properties: {
@@ -98,6 +117,23 @@ export function buildToolDefinitions(routable: RoutableAgent[], opts: { canCharg
   ];
 }
 
+// The model supplies product ids and quantities; everything else about the line
+// (name, price, cost) is resolved from the catalog when the charge is paid.
+// Whole units only — products.stock is an integer, and adjustStock refuses a
+// fractional delta rather than let the cache drift from the movement history.
+function normalizeChargeItems(raw: unknown): { productId: number; qty: number; unitPrice?: number }[] | null {
+  if (!Array.isArray(raw)) return null;
+  const items = raw.flatMap((entry: any) => {
+    const productId = Number(entry?.product_id);
+    const qty = Number(entry?.qty);
+    if (!Number.isInteger(productId) || productId <= 0) return [];
+    if (!Number.isInteger(qty) || qty <= 0) return [];
+    const unitPrice = Number(entry?.unit_price);
+    return [{ productId, qty, ...(Number.isFinite(unitPrice) && unitPrice >= 0 ? { unitPrice } : {}) }];
+  });
+  return items.length ? items : null;
+}
+
 export interface ToolContext {
   conversation: Conversation & Contact;
   handedOff: boolean;
@@ -112,8 +148,8 @@ export async function executeTool(name: string, input: any, ctx: ToolContext): P
       // Hide out-of-stock items when the product tracks stock, so the AI never
       // offers something the business can't sell. Untracked items (stock NULL or
       // track_stock=0) are always available.
-      const rows = await many<{ name: string; description: string; price: number; currency: string }>(
-        `SELECT name, description, price, currency FROM products
+      const rows = await many<{ id: number; name: string; description: string; price: number; currency: string }>(
+        `SELECT id, name, description, price, currency FROM products
          WHERE business_id = $1 AND active = 1 AND (name ILIKE $2 OR description ILIKE $2)
            AND NOT (track_stock = 1 AND COALESCE(stock, 0) <= 0)
          LIMIT 8`,
@@ -121,7 +157,9 @@ export async function executeTool(name: string, input: any, ctx: ToolContext): P
       );
       recordEvent('catalog.search', { contactId: ctx.conversation.contact_id, meta: { query: String(input.query ?? '').slice(0, 80), hits: rows.length } });
       if (rows.length === 0) return 'No products matched that search (or matching products are out of stock).';
-      return rows.map((p) => `- ${p.name}: ${p.currency} ${p.price.toFixed(2)}${p.description ? ` — ${p.description}` : ''}`).join('\n');
+      // The #id prefix is what create_charge's items expect — without it the AI
+      // has no way to say which products a charge is for.
+      return rows.map((p) => `- #${p.id} ${p.name}: ${p.currency} ${p.price.toFixed(2)}${p.description ? ` — ${p.description}` : ''}`).join('\n');
     }
     case 'search_knowledge': {
       const rows = await searchKnowledge(String(input.query ?? ''));
@@ -153,7 +191,10 @@ export async function executeTool(name: string, input: any, ctx: ToolContext): P
       const dueAt = Number.isFinite(dueInHours) && dueInHours > 0
         ? Math.floor(Date.now() / 1000) + Math.round(dueInHours * 3600)
         : null;
-      const charge = await createCharge({ contactId: ctx.conversation.contact_id, amount, concept, dueAt, createdBy: 'ai' });
+      // Anything malformed is dropped rather than fatal: the customer is waiting
+      // on payment details, and a charge without line detail still works.
+      const items = normalizeChargeItems(input.items);
+      const charge = await createCharge({ contactId: ctx.conversation.contact_id, amount, concept, dueAt, items, createdBy: 'ai' });
       const s = await getPaymentSettings();
       const cur = charge.currency === 'PEN' ? 'S/' : charge.currency;
       const details: string[] = [];

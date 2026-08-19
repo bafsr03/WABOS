@@ -1,8 +1,9 @@
 import type { PoolClient } from 'pg';
 import { one, many, none, tx, getAllSettings } from '../db/index.js';
-import { currentBusinessId } from '../context.js';
+import { currentBusinessId, runWithBusiness } from '../context.js';
 import { recordEvent } from './analytics.js';
 import { adjustStock } from './inventory.js';
+import type { ChargeItem } from './charges.js';
 import { logger } from '../logger.js';
 
 // The register: records completed sales (POS, WhatsApp, AI) and reads them back
@@ -151,12 +152,14 @@ export async function createSale(input: CreateSaleInput): Promise<Sale> {
   return sale;
 }
 
-// Auto-create a lineless sale when a WhatsApp charge is marked paid, so revenue has
-// a single source of truth (POS + WhatsApp). Idempotent via the unique charge_id
-// index — a re-verify of the same charge inserts nothing.
+// Auto-create a sale when a WhatsApp charge is marked paid, so revenue has a
+// single source of truth (POS + WhatsApp). Idempotent: the unique charge_id index
+// means a re-verify inserts nothing, and RETURNING tells us whether this call was
+// the one that inserted — everything after that gate must only run once, or a
+// re-verify would discount stock twice.
 export async function createSaleFromCharge(chargeId: number, method: string): Promise<void> {
-  const charge = await one<{ id: number; contact_id: number; amount: number; currency: string; business_id: number }>(
-    'SELECT id, contact_id, amount, currency, business_id FROM charges WHERE id = $1',
+  const charge = await one<{ id: number; contact_id: number; amount: number; currency: string; business_id: number; items: ChargeItem[] | null }>(
+    'SELECT id, contact_id, amount, currency, business_id, items FROM charges WHERE id = $1',
     [chargeId],
   );
   if (!charge) return;
@@ -165,12 +168,61 @@ export async function createSaleFromCharge(chargeId: number, method: string): Pr
   const { paymentMethods } = await getSalesSettings();
   const feePct = feePctFor(paymentMethods, paymentMethod);
   const feeAmount = round2(charge.amount * feePct / 100);
-  await none(
+  const inserted = await one<{ id: number }>(
     `INSERT INTO sales (business_id, contact_id, channel, subtotal, total, payment_method, fee_pct, fee_amount, net, currency, charge_id, created_by)
      VALUES ($1,$2,'whatsapp',$3,$3,$4,$5,$6,$7,$8,$9,'ai')
-     ON CONFLICT (charge_id) WHERE charge_id IS NOT NULL DO NOTHING`,
+     ON CONFLICT (charge_id) WHERE charge_id IS NOT NULL DO NOTHING
+     RETURNING id`,
     [charge.business_id, charge.contact_id, charge.amount, paymentMethod, feePct, feeAmount, round2(charge.amount - feeAmount), charge.currency, chargeId],
-  ).catch((err) => logger.warn({ err, chargeId }, 'createSaleFromCharge failed'));
+  ).catch((err) => {
+    logger.warn({ err, chargeId }, 'createSaleFromCharge failed');
+    return undefined;
+  });
+  if (!inserted) return; // already recorded, or the insert failed — never touch stock
+
+  if (charge.items?.length) await materializeChargeItems(inserted.id, charge.business_id, charge.items, chargeId);
+}
+
+// Turn the products the AI quoted into real sale lines and stock movements.
+//
+// Deliberately a SEPARATE transaction from the sale insert: the customer has
+// already paid and been told so, so a bad product id or a fractional quantity
+// must cost us the line detail, never the sale or the paid charge. Failure here
+// leaves exactly what we recorded before this existed — a lineless sale, which
+// the dashboard still offers to fix by hand via attachSaleItems.
+async function materializeChargeItems(saleId: number, businessId: number, items: ChargeItem[], chargeId: number): Promise<void> {
+  try {
+    await runWithBusiness(businessId, () => tx(async (client) => {
+      const products = (await client.query<{ id: number; name: string; price: number; cost: number | null }>(
+        'SELECT id, name, price, cost FROM products WHERE business_id = $1 AND id = ANY($2::bigint[])',
+        [businessId, items.map((it) => it.productId)],
+      )).rows;
+      const byId = new Map(products.map((p) => [p.id, p]));
+
+      let costTotal = 0;
+      for (const it of items) {
+        const product = byId.get(it.productId);
+        if (!product) throw new Error(`charge ${chargeId} references unknown product ${it.productId}`);
+        const unitPrice = it.unitPrice ?? product.price;
+        const unitCost = product.cost ?? 0;
+        costTotal += it.qty * unitCost;
+        await client.query(
+          `INSERT INTO sale_items (sale_id, product_id, name, qty, unit_price, unit_cost, line_total)
+           VALUES ($1,$2,$3,$4,$5,$6,$7)`,
+          [saleId, product.id, product.name, it.qty, unitPrice, unitCost, round2(it.qty * unitPrice)],
+        );
+        await adjustStock({
+          productId: product.id, qtyDelta: -it.qty, kind: 'sale', origin: 'ai',
+          unitCost: product.cost ?? null, refType: 'sale', refId: saleId,
+          note: 'Venta cobrada por WhatsApp', createdBy: 'ai',
+        }, client);
+      }
+      // The customer paid the charge amount; lines only tell us what it cost us.
+      await client.query('UPDATE sales SET cost_total = $1 WHERE id = $2', [round2(costTotal), saleId]);
+    }));
+  } catch (err) {
+    logger.warn({ err, chargeId, saleId }, 'charge items could not be recorded — sale stays lineless');
+  }
 }
 
 // Void a completed sale and restore any stock it decremented.

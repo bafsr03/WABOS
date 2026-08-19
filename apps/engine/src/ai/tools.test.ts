@@ -53,6 +53,17 @@ describe('search_catalog stock filter', () => {
     expect(out).toContain('Polo verde');
     expect(out).not.toContain('Polo azul');
   });
+
+  // Without the id in the result the AI has no way to tell create_charge which
+  // products a charge is for, and every WhatsApp sale stays lineless.
+  it('prefixes each result with the product id', async () => {
+    const p = (await db.one<{ id: number }>(
+      `INSERT INTO products (business_id, name, price, active, stock, track_stock) VALUES (1, 'Polo rojo', 30, 1, 5, 1) RETURNING id`,
+    ))!;
+    const ctx = await ctxFor('51999000004@s.whatsapp.net');
+    const out = await tools.executeTool('search_catalog', { query: 'polo' }, ctx);
+    expect(out).toContain(`#${p.id} Polo rojo`);
+  });
 });
 
 describe('create_charge tool', () => {
@@ -64,6 +75,25 @@ describe('create_charge tool', () => {
     expect(pending).toHaveLength(1);
     expect(pending[0].amount).toBe(50);
     expect(pending[0].created_by).toBe('ai');
+  });
+
+  it('records the products behind the amount', async () => {
+    const p = (await db.one<{ id: number }>(
+      `INSERT INTO products (business_id, name, price, active, stock, track_stock) VALUES (1, 'Polo rojo', 25, 1, 5, 1) RETURNING id`,
+    ))!;
+    const ctx = await ctxFor('51999000005@s.whatsapp.net');
+    await tools.executeTool('create_charge', { amount: 50, concept: '2 polos', items: [{ product_id: p.id, qty: 2 }] }, ctx);
+    const [charge] = await charges.listPendingCharges(ctx.conversation.contact_id);
+    expect(charge.items).toEqual([{ productId: p.id, qty: 2 }]);
+  });
+
+  // A malformed items array must never cost the customer their payment details.
+  it('drops unusable items instead of failing the charge', async () => {
+    const ctx = await ctxFor('51999000006@s.whatsapp.net');
+    const out = await tools.executeTool('create_charge', { amount: 50, items: [{ product_id: 'abc', qty: 1.5 }] }, ctx);
+    expect(out).toContain('50.00');
+    const [charge] = await charges.listPendingCharges(ctx.conversation.contact_id);
+    expect(charge.items).toBeNull();
   });
 
   it('rejects a non-positive amount without creating a charge', async () => {

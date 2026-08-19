@@ -144,10 +144,11 @@ describe('createSaleFromCharge', () => {
     expect(rows[0].total).toBe(50);
   });
 
-  // A charge knows an amount, not what was sold. This asserts the gap on purpose:
-  // a WhatsApp sale carries no line items and moves no stock. Do NOT "fix" this by
-  // guessing products — the honest fix is attachSaleItems, tested below.
-  it('records no line items and no stock movement (known gap)', async () => {
+  // A charge created without line detail (dashboard, API, or an AI that only knew
+  // a total) still becomes a lineless sale that moves no stock. That is the honest
+  // fallback, not a bug — do NOT "fix" it by guessing which products were sold.
+  // Such sales are closed by hand with attachSaleItems, tested below.
+  it('records no line items and no stock movement when the charge has none', async () => {
     const contact = await store.upsertContactByJid('51999000009@s.whatsapp.net', 'Cli');
     const charge = (await db.one<{ id: number }>(
       `INSERT INTO charges (business_id, contact_id, amount, currency, concept) VALUES (1,$1,50,'PEN','x') RETURNING id`,
@@ -157,6 +158,69 @@ describe('createSaleFromCharge', () => {
     const sale = (await db.one<{ id: number }>('SELECT id FROM sales WHERE charge_id = $1', [charge.id]))!;
     expect(await db.many('SELECT * FROM sale_items WHERE sale_id = $1', [sale.id])).toHaveLength(0);
     expect(await db.many('SELECT * FROM stock_movements')).toHaveLength(0);
+  });
+
+  // When the AI raised the charge from the catalog, the charge carries the lines
+  // behind the total, so the sale it becomes is a real itemized sale.
+  const chargeWithItems = async (jid: string, items: unknown, amount = 50) => {
+    const contact = await store.upsertContactByJid(jid, 'Cli');
+    return (await db.one<{ id: number }>(
+      `INSERT INTO charges (business_id, contact_id, amount, currency, concept, items)
+       VALUES (1,$1,$2,'PEN','x',$3::jsonb) RETURNING id`,
+      [contact.id, amount, JSON.stringify(items)],
+    ))!;
+  };
+
+  it('materializes the charge items as sale lines, cost and stock', async () => {
+    const p = (await newProduct({ price: 25, cost: 4, stock: 20 }))!;
+    const charge = await chargeWithItems('51999000011@s.whatsapp.net', [{ productId: p.id, qty: 2 }]);
+    await sales.createSaleFromCharge(charge.id, 'yape');
+
+    const sale = (await db.one<{ id: number; total: number; cost_total: number }>('SELECT * FROM sales WHERE charge_id = $1', [charge.id]))!;
+    expect(sale.total).toBe(50);      // the customer paid the charge, not the sum of lines
+    expect(sale.cost_total).toBe(8);
+    const items = await db.many<{ name: string; qty: number; unit_price: number }>('SELECT * FROM sale_items WHERE sale_id = $1', [sale.id]);
+    expect(items).toHaveLength(1);
+    expect(items[0].qty).toBe(2);
+    expect(items[0].unit_price).toBe(25); // fell back to the catalog price
+    expect((await db.one<{ stock: number }>('SELECT stock FROM products WHERE id=$1', [p.id]))!.stock).toBe(18);
+    const moves = await db.many<any>('SELECT * FROM stock_movements');
+    expect(moves).toHaveLength(1);
+    expect(moves[0].origin).toBe('ai');
+    expect(moves[0].kind).toBe('sale');
+  });
+
+  // The gate that matters: a re-verify must not discount the same stock twice.
+  it('discounts stock exactly once when re-verified', async () => {
+    const p = (await newProduct({ price: 25, cost: 4, stock: 20 }))!;
+    const charge = await chargeWithItems('51999000012@s.whatsapp.net', [{ productId: p.id, qty: 2 }]);
+    await sales.createSaleFromCharge(charge.id, 'yape');
+    await sales.createSaleFromCharge(charge.id, 'yape');
+
+    expect(await db.many('SELECT * FROM sales WHERE charge_id = $1', [charge.id])).toHaveLength(1);
+    expect(await db.many('SELECT * FROM stock_movements')).toHaveLength(1);
+    expect((await db.one<{ stock: number }>('SELECT stock FROM products WHERE id=$1', [p.id]))!.stock).toBe(18);
+  });
+
+  // The customer already paid: bad line detail costs us the lines, never the sale.
+  it('falls back to a lineless sale when an item is unusable', async () => {
+    const charge = await chargeWithItems('51999000013@s.whatsapp.net', [{ productId: 999999, qty: 1 }]);
+    await sales.createSaleFromCharge(charge.id, 'yape');
+
+    const sale = (await db.one<{ id: number; total: number }>('SELECT * FROM sales WHERE charge_id = $1', [charge.id]))!;
+    expect(sale.total).toBe(50);
+    expect(await db.many('SELECT * FROM sale_items WHERE sale_id = $1', [sale.id])).toHaveLength(0);
+    expect(await db.many('SELECT * FROM stock_movements')).toHaveLength(0);
+  });
+
+  it('leaves stock alone when a quantity is fractional', async () => {
+    const p = (await newProduct({ stock: 20 }))!;
+    const charge = await chargeWithItems('51999000014@s.whatsapp.net', [{ productId: p.id, qty: 1.5 }]);
+    await sales.createSaleFromCharge(charge.id, 'yape');
+
+    const sale = (await db.one<{ id: number }>('SELECT id FROM sales WHERE charge_id = $1', [charge.id]))!;
+    expect(await db.many('SELECT * FROM sale_items WHERE sale_id = $1', [sale.id])).toHaveLength(0);
+    expect((await db.one<{ stock: number }>('SELECT stock FROM products WHERE id=$1', [p.id]))!.stock).toBe(20);
   });
 });
 
@@ -183,6 +247,22 @@ describe('attachSaleItems', () => {
     expect(moves).toHaveLength(1);
     expect(moves[0].origin).toBe('ai');
     expect(moves[0].kind).toBe('sale');
+  });
+
+  it('refuses a sale that already carries the charge\'s items', async () => {
+    const p = (await newProduct({ price: 25, cost: 4, stock: 20 }))!;
+    const contact = await store.upsertContactByJid('51999000015@s.whatsapp.net', 'Cli');
+    const charge = (await db.one<{ id: number }>(
+      `INSERT INTO charges (business_id, contact_id, amount, currency, concept, items)
+       VALUES (1,$1,50,'PEN','x',$2::jsonb) RETURNING id`,
+      [contact.id, JSON.stringify([{ productId: p.id, qty: 2 }])],
+    ))!;
+    await sales.createSaleFromCharge(charge.id, 'yape');
+    const sale = (await db.one<{ id: number }>('SELECT id FROM sales WHERE charge_id = $1', [charge.id]))!;
+
+    const res = await sales.attachSaleItems(sale.id, [{ productId: p.id, name: p.name, qty: 2, unitPrice: 25, unitCost: 4 }]);
+    expect(res.ok).toBe(false);
+    expect((await db.one<{ stock: number }>('SELECT stock FROM products WHERE id=$1', [p.id]))!.stock).toBe(18);
   });
 
   it('refuses a second assignment so stock is never double-discounted', async () => {

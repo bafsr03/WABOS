@@ -11,7 +11,7 @@ import { Sparkline } from '@/components/ui/Sparkline';
 import type { Analytics } from '@/lib/types';
 
 // Money and the Empleado IA are two different questions, so they get two
-// sections instead of sharing a KPI row. Inventory lives in /inventory.
+// sections instead of sharing a KPI row. Inventory lives in Productos.
 function SectionHeading({ children, className }: { children: React.ReactNode; className?: string }) {
   return (
     <div className={cn('mb-4 flex items-center gap-3', className)}>
@@ -182,7 +182,7 @@ export default function AnalyticsPage() {
               </Card>
             )}
 
-            <Link href="/inventory" className="mt-6 flex items-center gap-2 text-sm text-brand hover:underline">
+            <Link href="/catalog?tab=inventario" className="mt-6 flex items-center gap-2 text-sm text-brand hover:underline">
               <Boxes size={15} /> Ver productos más vendidos, stock y entradas en Inventario
             </Link>
 

@@ -26,7 +26,7 @@ export const TOUR_STEPS: TourStep[] = [
     id: 'catalog',
     target: 'catalog',
     title: 'Arma tu catálogo',
-    body: 'Agrega productos con precio y costo — calculamos tu ganancia automáticamente.',
+    body: 'Agrega productos con precio y costo, y lleva su inventario — calculamos tu ganancia automáticamente.',
     placement: 'right',
   },
   {

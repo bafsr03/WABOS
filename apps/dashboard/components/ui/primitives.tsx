@@ -212,6 +212,61 @@ export function PageBody({ className, children }: { className?: string; children
  * enough of the viewport to look like the page's content rather than a leftover.
  * Empty states nested inside a section keep the compact default.
  */
+/* ---------------- Segmented ----------------
+   One row of mutually exclusive choices. Used both for page-level tabs and for
+   filtering a list, so labels, icons and counts are all optional. The wrapper
+   scrolls horizontally rather than wrapping: on a phone the last option used to
+   fall outside the strip. */
+export function Segmented<T extends string>({ value, onChange, options, size = 'md', className }: {
+  value: T;
+  onChange: (v: T) => void;
+  options: { id: T; label: string; icon?: React.ReactNode; count?: number }[];
+  size?: 'sm' | 'md';
+  className?: string;
+}) {
+  return (
+    <div className={cn('-mx-1 overflow-x-auto px-1 pb-1', className)}>
+      <div className="flex w-max items-center gap-1 rounded-xl border border-border bg-surface-2 p-1">
+        {options.map((o) => {
+          const active = value === o.id;
+          return (
+            <button
+              key={o.id}
+              onClick={() => onChange(o.id)}
+              className={cn(
+                'inline-flex shrink-0 items-center gap-2 rounded-lg font-medium transition',
+                size === 'sm' ? 'px-3 py-1.5 text-xs' : 'px-3.5 py-2 text-sm',
+                active ? 'bg-surface text-fg shadow-[var(--shadow-card)]' : 'text-muted hover:text-fg',
+              )}
+            >
+              {o.icon}
+              {o.label}
+              {o.count !== undefined && (
+                <span className={cn('tabular rounded-full px-1.5 text-xs', active ? 'bg-surface-3 text-muted' : 'text-subtle')}>
+                  {o.count}
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+/* ---------------- Chip ---------------- */
+export function Chip({ active, onClick, children }: { active: boolean; onClick: () => void; children: React.ReactNode }) {
+  return (
+    <button
+      onClick={onClick}
+      className={cn('rounded-full border px-3 py-1 text-xs font-medium transition',
+        active ? 'border-brand bg-brand/10 text-brand' : 'border-border text-muted hover:text-fg')}
+    >
+      {children}
+    </button>
+  );
+}
+
 export function EmptyState({ icon, title, desc, action, tall }: { icon?: React.ReactNode; title: string; desc?: string; action?: React.ReactNode; tall?: boolean }) {
   return (
     <div className={cn('flex flex-col items-center justify-center gap-3 rounded-2xl border border-dashed border-border px-6 py-14 text-center',

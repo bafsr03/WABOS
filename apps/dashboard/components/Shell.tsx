@@ -7,7 +7,7 @@ import { LayoutGroup, motion } from 'framer-motion';
 import {
   LayoutDashboard, MessageCircle, Users, ShoppingBag, Wallet, Megaphone,
   Smartphone, Settings, LogOut, Plus, MoreHorizontal, X, Sparkles, Bot, BookOpen, BarChart3,
-  Receipt, Coins, Boxes, type LucideIcon,
+  Receipt, Coins, type LucideIcon,
 } from 'lucide-react';
 import { api, clearToken, getToken, getStatus, getFlag, setFlag } from '@/lib/api';
 import { connectWs } from '@/lib/ws';
@@ -29,8 +29,7 @@ const NAV: { group: string; items: NavItem[] }[] = [
   { group: 'Operación', items: [
     { href: '/inbox', label: 'Inbox', icon: MessageCircle },
     { href: '/contacts', label: 'Contactos', icon: Users },
-    { href: '/catalog', label: 'Catálogo', icon: ShoppingBag },
-    { href: '/inventory', label: 'Inventario', icon: Boxes },
+    { href: '/catalog', label: 'Productos', icon: ShoppingBag },
     { href: '/knowledge', label: 'Conocimiento', icon: BookOpen },
     { href: '/agents', label: 'Agentes IA', icon: Bot },
     { href: '/voice', label: 'ADN de voz', icon: Sparkles },
@@ -54,7 +53,7 @@ const ALL = NAV.flatMap((g) => g.items);
 const PRIMARY: NavItem[] = [
   { href: '/', label: 'Resumen', icon: LayoutDashboard },
   { href: '/inbox', label: 'Inbox', icon: MessageCircle },
-  { href: '/catalog', label: 'Catálogo', icon: ShoppingBag },
+  { href: '/catalog', label: 'Productos', icon: ShoppingBag },
   { href: '/sales', label: 'Punto de venta', icon: Receipt },
 ];
 // Everything not already in the bar, kept in the sidebar's own groups so the menu

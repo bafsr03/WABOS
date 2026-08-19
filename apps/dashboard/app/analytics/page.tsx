@@ -8,6 +8,7 @@ import { api } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { PageHeader, PageBody, Card, SectionCard, StatCard, Select, EmptyState } from '@/components/ui/primitives';
 import { Sparkline } from '@/components/ui/Sparkline';
+import type { Analytics } from '@/lib/types';
 
 // Money and the Empleado IA are two different questions, so they get two
 // sections instead of sharing a KPI row. Inventory lives in /inventory.
@@ -20,31 +21,6 @@ function SectionHeading({ children, className }: { children: React.ReactNode; cl
   );
 }
 
-interface Analytics {
-  rangeDays: number;
-  revenue: number;
-  netSales: number;
-  fees: number;
-  cogs: number;
-  expenses: number;
-  purchases: number;
-  netProfit: number;
-  channel: 'all' | 'pos' | 'whatsapp' | 'ai';
-  chargesCreated: number;
-  chargesPaid: number;
-  conversionPct: number | null;
-  messagesIn: number;
-  aiReplies: number;
-  handoffs: number;
-  medianResponseSeconds: number | null;
-  revenueByDay: { day: string; amount: number }[];
-  messagesByDay: { day: string; incoming: number; outgoing: number }[];
-  topProducts: { name: string; qty: number; revenue: number }[];
-  salesByMethod: { method: string; total: number; net: number; fees: number; count: number }[];
-  salesByChannel: { channel: string; total: number; net: number; count: number }[];
-  linelessSales: number;
-  topSearches: { query: string; count: number }[];
-}
 
 const METHOD_LABELS: Record<string, string> = { cash: 'Efectivo', yape: 'Yape', plin: 'Plin', card: 'Tarjeta' };
 const CHANNEL_LABELS: Record<string, string> = { pos: 'Tienda (POS)', whatsapp: 'WhatsApp', ai: 'Empleado IA' };

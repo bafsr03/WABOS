@@ -8,10 +8,9 @@ import { cn } from '@/lib/cn';
 import { PageHeader, PageBody, Card, Input, Button, Field, EmptyState } from '@/components/ui/primitives';
 import { useToast } from '@/components/ui/Toast';
 import CashSessionCard, { type CashSession } from '@/components/cash/CashSessionCard';
+import type { CashPosition, DaySummary } from '@/lib/types';
 
 interface Movement { id: number; kind: 'expense' | 'income' | 'adjustment'; amount: number; category: string; note: string; method: string; sold_at: number }
-interface Position { opening: number; hasSession: boolean; status: 'none' | 'open' | 'closed'; cashSales: number; income: number; expenses: number; net: number }
-interface DaySummary { count: number; gross: number; net: number; fees: number; byMethod: { method: string; total: number; count: number }[] }
 interface PayMethod { id: string; label: string }
 interface SessionInfo { day: string; session: CashSession | null; suggestedOpening: number }
 
@@ -19,7 +18,7 @@ const money = (n: number) => `S/ ${n.toLocaleString('es-PE', { minimumFractionDi
 
 export default function CashflowPage() {
   const [movements, setMovements] = useState<Movement[]>([]);
-  const [position, setPosition] = useState<Position | null>(null);
+  const [position, setPosition] = useState<CashPosition | null>(null);
   const [summary, setSummary] = useState<DaySummary | null>(null);
   const [methods, setMethods] = useState<PayMethod[]>([]);
   const [sessionInfo, setSessionInfo] = useState<SessionInfo | null>(null);
@@ -41,7 +40,7 @@ export default function CashflowPage() {
   const qs = day ? `?day=${day}` : '';
   const load = useCallback(() => {
     api<Movement[]>(`/api/cash-movements${qs}`).then(setMovements).catch(() => {});
-    api<Position>(`/api/cash/position${qs}`).then(setPosition).catch(() => {});
+    api<CashPosition>(`/api/cash/position${qs}`).then(setPosition).catch(() => {});
     api<DaySummary>(`/api/sales/day-summary${qs}`).then(setSummary).catch(() => {});
     api<SessionInfo>(`/api/cash/session${qs}`).then(setSessionInfo).catch(() => {});
   }, [qs]);

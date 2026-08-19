@@ -10,6 +10,7 @@ import { cn } from '@/lib/cn';
 import { PageHeader, PageBody, Card, Input, Button, Badge, EmptyState } from '@/components/ui/primitives';
 import { Modal, useConfirm } from '@/components/ui/Modal';
 import { useToast } from '@/components/ui/Toast';
+import type { DaySummary } from '@/lib/types';
 
 // The register, laid out in the order a sale actually happens: ring the items,
 // read the total, pick how they're paying, take the cash, give change. The day's
@@ -20,7 +21,6 @@ interface Product { id: number; name: string; price: number; cost: number | null
 interface PayMethod { id: string; label: string; fee_pct: number }
 interface Line { productId: number | null; name: string; qty: number; unitPrice: number; unitCost: number | null }
 interface Sale { id: number; total: number; net: number; fee_amount: number; payment_method: string; status: string; contact_name: string | null; channel: string; items: { name: string; qty: number; unit_price: number }[] }
-interface DaySummary { count: number; gross: number; net: number; fees: number; byMethod: { method: string; total: number; count: number }[] }
 interface SessionInfo { day: string; session: { status: 'open' | 'closed' } | null }
 
 const money = (n: number) => `S/ ${n.toLocaleString('es-PE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;

@@ -2,6 +2,7 @@ import type { PoolClient } from 'pg';
 import { one, many, pool } from '../db/index.js';
 import { currentBusinessId } from '../context.js';
 import { recordEvent } from './analytics.js';
+import { bus } from '../events.js';
 import { getSalesSettings, dayExpr } from './sales.js';
 
 // The cash ledger: non-sale money movements (daily expenses like water/transport,
@@ -50,6 +51,7 @@ export async function addCashMovement(input: {
      input.category ?? '', input.note ?? '', input.createdBy ?? 'dashboard'],
   )).rows[0] as CashMovement;
   if (input.kind === 'expense') recordEvent('expense.recorded', { amount: row.amount, meta: { category: row.category } });
+  bus.emitEvent({ type: 'register.updated', reason: 'cash' });
   return row;
 }
 

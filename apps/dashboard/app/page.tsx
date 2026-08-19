@@ -2,10 +2,11 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { Wallet, Clock, ShieldCheck, MessageCircle, ArrowUpRight, Plus, QrCode } from 'lucide-react';
+import { Wallet, Clock, ShieldCheck, MessageCircle, ArrowUpRight, Plus, QrCode, Coins, TrendingUp } from 'lucide-react';
 import Shell from '@/components/Shell';
 import { api, getToken } from '@/lib/api';
 import { connectWs } from '@/lib/ws';
+import type { Analytics, CashPosition, DaySummary } from '@/lib/types';
 import { StatCard, PageBody, Card, SectionCard, Badge, Avatar, EmptyState, Button } from '@/components/ui/primitives';
 import { Sparkline, MiniBars } from '@/components/ui/Sparkline';
 import GettingStarted from '@/components/onboarding/GettingStarted';
@@ -15,6 +16,13 @@ interface Charge { id: number; amount: number; currency: string; concept: string
 interface Conversation { id: number; name: string; unread_count: number; last_message: string | null; last_message_at: number }
 
 const DAYS = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
+// The server sends 'YYYY-MM-DD' already bucketed in the business timezone.
+// new Date('2026-08-18') would parse it as UTC and name the wrong weekday in
+// Lima, so build the date from its parts instead.
+const weekday = (day: string) => {
+  const [y, m, d] = day.split('-').map(Number);
+  return DAYS[new Date(y, m - 1, d).getDay()];
+};
 const money = (n: number) => `S/ ${n.toLocaleString('es-PE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const STATUS: Record<string, { label: string; tone: any }> = {
   paid: { label: 'Pagado', tone: 'success' }, review: { label: 'En revisión', tone: 'warn' },
@@ -25,6 +33,9 @@ const STATUS: Record<string, { label: string; tone: any }> = {
 export default function Home() {
   const [charges, setCharges] = useState<Charge[]>([]);
   const [convos, setConvos] = useState<Conversation[]>([]);
+  const [today, setToday] = useState<DaySummary | null>(null);
+  const [cash, setCash] = useState<CashPosition | null>(null);
+  const [week, setWeek] = useState<Analytics | null>(null);
   const [reviewCount, setReviewCount] = useState(0);
   const [businessName, setBusinessName] = useState('');
   const [waConnected, setWaConnected] = useState(false);
@@ -39,6 +50,13 @@ export default function Home() {
     api<Conversation[]>('/api/conversations').then(setConvos).catch(() => {});
     api<any[]>('/api/receipts?outcome=review').then((r) => setReviewCount(r.length)).catch(() => {});
     api<Record<string, string>>('/api/settings').then((s) => setBusinessName(s.business_name || '')).catch(() => {});
+    // Money comes from the register, which already unifies POS and WhatsApp
+    // revenue and buckets days in the business timezone. Reading charges here
+    // would both double-count (a paid charge becomes a sale) and use the
+    // device's idea of midnight.
+    api<DaySummary>('/api/sales/day-summary').then(setToday).catch(() => {});
+    api<CashPosition>('/api/cash/position').then(setCash).catch(() => {});
+    api<Analytics>('/api/analytics?range=7').then(setWeek).catch(() => {});
   }, []);
 
   useEffect(() => {
@@ -46,33 +64,21 @@ export default function Home() {
     load();
     return connectWs((e) => {
       if (e.type === 'wa.status') setWaConnected(e.status === 'connected');
-      if (['charge.updated', 'receipt.review_needed', 'conversation.updated', 'payment.notification'].includes(e.type)) {
+      if (['charge.updated', 'receipt.review_needed', 'conversation.updated', 'payment.notification', 'register.updated'].includes(e.type)) {
         load();
         setSignal((s) => s + 1); // nudge the checklist to re-check its steps
       }
     });
   }, [load, authed]);
 
-  const stats = useMemo(() => {
-    const now = new Date();
-    const startOfDay = (d: Date) => { const x = new Date(d); x.setHours(0, 0, 0, 0); return x.getTime() / 1000; };
-    const todayStart = startOfDay(now);
-    const weekStart = todayStart - 6 * 86400;
-    const paid = charges.filter((c) => c.status === 'paid' && c.paid_at);
-    const today = paid.filter((c) => c.paid_at! >= todayStart).reduce((s, c) => s + c.amount, 0);
-    const week = paid.filter((c) => c.paid_at! >= weekStart).reduce((s, c) => s + c.amount, 0);
-    const daily = Array.from({ length: 7 }, (_, i) => {
-      const dayStart = todayStart - (6 - i) * 86400;
-      return paid.filter((c) => c.paid_at! >= dayStart && c.paid_at! < dayStart + 86400).reduce((s, c) => s + c.amount, 0);
-    });
-    const pending = charges.filter((c) => c.status === 'pending').length;
-    const unread = convos.reduce((s, c) => s + (c.unread_count || 0), 0);
-    return { today, week, daily, pending, unread };
-  }, [charges, convos]);
+  const pending = useMemo(() => charges.filter((c) => c.status === 'pending').length, [charges]);
+  const unread = useMemo(() => convos.reduce((s, c) => s + (c.unread_count || 0), 0), [convos]);
+  const revenueByDay = week?.revenueByDay ?? [];
+  const daily = revenueByDay.map((d) => d.amount);
 
   const recentCharges = useMemo(() => [...charges].sort((a, b) => b.created_at - a.created_at).slice(0, 6), [charges]);
   const topUnread = useMemo(() => convos.filter((c) => c.unread_count > 0).slice(0, 5), [convos]);
-  const hasSales = stats.daily.some((v) => v > 0);
+  const hasSales = daily.some((v) => v > 0);
 
   if (authed === null) return null; // brief: resolving auth on the client
   if (!authed) return <LoginForm />; // logged out → login lives at / (root) for the PWA
@@ -87,33 +93,41 @@ export default function Home() {
 
         <GettingStarted waConnected={waConnected} signal={signal} />
 
-        {/* KPIs */}
+        {/* Money — the same numbers Punto de venta, Caja and Analítica show. */}
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          <StatCard label="Ingresos hoy" value={money(stats.today)} sub={`Esta semana ${money(stats.week)}`}
-            icon={<Wallet size={18} />} chart={hasSales ? <Sparkline data={stats.daily} className="h-full w-full" /> : undefined} />
-          <StatCard label="Cobros pendientes" value={stats.pending} sub={stats.pending ? 'esperando pago' : 'todo al día'}
-            accent={stats.pending ? 'warn' : 'brand'} icon={<Clock size={18} />} />
+          <StatCard label="Ventas hoy" value={money(today?.gross ?? 0)}
+            sub={today?.count ? `${today.count} venta${today.count === 1 ? '' : 's'} · neto ${money(today.net)}` : 'sin ventas todavía'}
+            icon={<Wallet size={18} />} chart={hasSales ? <Sparkline data={daily} className="h-full w-full" /> : undefined} />
+          <StatCard label="Efectivo en caja" value={money(cash?.net ?? 0)}
+            sub={cash?.status === 'closed' ? 'caja cerrada' : cash?.status === 'open' ? `inicio ${money(cash.opening)}` : 'caja sin abrir'}
+            icon={<Coins size={18} />} />
+          <StatCard label="Ganancia neta · 7 días" value={money(week?.netProfit ?? 0)}
+            sub={week ? `ventas ${money(week.revenue)} · costo ${money(week.cogs)}` : '—'}
+            accent={(week?.netProfit ?? 0) < 0 ? 'danger' : 'brand'} icon={<TrendingUp size={18} />} />
+          <StatCard label="Cobros pendientes" value={pending} sub={pending ? 'esperando pago' : 'todo al día'}
+            accent={pending ? 'warn' : 'brand'} icon={<Clock size={18} />} />
+        </div>
+
+        {/* Attention — what's waiting on a person. */}
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <StatCard label="Por revisar" value={reviewCount} sub={reviewCount ? 'comprobantes en cola' : 'sin pendientes'}
             accent={reviewCount ? 'danger' : 'brand'} icon={<ShieldCheck size={18} />} />
-          <StatCard label="Sin leer" value={stats.unread} sub={`${convos.length} conversaciones`}
+          <StatCard label="Sin leer" value={unread} sub={`${convos.length} conversaciones`}
             accent="accent" icon={<MessageCircle size={18} />} />
         </div>
 
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
           {/* Sales chart */}
-          <SectionCard title="Ingresos · últimos 7 días" desc="Pagos confirmados por día" className="lg:col-span-2">
+          <SectionCard title="Ingresos por día" desc="Ventas de tienda y WhatsApp, últimos 7 días" className="lg:col-span-2">
             {hasSales ? (
               <>
-                <MiniBars data={stats.daily} className="h-40 w-full" />
+                <MiniBars data={daily} className="h-40 w-full" />
                 <div className="mt-2 flex justify-between text-[10px] text-subtle">
-                  {stats.daily.map((_, i) => {
-                    const d = new Date((Date.now() / 1000 - (6 - i) * 86400) * 1000);
-                    return <span key={i} className="flex-1 text-center">{DAYS[d.getDay()]}</span>;
-                  })}
+                  {revenueByDay.map((d) => <span key={d.day} className="flex-1 text-center">{weekday(d.day)}</span>)}
                 </div>
               </>
             ) : (
-              <EmptyState icon={<Wallet size={26} />} title="Aún no hay ingresos" desc="Cuando confirmes un cobro aparecerá aquí." />
+              <EmptyState icon={<Wallet size={26} />} title="Aún no hay ingresos" desc="Cuando registres una venta o confirmes un cobro aparecerá aquí." />
             )}
           </SectionCard>
 

@@ -18,7 +18,10 @@ type BaseEvent =
   | { type: 'charge.updated'; charge: unknown }
   | { type: 'receipt.review_needed'; receipt: unknown }
   | { type: 'payment.notification'; notification: unknown }
-  | { type: 'ai.quota_exceeded'; conversationId: number };
+  | { type: 'ai.quota_exceeded'; conversationId: number }
+  // Anything that moves the register: a sale, a void, a cash movement. The
+  // dashboard refetches its money views on this rather than polling.
+  | { type: 'register.updated'; reason: 'sale' | 'void' | 'cash' };
 
 export type WabosEvent = BaseEvent & { businessId?: number };
 

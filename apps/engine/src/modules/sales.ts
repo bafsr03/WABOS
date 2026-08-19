@@ -2,6 +2,7 @@ import type { PoolClient } from 'pg';
 import { one, many, none, tx, getAllSettings } from '../db/index.js';
 import { currentBusinessId, runWithBusiness } from '../context.js';
 import { recordEvent } from './analytics.js';
+import { bus } from '../events.js';
 import { adjustStock } from './inventory.js';
 import type { ChargeItem } from './charges.js';
 import { logger } from '../logger.js';
@@ -149,6 +150,7 @@ export async function createSale(input: CreateSaleInput): Promise<Sale> {
     contactId: sale.contact_id, amount: sale.total,
     meta: { channel: sale.channel, method: sale.payment_method },
   });
+  bus.emitEvent({ type: 'register.updated', reason: 'sale' });
   return sale;
 }
 
@@ -181,6 +183,7 @@ export async function createSaleFromCharge(chargeId: number, method: string): Pr
   if (!inserted) return; // already recorded, or the insert failed — never touch stock
 
   if (charge.items?.length) await materializeChargeItems(inserted.id, charge.business_id, charge.items, chargeId);
+  bus.emitEvent({ type: 'register.updated', reason: 'sale', businessId: charge.business_id });
 }
 
 // Turn the products the AI quoted into real sale lines and stock movements.
@@ -250,6 +253,7 @@ export async function voidSale(id: number): Promise<{ ok: boolean; error?: strin
       }
     }
   });
+  bus.emitEvent({ type: 'register.updated', reason: 'void' });
   return { ok: true };
 }
 
@@ -321,6 +325,7 @@ export async function attachSaleItems(id: number, items: SaleItemInput[]): Promi
     // The sale's money doesn't change — only what it cost us to fulfil it.
     await client.query('UPDATE sales SET cost_total = $1 WHERE id = $2', [costTotal, id]);
   });
+  bus.emitEvent({ type: 'register.updated', reason: 'sale' });
   return { ok: true };
 }
 

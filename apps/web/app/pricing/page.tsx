@@ -10,7 +10,7 @@ import { PricingTable } from './PricingTable';
 
 export const metadata = buildMetadata({
   title: 'Precios',
-  description: 'Planes de WABOS desde S/49 al mes, en soles e IGV incluido. Los planes cambian el volumen, no las funciones. Sin permanencia, cancela cuando quieras.',
+  description: 'Planes de WABOS desde S/29 al mes, en soles e IGV incluido. Los planes cambian el volumen, no las funciones. Sin permanencia, cancela cuando quieras.',
   path: '/pricing',
 });
 

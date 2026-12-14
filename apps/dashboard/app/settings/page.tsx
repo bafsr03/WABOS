@@ -348,9 +348,9 @@ const TIER_META: Record<string, { label: string; blurb: string }> = {
 // (two months free), matching the marketing site. `annualPerMonth` is what to
 // show as the equivalent monthly rate on the annual toggle.
 const SELF_SERVE: { tier: CheckoutTier; monthly: number; annual: number; popular?: boolean }[] = [
-  { tier: 'basico', monthly: 49, annual: 490 },
-  { tier: 'avanzado', monthly: 89, annual: 890, popular: true },
-  { tier: 'pro', monthly: 159, annual: 1590 },
+  { tier: 'basico', monthly: 29, annual: 290 },
+  { tier: 'avanzado', monthly: 69, annual: 690, popular: true },
+  { tier: 'pro', monthly: 139, annual: 1390 },
 ];
 
 // Where the Empresarial "Contáctanos" button points. Override per deployment.

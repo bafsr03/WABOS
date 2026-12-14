@@ -40,7 +40,7 @@ export const PLANS: Plan[] = [
   {
     id: 'basico',
     name: 'Básico',
-    monthly: 49,
+    monthly: 29,
     blurb: 'Para dejar de responder todo a mano.',
     cta: 'Empezar',
     contacts: 1000, agents: 1, products: 200, aiMessages: 1000, numbers: 1,
@@ -50,7 +50,7 @@ export const PLANS: Plan[] = [
   {
     id: 'avanzado',
     name: 'Avanzado',
-    monthly: 89,
+    monthly: 69,
     popular: true,
     blurb: 'Para negocios que ya venden por WhatsApp.',
     cta: 'Empezar',
@@ -62,7 +62,7 @@ export const PLANS: Plan[] = [
   {
     id: 'pro',
     name: 'Pro',
-    monthly: 159,
+    monthly: 139,
     blurb: 'Para operaciones con volumen real.',
     cta: 'Empezar',
     contacts: 20000, agents: 5, products: 5000, aiMessages: 6000, numbers: 2,
@@ -74,7 +74,7 @@ export const PLANS: Plan[] = [
   {
     id: 'enterprise',
     name: 'Empresarial',
-    monthly: 399,
+    monthly: 379,
     from: true,
     blurb: 'Varias sucursales o requisitos a medida.',
     cta: 'Hablemos',

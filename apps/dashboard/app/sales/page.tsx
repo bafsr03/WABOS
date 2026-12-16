@@ -1,14 +1,14 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Search, Plus, Minus, Trash2, X, ShoppingCart, Lock, Tag, ArrowRight } from 'lucide-react';
+import { ShoppingCart, Lock, ArrowRight, History, ChevronRight } from 'lucide-react';
 import Shell from '@/components/Shell';
 import { api } from '@/lib/api';
 import { cn } from '@/lib/cn';
-import { PageHeader, PageBody, Card, Input, Button, Badge, EmptyState } from '@/components/ui/primitives';
-import { Modal, useConfirm } from '@/components/ui/Modal';
+import { PageHeader, PageBody, Card, EmptyState } from '@/components/ui/primitives';
+import { useConfirm } from '@/components/ui/Modal';
 import { useToast } from '@/components/ui/Toast';
 import type { DaySummary } from '@/lib/types';
 import { SearchBar, ProductResults, useProductMatches, pickOnEnter } from '@/components/pos/ProductSearch';
@@ -16,6 +16,10 @@ import CartList from '@/components/pos/CartList';
 import Checkout from '@/components/pos/Checkout';
 import CameraIdentify from '@/components/pos/CameraIdentify';
 import { type Line, type PayMethod, type PosProduct, isOut, lineKey, money, round2, toLine } from '@/components/pos/types';
+import SaleRow from '@/components/sales/SaleRow';
+import SaleDetail from '@/components/sales/SaleDetail';
+import AssignItemsModal from '@/components/sales/AssignItemsModal';
+import type { HistoryPage, HistorySale } from '@/components/sales/types';
 
 // The register, in the order the sketch draws it: find the product (search or
 // camera), see the sale add up, Cobrar, say how they paid, celebrate. The day's
@@ -26,16 +30,17 @@ import { type Line, type PayMethod, type PosProduct, isOut, lineKey, money, roun
 // list, and a floating Cobrar bar stays above the nav bar throughout.
 // Desktop: list on the left, cart on the right, both always visible.
 
-interface Sale { id: number; total: number; net: number; fee_amount: number; payment_method: string; status: string; contact_name: string | null; channel: string; items: { name: string; qty: number; unit_price: number }[] }
 interface SessionInfo { day: string; session: { status: 'open' | 'closed' } | null }
 
 export default function SalesPage() {
   const [products, setProducts] = useState<PosProduct[]>([]);
   const [methods, setMethods] = useState<PayMethod[]>([]);
-  const [sales, setSales] = useState<Sale[]>([]);
+  const [sales, setSales] = useState<HistorySale[]>([]);
+  const [moreToday, setMoreToday] = useState(false);
   const [summary, setSummary] = useState<DaySummary | null>(null);
   const [session, setSession] = useState<SessionInfo | null>(null);
-  const [assigning, setAssigning] = useState<Sale | null>(null);
+  const [assigning, setAssigning] = useState<HistorySale | null>(null);
+  const [openSale, setOpenSale] = useState<HistorySale | null>(null);
   const confirm = useConfirm();
   const toast = useToast();
 
@@ -48,7 +53,8 @@ export default function SalesPage() {
   const matches = useProductMatches(products, query);
 
   const loadSales = useCallback(() => {
-    api<Sale[]>('/api/sales').then(setSales).catch(() => {});
+    api<HistoryPage>('/api/sales/history?range=today&limit=100')
+      .then((r) => { setSales(r.sales); setMoreToday(r.nextCursor !== null); }).catch(() => {});
     api<DaySummary>('/api/sales/day-summary').then(setSummary).catch(() => {});
   }, []);
   const loadProducts = useCallback(() => { api<PosProduct[]>('/api/products').then(setProducts).catch(() => {}); }, []);
@@ -112,24 +118,6 @@ export default function SalesPage() {
   const onRecorded = useCallback(() => { setLines([]); loadSales(); loadProducts(); }, [loadSales, loadProducts]);
   const closeCheckout = useCallback(() => setCheckoutOpen(false), []);
 
-  async function voidSale(s: Sale) {
-    if (!(await confirm({ title: 'Anular venta', message: `Se anulará la venta de ${money(s.total)} y se devolverá el stock.`, confirmLabel: 'Anular', danger: true }))) return;
-    await api(`/api/sales/${s.id}/void`, { method: 'POST' });
-    toast('Venta anulada', 'info');
-    loadSales();
-    loadProducts();
-  }
-
-  async function deleteSale(s: Sale) {
-    try {
-      await api(`/api/sales/${s.id}`, { method: 'DELETE' });
-      toast('Venta eliminada', 'info');
-      loadSales();
-    } catch (err: any) {
-      toast(err.message ?? 'No se pudo eliminar', 'error');
-    }
-  }
-
   const cartCount = round2(lines.reduce((a, l) => a + l.qty, 0));
   const cartTotal = round2(lines.reduce((a, l) => a + l.qty * l.unitPrice, 0));
   // Below `lg`, search mode owns the screen; at `lg` everything shows at once.
@@ -140,7 +128,16 @@ export default function SalesPage() {
       {/* Bottom room for the floating Cobrar bar, which sits above the nav bar. */}
       <PageBody className={cn('max-w-6xl px-4 pt-5 sm:px-6 lg:p-8', cartCount > 0 ? 'pb-24' : 'pb-8')}>
         <div className={cn(offInSearch)}>
-          <PageHeader title="Punto de venta" subtitle="Busca o escanea, cobra, y listo." />
+          <PageHeader
+            title="Punto de venta"
+            subtitle="Busca o escanea, cobra, y listo."
+            actions={
+              <Link href="/sales/history"
+                className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-border bg-surface px-3 text-sm font-medium text-fg shadow-[var(--shadow-card)] transition hover:border-border-strong">
+                <History size={15} className="text-brand" /> Historial
+              </Link>
+            }
+          />
 
           {session && !session.session && (
             <Link
@@ -184,44 +181,25 @@ export default function SalesPage() {
           <DayStrip summary={summary} methods={methods} />
 
           <div className="mt-8">
-            <h2 className="mb-3 text-sm font-semibold text-fg">Ventas de hoy</h2>
+            <div className="mb-3 flex items-center justify-between">
+              <h2 className="text-sm font-semibold text-fg">Ventas de hoy</h2>
+              <Link href="/sales/history" className="inline-flex items-center gap-0.5 text-sm font-medium text-brand hover:underline">
+                Ver historial <ChevronRight size={15} />
+              </Link>
+            </div>
             {sales.length === 0 ? (
               <EmptyState icon={<ShoppingCart size={24} />} title="Sin ventas todavía" desc="Tu primera venta del día aparecerá aquí." />
             ) : (
-              <Card className="divide-y divide-border overflow-hidden">
-                {sales.map((s) => {
-                  const lineless = s.items.length === 0;
-                  const inner = (
-                    <>
-                      <div className="min-w-0 flex-1">
-                        <p className="truncate text-sm font-medium text-fg">
-                          {!lineless ? s.items.map((i) => `${i.qty}× ${i.name}`).join(', ') : (s.channel === 'whatsapp' ? 'Cobro WhatsApp' : 'Venta')}
-                        </p>
-                        <p className="mt-0.5 text-xs text-muted">{s.contact_name ? `${s.contact_name} · ` : ''}{methods.find((m) => m.id === s.payment_method)?.label ?? s.payment_method}</p>
-                      </div>
-                      {s.channel === 'whatsapp' && <Badge tone="neutral">WhatsApp</Badge>}
-                      {/* A lineless sale never touched stock. Offer the fix instead of guessing. */}
-                      {lineless && s.status !== 'void' && (
-                        <Button variant="ghost" size="sm" onClick={() => setAssigning(s)} title="Esta venta no descontó stock">
-                          <Tag size={14} /> Asignar productos
-                        </Button>
-                      )}
-                      {s.status === 'void' ? <Badge tone="danger">Anulada</Badge> : (
-                        <button onClick={() => voidSale(s)} title="Anular" className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-subtle transition hover:bg-danger/12 hover:text-danger"><X size={15} /></button>
-                      )}
-                      <div className="w-24 shrink-0 text-right">
-                        <p className="tabular text-sm font-semibold text-fg">{money(s.total)}</p>
-                        {s.fee_amount > 0 && <p className="tabular text-xs text-muted">neto {money(s.net)}</p>}
-                      </div>
-                    </>
-                  );
-                  if (s.status !== 'void') {
-                    return <div key={s.id} className="flex items-center gap-4 px-4 py-3">{inner}</div>;
-                  }
-                  // Voided sales: swipe left to reveal a "Eliminar" button, then tap it to hard-delete.
-                  return <VoidSaleRow key={s.id} onDelete={() => deleteSale(s)}>{inner}</VoidSaleRow>;
-                })}
-              </Card>
+              <>
+                <Card className="divide-y divide-border overflow-hidden">
+                  {sales.map((s) => <SaleRow key={s.id} sale={s} methods={methods} onOpen={setOpenSale} />)}
+                </Card>
+                {moreToday && (
+                  <Link href="/sales/history?range=today" className="mt-2 block py-2 text-center text-sm font-medium text-brand hover:underline">
+                    Ver todas las ventas de hoy
+                  </Link>
+                )}
+              </>
             )}
           </div>
         </div>
@@ -244,6 +222,16 @@ export default function SalesPage() {
         onClose={() => setCameraOpen(false)}
         onAdd={addLine}
         onSearch={(text) => { setCameraOpen(false); setQuery(text); setSearching(true); }}
+        toast={toast}
+      />
+
+      <SaleDetail
+        sale={openSale}
+        methods={methods}
+        today={session?.day}
+        onClose={() => setOpenSale(null)}
+        onChanged={() => { loadSales(); loadProducts(); }}
+        onAssign={(s) => { setOpenSale(null); setAssigning(s); }}
         toast={toast}
       />
 
@@ -313,141 +301,5 @@ function CobrarBar({ count, total, hidden, onOpen }: { count: number; total: num
         </motion.div>
       )}
     </AnimatePresence>
-  );
-}
-
-/* ------------------------------------------------------------ Void sale row */
-
-// A voided sale row: swipe left to reveal the "Eliminar" button, tap it to delete.
-// Deletion is deliberately a two-step (swipe → tap) so it never fires by accident.
-const REVEAL = 104;
-function VoidSaleRow({ children, onDelete }: { children: React.ReactNode; onDelete: () => void }) {
-  const [open, setOpen] = useState(false);
-  return (
-    <div className="relative overflow-hidden">
-      <button
-        onClick={onDelete}
-        aria-label="Eliminar"
-        className="absolute inset-y-0 right-0 flex items-center gap-1.5 bg-danger px-5 text-sm font-medium text-white"
-      >
-        <Trash2 size={16} /> Eliminar
-      </button>
-      <motion.div
-        drag="x"
-        dragConstraints={{ left: -REVEAL, right: 0 }}
-        dragElastic={0.06}
-        animate={{ x: open ? -REVEAL : 0 }}
-        transition={{ type: 'spring', stiffness: 500, damping: 42 }}
-        onDragEnd={(_, info) => setOpen(info.offset.x < -REVEAL / 2)}
-        className="relative flex cursor-grab items-center bg-surface px-4 py-3 active:cursor-grabbing"
-      >
-        {/* Dim only the content (bg stays opaque so the red button never bleeds through). */}
-        <div className="flex flex-1 items-center gap-4 opacity-60">{children}</div>
-      </motion.div>
-    </div>
-  );
-}
-
-/* ------------------------------------------------- Assign products to a sale */
-
-// WhatsApp/AI charges become sales with no products attached: real money, but no
-// stock moved and no cost recorded. Rather than guessing what was sold, this asks.
-function AssignItemsModal({ sale, products, onClose, onSaved }: {
-  sale: Sale | null;
-  products: PosProduct[];
-  onClose: () => void;
-  onSaved: () => void;
-}) {
-  const [picked, setPicked] = useState<Line[]>([]);
-  const [q, setQ] = useState('');
-  const [saving, setSaving] = useState(false);
-  const toast = useToast();
-
-  useEffect(() => { setPicked([]); setQ(''); }, [sale?.id]);
-
-  const matches = useMemo(() => {
-    const needle = q.trim().toLowerCase();
-    if (!needle) return [];
-    return products.filter((p) => p.active && `${p.name} ${p.sku ?? ''}`.toLowerCase().includes(needle)).slice(0, 6);
-  }, [products, q]);
-
-  const total = round2(picked.reduce((a, l) => a + l.qty * l.unitPrice, 0));
-
-  async function save() {
-    if (!sale || picked.length === 0 || saving) return;
-    setSaving(true);
-    try {
-      await api(`/api/sales/${sale.id}/items`, {
-        method: 'POST',
-        body: JSON.stringify({ items: picked.map((l) => ({ productId: l.productId, name: l.name, qty: l.qty, unitPrice: l.unitPrice, unitCost: l.unitCost })) }),
-      });
-      toast('Productos asignados · stock descontado', 'success');
-      onSaved();
-    } catch (err: any) {
-      toast(err.message ?? 'No se pudo asignar', 'error');
-    } finally { setSaving(false); }
-  }
-
-  return (
-    <Modal open={sale !== null} onClose={onClose} title="Asignar productos a la venta">
-      <div className="space-y-4">
-        <p className="text-sm text-muted">
-          Esta venta de <span className="tabular font-medium text-fg">{money(sale?.total ?? 0)}</span> se cobró por WhatsApp sin detalle.
-          Indica qué se entregó para descontar el stock.
-        </p>
-
-        <div className="relative">
-          <Search size={16} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-subtle" />
-          <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar producto…" className="pl-10" />
-          {matches.length > 0 && (
-            <div className="absolute z-10 mt-1 w-full overflow-hidden rounded-xl border border-border bg-surface shadow-[var(--shadow-card)]">
-              {matches.map((p) => (
-                <button
-                  key={p.id}
-                  onClick={() => {
-                    setQ('');
-                    setPicked((prev) => prev.some((l) => l.productId === p.id)
-                      ? prev
-                      : [...prev, { productId: p.id, name: p.name, qty: 1, unitPrice: p.price, unitCost: p.cost }]);
-                  }}
-                  className="flex w-full items-center justify-between px-3.5 py-2.5 text-left text-sm hover:bg-surface-2"
-                >
-                  <span className="truncate text-fg">{p.name}</span>
-                  <span className="tabular ml-3 shrink-0 text-xs text-muted">{money(p.price)}</span>
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
-
-        {picked.length > 0 && (
-          <div className="space-y-2">
-            {picked.map((l, i) => (
-              <div key={l.productId ?? i} className="flex items-center gap-2 rounded-lg bg-surface-2 p-2">
-                <p className="min-w-0 flex-1 truncate text-sm text-fg">{l.name}</p>
-                <div className="flex items-center gap-1">
-                  <button onClick={() => setPicked((prev) => prev.flatMap((x, idx) => idx === i ? (x.qty <= 1 ? [] : [{ ...x, qty: x.qty - 1 }]) : [x]))}
-                    className="grid h-7 w-7 place-items-center rounded-md border border-border text-muted hover:text-fg"><Minus size={13} /></button>
-                  <span className="tabular w-6 text-center text-sm">{l.qty}</span>
-                  <button onClick={() => setPicked((prev) => prev.map((x, idx) => idx === i ? { ...x, qty: x.qty + 1 } : x))}
-                    className="grid h-7 w-7 place-items-center rounded-md border border-border text-muted hover:text-fg"><Plus size={13} /></button>
-                </div>
-                <span className="tabular w-16 text-right text-sm font-medium text-fg">{money(l.qty * l.unitPrice)}</span>
-              </div>
-            ))}
-            {sale && Math.abs(total - sale.total) > 0.01 && (
-              <p className="text-xs text-muted">
-                Los productos suman {money(total)} y la venta fue {money(sale.total)}. El monto cobrado no cambia — solo se registra qué salió del inventario.
-              </p>
-            )}
-          </div>
-        )}
-
-        <div className="flex justify-end gap-2">
-          <Button variant="secondary" onClick={onClose}>Cancelar</Button>
-          <Button onClick={save} disabled={picked.length === 0 || saving}>{saving ? 'Guardando…' : 'Asignar y descontar'}</Button>
-        </div>
-      </div>
-    </Modal>
   );
 }

@@ -1,7 +1,8 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { Coins, ArrowDownCircle, ArrowUpCircle, Plus } from 'lucide-react';
+import Link from 'next/link';
+import { Coins, ArrowDownCircle, ArrowUpCircle, Plus, ChevronRight } from 'lucide-react';
 import Shell from '@/components/Shell';
 import { api } from '@/lib/api';
 import { cn } from '@/lib/cn';
@@ -92,6 +93,13 @@ export default function CashflowPage() {
             {summary?.byMethod.map((m) => (
               <Row key={m.method} label={methodLabel(m.method)} value={money(m.total)} indent muted />
             ))}
+            {/* The amounts say how much; the history says what. */}
+            {summary && summary.count > 0 && sessionInfo && (
+              <Link href={`/sales/history?day=${sessionInfo.day}`}
+                className="ml-3 inline-flex items-center gap-0.5 py-0.5 text-xs font-medium text-brand hover:underline">
+                Ver qué se vendió <ChevronRight size={13} />
+              </Link>
+            )}
             {position && position.income > 0 && <Row label="Ingresos extra" value={money(position.income)} tone="income" />}
             {position && position.expenses > 0 && <Row label="Gastos" value={`−${money(position.expenses)}`} tone="expense" />}
             <div className="mt-2 flex items-center justify-between border-t border-border pt-3 text-base font-semibold text-fg">

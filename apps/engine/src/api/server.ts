@@ -34,6 +34,7 @@ import { remindNow } from '../workers/collections.js';
 import { insertNotification, listNotifications } from '../modules/payment-notifications.js';
 import { getAnalytics } from '../modules/analytics.js';
 import { createSale, voidSale, deleteSale, listSales, getDaySummary, getSalesSettings, attachSaleItems } from '../modules/sales.js';
+import { listSalesHistory, getSalesHistorySummary } from '../modules/sales-history.js';
 import {
   addCashMovement, listCashMovements, getCashPosition,
   getCashSession, suggestOpeningAmount, openCashDay, closeCashDay, reopenCashDay,
@@ -1138,6 +1139,24 @@ ${body.telefono ? `<tr><td><b>Teléfono</b></td><td>${esc(body.telefono)}</td></
     const { day, channel } = dayChannelQuery.parse(req.query ?? {});
     return getDaySummary(day ?? await todayInBusinessTz(), { channel });
   });
+
+  // Sales history across days: what was sold, not only how much. The list pages
+  // by cursor; the summary carries the period's totals, per-day and per-product.
+  const historyQuery = z.object({
+    range: z.enum(['today', 'yesterday', '7d', '30d', 'all']).optional(),
+    day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    q: z.string().max(100).optional(),
+    method: z.string().max(40).optional(),
+    channel: salesChannel.optional(),
+  });
+  app.get('/api/sales/history', async (req) => {
+    const { cursor, limit, ...filter } = historyQuery.extend({
+      cursor: z.string().max(40).optional(),
+      limit: z.coerce.number().int().min(1).max(100).optional(),
+    }).parse(req.query ?? {});
+    return listSalesHistory(filter, { cursor, limit });
+  });
+  app.get('/api/sales/history/summary', async (req) => getSalesHistorySummary(historyQuery.parse(req.query ?? {})));
 
   app.post('/api/sales', async (req, reply) => {
     const body = z.object({

@@ -2,13 +2,14 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { ArrowLeft, Tag, ChevronRight, X, Banknote, CreditCard, Landmark, Wallet, Check, Loader2, Pencil } from 'lucide-react';
+import { ArrowLeft, Tag, ChevronRight, X, Check, Loader2, Pencil } from 'lucide-react';
 import Portal from '@/components/ui/Portal';
 import { Segmented } from '@/components/ui/primitives';
 import { api } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import NumPad, { amountOf, useNumKeys } from './NumPad';
 import SaleSuccess, { type SaleResult } from './SaleSuccess';
+import MethodIcon from './MethodIcon';
 import { type Line, type PayMethod, money, round2, useIsDesktop } from './types';
 
 // The checkout, as a payment gateway: one screen that says how much, takes an
@@ -294,18 +295,6 @@ function QuickChip({ active, onClick, children }: { active: boolean; onClick: ()
       {children}
     </button>
   );
-}
-
-// Colored initials for the wallets, icons for the rest — never brand logos.
-function MethodIcon({ method }: { method: PayMethod }) {
-  const key = `${method.id} ${method.label}`.toLowerCase();
-  const tile = 'grid h-10 w-10 shrink-0 place-items-center rounded-xl text-base font-bold';
-  if (method.id === 'cash' || key.includes('efectivo')) return <span className={cn(tile, 'bg-success/12 text-success')}><Banknote size={20} /></span>;
-  if (key.includes('yape')) return <span className={cn(tile, 'text-white')} style={{ background: '#742284' }}>Y</span>;
-  if (key.includes('plin')) return <span className={cn(tile, 'text-white')} style={{ background: '#00a19b' }}>P</span>;
-  if (method.id === 'card' || key.includes('tarjeta')) return <span className={cn(tile, 'bg-brand/10 text-brand')}><CreditCard size={20} /></span>;
-  if (key.includes('transfer')) return <span className={cn(tile, 'bg-info/10 text-info')}><Landmark size={20} /></span>;
-  return <span className={cn(tile, 'bg-surface-2 text-muted')}><Wallet size={20} /></span>;
 }
 
 function DiscountPanel({ subtotal, initial, safeBottom, onApply, onRemove, onClose }: {

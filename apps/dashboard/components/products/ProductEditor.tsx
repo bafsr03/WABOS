@@ -254,9 +254,17 @@ export default function ProductEditor({ product, products, categories, onClose, 
               <p className="mt-1 text-xs text-subtle">Para calcular tu ganancia.</p>
             </Field>
           </div>
-          {Number(price) > 0 && Number(cost) > 0 && (
-            <p className="text-xs text-muted">Ganancia por unidad: <span className="font-medium text-success">S/ {(Number(price) - Number(cost)).toFixed(2)}</span> ({Math.round(((Number(price) - Number(cost)) / Number(price)) * 100)}% margen)</p>
-          )}
+          {Number(price) > 0 && Number(cost) > 0 && (() => {
+            // Selling below cost is a loss, not a gain: say so, in red.
+            const profit = Number(price) - Number(cost);
+            const margin = Math.round((profit / Number(price)) * 100);
+            if (profit < 0) return (
+              <p className="text-xs text-danger">Pérdida por unidad: <span className="font-medium">S/ {Math.abs(profit).toFixed(2)}</span> — el precio está por debajo del costo.</p>
+            );
+            return (
+              <p className="text-xs text-muted">Ganancia por unidad: <span className={cn('font-medium', profit > 0 ? 'text-success' : 'text-fg')}>S/ {profit.toFixed(2)}</span> ({margin}% margen)</p>
+            );
+          })()}
           <div className="grid grid-cols-2 gap-4">
             <Field label="Categoría" hint="Opcional — agrupa y filtra en catálogo y venta.">
               <Input value={category} onChange={(e) => setCategory(e.target.value)} placeholder="Ej. Polos" list="catalog-categories" />

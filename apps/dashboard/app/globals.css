@@ -371,3 +371,14 @@ h1, h2, h3, .font-display { font-family: var(--font-display); letter-spacing: -0
     font: 600 15px/1.4 var(--font-inter, system-ui), sans-serif; text-align: center;
   }
 }
+
+/* Phones: every text field at 16px. iOS zooms the page into any field smaller
+   than that when it gets focus — one more way the layout "jumps" on tap. Sits
+   outside the Tailwind layers on purpose, so it beats text-sm/text-xs. */
+@media (pointer: coarse) {
+  input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]),
+  textarea,
+  select {
+    font-size: 16px;
+  }
+}

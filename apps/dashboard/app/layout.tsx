@@ -6,6 +6,7 @@ import { ConfirmProvider } from '@/components/ui/Modal';
 import ServiceWorkerRegister from '@/components/ServiceWorkerRegister';
 import NativeBridge from '@/components/NativeBridge';
 import OrientationLock from '@/components/OrientationLock';
+import KeyboardGuard from '@/components/KeyboardGuard';
 import { ThemeProvider } from '@/components/ThemeProvider';
 import { ThemeScript } from '@/components/ThemeScript';
 import { ViewportScript } from '@/components/ViewportScript';
@@ -76,6 +77,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <ServiceWorkerRegister />
         <NativeBridge />
         <OrientationLock />
+        <KeyboardGuard />
       </body>
     </html>
   );

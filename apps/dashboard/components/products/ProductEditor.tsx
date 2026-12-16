@@ -164,7 +164,10 @@ export default function ProductEditor({ product, categories, onClose, onSaved, o
         {/* Detalles */}
         <Card className="space-y-4 p-4">
           <Field label="Título del producto">
-            <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Ej. Polo oversize algodón" autoFocus />
+            {/* Only for a new product, and only with a mouse: on a phone, opening a
+                product to look at it or add stock must not throw the keyboard up. */}
+            <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Ej. Polo oversize algodón"
+              autoFocus={isNew && typeof window !== 'undefined' && window.matchMedia('(hover: hover) and (pointer: fine)').matches} />
           </Field>
           <Field label="Descripción" hint="Tallas, colores, materiales…">
             <Textarea value={description} onChange={(e) => setDescription(e.target.value)} rows={4} placeholder="Describe tu producto para que el Empleado IA lo recomiende mejor." />

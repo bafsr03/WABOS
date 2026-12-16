@@ -52,6 +52,8 @@ import {
   hasActiveStyleAnalysis, applyStyleProfile,
 } from '../modules/style.js';
 import { isAnalyzerAvailable } from '../ai/style-analyzer.js';
+import { isIdentifierAvailable, identifyProduct, type CatalogEntry } from '../ai/product-identifier.js';
+import { recordAiUsage } from '../modules/usage.js';
 import {
   createImport, getLatestImport, getActiveImport, stopImport, startOnDemandBackfill,
 } from '../modules/history-import.js';
@@ -1153,6 +1155,33 @@ ${body.telefono ? `<tr><td><b>Teléfono</b></td><td>${esc(body.telefono)}</td></
     }).parse(req.body);
     const sale = await createSale({ ...body, channel: 'pos' });
     return reply.code(201).send(sale);
+  });
+
+  // The register's camera: a photo of one product → which catalog item it is.
+  // Candidates are ids only; the dashboard already holds the product rows.
+  app.post('/api/pos/identify', async (req, reply) => {
+    const body = z.object({
+      image: z.string().min(1).max(4 * 1024 * 1024), // base64, no data: URI prefix
+      mime: z.string().default('image/jpeg'),
+    }).parse(req.body);
+    if (!isIdentifierAvailable()) {
+      return reply.code(409).send({ error: 'La IA no está configurada (falta ANTHROPIC_API_KEY)' });
+    }
+    const catalog = await many<CatalogEntry>(
+      `SELECT id, name, sku, category FROM products
+        WHERE business_id = $1 AND active = 1 ORDER BY name LIMIT 2000`,
+      [currentBusinessId()],
+    );
+    if (catalog.length === 0) return { candidates: [], code: null, description: '' };
+    try {
+      const { usage, ...result } = await identifyProduct(body.image, body.mime, catalog);
+      // Tokens only: a scan is metered for cost, never against the auto-reply cap.
+      await recordAiUsage({ inputTokens: usage.inputTokens, outputTokens: usage.outputTokens }).catch(() => {});
+      return result;
+    } catch (err) {
+      logger.error({ err }, 'product identification failed');
+      return reply.code(502).send({ error: 'No se pudo identificar el producto. Intenta otra vez.' });
+    }
   });
 
   // Assign products to a lineless WhatsApp/AI sale, so it finally moves stock.

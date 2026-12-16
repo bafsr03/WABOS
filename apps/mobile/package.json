@@ -4,13 +4,14 @@
   "private": true,
   "description": "WABOS native shell (Capacitor) — wraps the dashboard as installable iOS/Android apps with native push.",
   "scripts": {
-    "sync": "cap sync",
-    "add:ios": "cap add ios",
-    "add:android": "cap add android",
+    "sync": "cap sync && node scripts/native-permissions.mjs",
+    "add:ios": "cap add ios && node scripts/native-permissions.mjs",
+    "add:android": "cap add android && node scripts/native-permissions.mjs",
     "open:ios": "cap open ios",
     "open:android": "cap open android",
     "run:ios": "cap run ios",
-    "run:android": "cap run android"
+    "run:android": "cap run android",
+    "permissions": "node scripts/native-permissions.mjs"
   },
   "dependencies": {
     "@capacitor/android": "^8.4.2",

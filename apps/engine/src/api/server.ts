@@ -65,6 +65,7 @@ import {
   createStockEntry, voidStockEntry, listStockEntries, getStockEntry,
 } from '../modules/inventory.js';
 import { getKardex, getRestockInsights, setMinStock } from '../modules/kardex.js';
+import { suggestSku, findSkuOwner, type SkuProduct } from '../modules/sku.js';
 import { isStorageConfigured, uploadProductImage } from '../modules/storage.js';
 import fs from 'node:fs';
 
@@ -657,6 +658,31 @@ ${body.telefono ? `<tr><td><b>Teléfono</b></td><td>${esc(body.telefono)}</td></
   // ---- catalog ----------------------------------------------------------------
   app.get('/api/products', async () => many('SELECT * FROM products WHERE business_id = $1 ORDER BY created_at DESC', [currentBusinessId()]));
 
+  // SKUs: the next consecutive code of a category's series (BWL012 → BWL013),
+  // so nobody has to look up where they left off. See modules/sku.ts.
+  const skuCatalog = () => many<SkuProduct & { name: string }>(
+    "SELECT id, name, sku, category FROM products WHERE business_id = $1", [currentBusinessId()]);
+  // One code, one product: the POS and the camera resolve a code to the first
+  // product that has it, so a second one would be unreachable by code.
+  const skuConflict = async (sku: string | null | undefined, excludeId?: number) => {
+    if (!sku?.trim()) return null;
+    const owner = findSkuOwner(sku, await skuCatalog(), excludeId);
+    return owner ? { error: `El código ${sku.trim()} ya lo usa «${owner.name}».`, code: 'SKU_TAKEN', productId: owner.id } : null;
+  };
+
+  app.get('/api/products/next-sku', async (req) => {
+    const q = z.object({
+      category: z.string().max(120).default(''),
+      exclude: z.coerce.number().int().positive().optional(),
+    }).parse(req.query ?? {});
+    const products = await skuCatalog();
+    return {
+      ...suggestSku(q.category, products, { excludeId: q.exclude }),
+      // A shop that has never used codes gets an offer, not an auto-filled field.
+      usesSkus: products.some((p) => p.id !== q.exclude && !!p.sku?.trim()),
+    };
+  });
+
   app.post('/api/products', async (req, reply) => {
     const body = z.object({
       name: z.string().min(1),
@@ -671,6 +697,8 @@ ${body.telefono ? `<tr><td><b>Teléfono</b></td><td>${esc(body.telefono)}</td></
       imagePath: z.string().nullable().optional(),
     }).parse(req.body);
     await assertWithinLimit('products'); // tier cap (402 PLAN_LIMIT when exceeded)
+    const taken = await skuConflict(body.sku);
+    if (taken) return reply.code(409).send(taken);
     const row = await one<any>(
       'INSERT INTO products (business_id, name, description, price, currency, cost, sku, category, stock, track_stock, image_path) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING *',
       [currentBusinessId(), body.name, body.description, body.price, body.currency, body.cost ?? null, body.sku ?? null, body.category ?? '', body.stock ?? null, body.trackStock ? 1 : 0, body.imagePath ?? null]);
@@ -686,7 +714,7 @@ ${body.telefono ? `<tr><td><b>Teléfono</b></td><td>${esc(body.telefono)}</td></
     return reply.code(201).send(row);
   });
 
-  app.patch('/api/products/:id', async (req) => {
+  app.patch('/api/products/:id', async (req, reply) => {
     const id = Number((req.params as any).id);
     const body = z.object({
       name: z.string().optional(),
@@ -703,6 +731,12 @@ ${body.telefono ? `<tr><td><b>Teléfono</b></td><td>${esc(body.telefono)}</td></
     }).parse(req.body);
     const current = await one<any>('SELECT * FROM products WHERE id = $1 AND business_id = $2', [id, currentBusinessId()]);
     if (!current) return { error: 'Not found' };
+    // Only a changed code is checked: a duplicate saved before this guard
+    // existed must not block editing the rest of the product.
+    if (body.sku !== undefined && (body.sku ?? '').trim() !== (current.sku ?? '').trim()) {
+      const taken = await skuConflict(body.sku, id);
+      if (taken) return reply.code(409).send(taken);
+    }
     const nextTrack = body.trackStock === undefined ? current.track_stock : body.trackStock ? 1 : 0;
     // `stock` is deliberately absent from this UPDATE — it moves through
     // adjustStock below so an edit from the catalog lands in the history too.

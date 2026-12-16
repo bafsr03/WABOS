@@ -154,6 +154,7 @@ export default function ProductsPage() {
       <Shell>
         <ProductEditor
           product={view.product}
+          products={products}
           categories={categories}
           onClose={() => setView({ mode: 'list' })}
           onSaved={() => { load(); setView({ mode: 'list' }); }}

@@ -8,8 +8,15 @@ import { Card, Input, Textarea, Field, Button, Switch } from '@/components/ui/pr
 import StockAdjustSheet, { type AdjustTarget } from '@/components/inventory/StockAdjustSheet';
 import { type Product } from './types';
 
-export default function ProductEditor({ product, categories, onClose, onSaved, onDelete, onViewKardex, onRestock, toast }: {
+// GET /api/products/next-sku — the next code of the category's series.
+interface SkuHint { sku: string; last: string | null; continues: boolean; usesSkus: boolean; category: string }
+
+// Same loose comparison the POS uses to find a product by its code.
+const normCode = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
+
+export default function ProductEditor({ product, products, categories, onClose, onSaved, onDelete, onViewKardex, onRestock, toast }: {
   product: Product | null;
+  products: Product[];
   categories: string[];
   onClose: () => void;
   onSaved: () => void;
@@ -41,6 +48,45 @@ export default function ProductEditor({ product, categories, onClose, onSaved, o
   const [saving, setSaving] = useState(false);
 
   const isNew = !product;
+
+  // Consecutive SKU: picking a category asks for the next code of its series
+  // (BWL012 → BWL013). A new product fills it in by itself, but only in a shop
+  // that already uses codes, and never over a code the person typed.
+  const [skuHint, setSkuHint] = useState<SkuHint | null>(null);
+  const autoSku = useRef<string | null>(null);
+  const skuNow = useRef(sku);
+  useEffect(() => { skuNow.current = sku; }, [sku]);
+  useEffect(() => {
+    const cat = category.trim();
+    if (!cat) {
+      setSkuHint(null);
+      if (isNew && autoSku.current !== null && skuNow.current === autoSku.current) { setSku(''); autoSku.current = null; }
+      return;
+    }
+    let stale = false;
+    const t = setTimeout(() => {
+      api<Omit<SkuHint, 'category'>>(`/api/products/next-sku?category=${encodeURIComponent(cat)}${product ? `&exclude=${product.id}` : ''}`)
+        .then((h) => {
+          if (stale) return;
+          setSkuHint({ ...h, category: cat });
+          const cur = skuNow.current.trim();
+          if (isNew && h.usesSkus && (cur === '' || cur === autoSku.current)) { autoSku.current = h.sku; setSku(h.sku); }
+        })
+        .catch(() => {});
+    }, 250);
+    return () => { stale = true; clearTimeout(t); };
+  }, [category, isNew, product]);
+
+  function applySuggestedSku() {
+    if (!skuHint) return;
+    autoSku.current = skuHint.sku;
+    setSku(skuHint.sku);
+  }
+
+  const skuOwner = (() => {
+    const n = normCode(sku);
+    return n ? products.find((p) => p.id !== product?.id && p.sku && normCode(p.sku) === n) ?? null : null;
+  })();
 
   async function onPickImage(file: File) {
     if (file.size > 5 * 1024 * 1024) { toast('La imagen supera 5 MB', 'error'); if (imgInput.current) imgInput.current.value = ''; return; }
@@ -107,6 +153,8 @@ export default function ProductEditor({ product, categories, onClose, onSaved, o
       onSaved();
     } catch (err: any) {
       setError(err.message);
+      // The Save button sits in the sticky bar; the error line may be far below it.
+      toast(err.message ?? 'No se pudo guardar', 'error');
       setSaving(false);
     }
   }
@@ -216,9 +264,13 @@ export default function ProductEditor({ product, categories, onClose, onSaved, o
                 {categories.map((c) => <option key={c} value={c} />)}
               </datalist>
             </Field>
-            <Field label="SKU / código" hint="Opcional — para buscar rápido en el punto de venta.">
-              <Input value={sku} onChange={(e) => setSku(e.target.value)} placeholder="Ej. POL-001" />
-            </Field>
+            <div>
+              <Field label="SKU / código" hint="Opcional — para buscar rápido en el punto de venta.">
+                <Input value={sku} onChange={(e) => setSku(e.target.value)} placeholder={skuHint?.sku ? `Ej. ${skuHint.sku}` : 'Ej. BWL001'}
+                  autoCapitalize="characters" autoCorrect="off" spellCheck={false} />
+              </Field>
+              <SkuLine sku={sku} hint={skuHint} owner={skuOwner?.name ?? null} isNew={isNew} onUse={applySuggestedSku} />
+            </div>
           </div>
         </Card>
 
@@ -269,5 +321,32 @@ export default function ProductEditor({ product, categories, onClose, onSaved, o
         )}
       </div>
     </div>
+  );
+}
+
+// The line under the SKU field: where the series stands, an offer to use the
+// next code, or a warning when another product already has this one.
+function SkuLine({ sku, hint, owner, isNew, onUse }: {
+  sku: string; hint: SkuHint | null; owner: string | null; isNew: boolean; onUse: () => void;
+}) {
+  const typed = sku.trim();
+  if (owner) return <p className="mt-1 text-xs text-danger">Ya lo usa «{owner}».</p>;
+  if (!hint) {
+    return isNew && !typed ? <p className="mt-1 text-xs text-subtle">Elige una categoría y te damos el siguiente código.</p> : null;
+  }
+  if (typed === hint.sku) {
+    return (
+      <p className="mt-1 text-xs text-subtle">
+        {hint.last ? <>Sigue a <span className="font-medium text-muted">{hint.last}</span> en {hint.category}.</> : <>Primer código de {hint.category}.</>}
+      </p>
+    );
+  }
+  // An existing product keeps the code it has (it may be on a label already).
+  if (!isNew && typed) return null;
+  return (
+    <p className="mt-1 text-xs text-subtle">
+      {hint.last && <>Último en {hint.category}: <span className="font-medium text-muted">{hint.last}</span> · </>}
+      <button type="button" onClick={onUse} className="font-medium text-brand hover:underline">Usar {hint.sku}</button>
+    </p>
   );
 }

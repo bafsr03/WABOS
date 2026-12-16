@@ -124,6 +124,17 @@ export function startPushDispatcher(): void {
           const c = event.charge;
           const cur = c.currency === 'PEN' ? 'S/' : c.currency;
           await sendPush(businessId, { title: 'Pago confirmado ✅', body: `${cur} ${Number(c.amount).toFixed(2)} de ${c.contact_name || c.contact_phone}.`, url: '/payments', tag: `charge-${c.id}` });
+        } else if (event.type === 'stock.alert') {
+          // Raised inside the sale's transaction: wait a beat and re-read, so a
+          // rolled-back sale (or an immediate restock) pages nobody.
+          await new Promise((r) => setTimeout(r, 1500));
+          const p = event.product;
+          const now = await one<{ stock: number | null }>('SELECT stock FROM products WHERE id = $1 AND business_id = $2', [p.id, businessId]);
+          const stock = now?.stock ?? 0;
+          if (!now || (event.level === 'out' ? stock > 0 : stock > p.min)) return;
+          await sendPush(businessId, event.level === 'out'
+            ? { title: `Se agotó ${p.name}`, body: 'Toca para ver cuánto pedir y registrar la reposición.', url: `/catalog?tab=inventario&reponer=${p.id}`, tag: `stock-${p.id}` }
+            : { title: `Quedan ${stock} · ${p.name}`, body: `Llegó a tu stock mínimo (${p.min}). Toca para reponer.`, url: `/catalog?tab=inventario&reponer=${p.id}`, tag: `stock-${p.id}` });
         } else if (event.type === 'message.new' && event.message?.direction === 'in') {
           await sendPush(businessId, { title: 'Nuevo mensaje', body: String(event.message?.text ?? '').slice(0, 120) || 'Tienes un mensaje nuevo.', url: '/inbox', tag: `chat-${event.conversationId}` });
         }

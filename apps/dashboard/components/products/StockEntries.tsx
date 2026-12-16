@@ -8,9 +8,14 @@ import { Card, Button, Badge, EmptyState } from '@/components/ui/primitives';
 import { useConfirm } from '@/components/ui/Modal';
 import { useToast } from '@/components/ui/Toast';
 import EntryEditor, { type PickableProduct } from '@/components/inventory/EntryEditor';
-import { type Entry, money, when } from './types';
+import { type Entry, type EntryDraft, money, when } from './types';
 
-export default function StockEntries({ products, onChanged }: { products: PickableProduct[]; onChanged: () => void }) {
+export default function StockEntries({ products, draft, onDraftDone, onChanged }: {
+  products: PickableProduct[];
+  draft?: EntryDraft | null;          // "Reponer" opens the editor prefilled
+  onDraftDone?: (saved: boolean) => void;
+  onChanged: () => void;
+}) {
   const [entries, setEntries] = useState<Entry[]>([]);
   const [creating, setCreating] = useState(false);
   const confirm = useConfirm();
@@ -33,6 +38,18 @@ export default function StockEntries({ products, onChanged }: { products: Pickab
     } catch (err: any) {
       toast(err.message ?? 'No se pudo anular', 'error');
     }
+  }
+
+  if (draft) {
+    return (
+      <EntryEditor
+        key={draft.lines.map((l) => l.productId).join(',')}
+        products={products}
+        initial={draft}
+        onCancel={() => onDraftDone?.(false)}
+        onSaved={() => { load(); onChanged(); onDraftDone?.(true); }}
+      />
+    );
   }
 
   if (creating) {

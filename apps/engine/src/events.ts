@@ -21,7 +21,9 @@ type BaseEvent =
   | { type: 'ai.quota_exceeded'; conversationId: number }
   // Anything that moves the register: a sale, a void, a cash movement. The
   // dashboard refetches its money views on this rather than polling.
-  | { type: 'register.updated'; reason: 'sale' | 'void' | 'cash' };
+  | { type: 'register.updated'; reason: 'sale' | 'void' | 'cash' }
+  // A product just ran out or dropped to its minimum (see adjustStock).
+  | { type: 'stock.alert'; level: 'out' | 'low'; product: { id: number; name: string; stock: number; min: number } };
 
 export type WabosEvent = BaseEvent & { businessId?: number };
 

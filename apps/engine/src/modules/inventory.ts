@@ -3,6 +3,7 @@ import { one, many, tx, pool, getAllSettings } from '../db/index.js';
 import { currentBusinessId } from '../context.js';
 import { recordEvent, PURCHASE_CATEGORY } from './analytics.js';
 import { dayExpr, getSalesSettings } from './sales.js';
+import { bus } from '../events.js';
 
 export { PURCHASE_CATEGORY };
 
@@ -108,7 +109,7 @@ export async function adjustStock(input: AdjustStockInput, client?: PoolClient):
   const untouched: AdjustStockResult = { tracked: false, stockAfter: null, movementId: null };
 
   const product = (await run(
-    'SELECT id, name, stock, track_stock FROM products WHERE id = $1 AND business_id = $2',
+    'SELECT id, name, stock, track_stock, min_stock FROM products WHERE id = $1 AND business_id = $2',
     [input.productId, businessId],
   )).rows[0];
   if (!product) return untouched;
@@ -154,6 +155,19 @@ export async function adjustStock(input: AdjustStockInput, client?: PoolClient):
     createdBy: input.createdBy,
     movedAt: input.movedAt,
   }, client);
+
+  // Crossing into "agotado" or below the minimum raises an alert (push, see
+  // push.ts). Only on the crossing itself, so a product sitting at 0 doesn't
+  // page anyone on every recount. The dispatcher re-reads the stock before
+  // sending, because this runs inside the caller's transaction.
+  if (delta < 0 && stockAfter != null) {
+    const level = stockAfter <= 0 && before > 0 ? 'out' as const : null;
+    const min = level ? 0 : (product.min_stock ?? await getLowStockThreshold());
+    const alert = level ?? (stockAfter <= min && before > min ? 'low' as const : null);
+    if (alert) {
+      bus.emitEvent({ type: 'stock.alert', level: alert, product: { id: product.id, name: product.name, stock: stockAfter, min } });
+    }
+  }
 
   return { tracked: true, stockAfter, movementId };
 }
@@ -201,11 +215,13 @@ export async function getLowStockThreshold(): Promise<number> {
   return Number.isFinite(n) && n >= 0 ? n : DEFAULT_LOW_STOCK;
 }
 
-export async function listLowStock(threshold?: number): Promise<{ id: number; name: string; stock: number }[]> {
+// A product's own minimum (products.min_stock) wins; the business threshold is
+// the default for every product that never set one.
+export async function listLowStock(threshold?: number): Promise<{ id: number; name: string; stock: number; min: number }[]> {
   const limit = threshold ?? (await getLowStockThreshold());
-  return many<{ id: number; name: string; stock: number }>(
-    `SELECT id, name, COALESCE(stock, 0)::int AS stock FROM products
-      WHERE business_id = $1 AND active = 1 AND track_stock = 1 AND COALESCE(stock, 0) <= $2
+  return many<{ id: number; name: string; stock: number; min: number }>(
+    `SELECT id, name, COALESCE(stock, 0)::int AS stock, COALESCE(min_stock, $2)::int AS min FROM products
+      WHERE business_id = $1 AND active = 1 AND track_stock = 1 AND COALESCE(stock, 0) <= COALESCE(min_stock, $2)
       ORDER BY stock ASC, name ASC LIMIT 50`,
     [currentBusinessId(), limit],
   );
@@ -233,7 +249,7 @@ export async function getInventorySummary(): Promise<InventorySummary> {
        COUNT(*) FILTER (WHERE track_stock = 1)::int AS tracked,
        COUNT(*) FILTER (WHERE track_stock <> 1)::int AS untracked,
        COALESCE(SUM(COALESCE(stock,0)) FILTER (WHERE track_stock = 1), 0)::float8 AS units,
-       COUNT(*) FILTER (WHERE track_stock = 1 AND COALESCE(stock,0) <= $2)::int AS low_stock,
+       COUNT(*) FILTER (WHERE track_stock = 1 AND COALESCE(stock,0) <= COALESCE(min_stock, $2))::int AS low_stock,
        COUNT(*) FILTER (WHERE track_stock = 1 AND COALESCE(stock,0) <= 0)::int AS out_of_stock,
        COALESCE(SUM(COALESCE(stock,0) * COALESCE(cost,0)) FILTER (WHERE track_stock = 1), 0)::float8 AS stock_value,
        COALESCE(SUM(COALESCE(stock,0) * COALESCE(price,0)) FILTER (WHERE track_stock = 1), 0)::float8 AS retail_value

@@ -1,20 +1,21 @@
 'use client';
 
 import { useRef, useState } from 'react';
-import { Trash2, ImagePlus, Check, Loader2 } from 'lucide-react';
+import { Trash2, ImagePlus, Check, Loader2, ScrollText, PackagePlus } from 'lucide-react';
 import { api, uploadProductImage } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { Card, Input, Textarea, Field, Button, Switch } from '@/components/ui/primitives';
 import StockAdjustSheet, { type AdjustTarget } from '@/components/inventory/StockAdjustSheet';
 import { type Product } from './types';
 
-export default function ProductEditor({ product, categories, onClose, onSaved, onDelete, onViewMovements, toast }: {
+export default function ProductEditor({ product, categories, onClose, onSaved, onDelete, onViewKardex, onRestock, toast }: {
   product: Product | null;
   categories: string[];
   onClose: () => void;
   onSaved: () => void;
   onDelete: (p: Product) => void;
-  onViewMovements: (productId: number) => void;
+  onViewKardex: (productId: number) => void;
+  onRestock: (productId: number) => void;
   toast: (msg: string, tone?: 'success' | 'info' | 'error') => void;
 }) {
   const [name, setName] = useState(product?.name ?? '');
@@ -26,6 +27,8 @@ export default function ProductEditor({ product, categories, onClose, onSaved, o
   const [active, setActive] = useState(product ? !!product.active : true);
   const [trackStock, setTrackStock] = useState(product ? product.track_stock === 1 : false);
   const [stock, setStock] = useState(product?.stock != null ? String(product.stock) : '');
+  // Empty = use the store-wide threshold (Ajustes). Saved through its own route.
+  const [minStock, setMinStock] = useState(product?.min_stock != null ? String(product.min_stock) : '');
   const [image, setImage] = useState<string | null>(product?.image_path ?? null);
   const [adjusting, setAdjusting] = useState<AdjustTarget | null>(null);
   const [uploading, setUploading] = useState(false);
@@ -62,17 +65,24 @@ export default function ProductEditor({ product, categories, onClose, onSaved, o
         ? { trackStock, stock: trackStock ? Math.max(0, Math.floor(Number(stock) || 0)) : null }
         : { trackStock };
       const costPayload = { cost: cost.trim() === '' ? null : Math.max(0, Number(cost) || 0), sku: sku.trim() || null, category: category.trim() };
+      const min = minStock.trim() === '' ? null : Math.max(0, Math.floor(Number(minStock) || 0));
       if (isNew) {
-        await api('/api/products', {
+        const created = await api<{ id: number }>('/api/products', {
           method: 'POST',
           body: JSON.stringify({ name: name.trim(), description: description.trim(), price: Number(price) || 0, ...costPayload, ...stockPayload }),
         });
+        if (trackStock && min !== null && created?.id) {
+          await api(`/api/products/${created.id}/min-stock`, { method: 'POST', body: JSON.stringify({ minStock: min }) });
+        }
         toast('Producto agregado', 'success');
       } else {
         await api(`/api/products/${product!.id}`, {
           method: 'PATCH',
           body: JSON.stringify({ name: name.trim(), description: description.trim(), price: Number(price) || 0, active, ...costPayload, ...stockPayload }),
         });
+        if (trackStock && min !== (product!.min_stock ?? null)) {
+          await api(`/api/products/${product!.id}/min-stock`, { method: 'POST', body: JSON.stringify({ minStock: min }) });
+        }
         toast('Cambios guardados', 'success');
       }
       onSaved();
@@ -206,16 +216,24 @@ export default function ProductEditor({ product, categories, onClose, onSaved, o
           ) : (
             // Quantities are owned by Inventario, so every change lands in the
             // movement history instead of being silently overwritten here.
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-surface-2 p-3">
-              <div>
+            <div className="space-y-3 rounded-xl bg-surface-2 p-3">
+              <div className="flex flex-wrap items-center justify-between gap-3">
                 <p className="text-sm text-fg">Stock actual: <span className="tabular font-semibold">{product!.stock ?? 0}</span></p>
-                <button onClick={() => onViewMovements(product!.id)} className="text-xs text-brand hover:underline">Ver movimientos</button>
+                <Button variant="secondary" size="sm" onClick={() => setAdjusting({ id: product!.id, name: product!.name, stock: product!.stock })}>
+                  Ajustar stock
+                </Button>
               </div>
-              <Button variant="secondary" size="sm" onClick={() => setAdjusting({ id: product!.id, name: product!.name, stock: product!.stock })}>
-                Ajustar stock
-              </Button>
+              <div className="flex flex-wrap gap-2">
+                <Button size="sm" onClick={() => onRestock(product!.id)}><PackagePlus size={14} /> Reponer</Button>
+                <Button variant="secondary" size="sm" onClick={() => onViewKardex(product!.id)}><ScrollText size={14} /> Ver kardex</Button>
+              </div>
             </div>
           ))}
+          {trackStock && (
+            <Field label="Stock mínimo" hint="Cuando quede esto o menos, aparece en “Por reponer” y te avisamos. Vacío = el general de la tienda.">
+              <Input value={minStock} onChange={(e) => setMinStock(e.target.value.replace(/[^\d]/g, ''))} inputMode="numeric" placeholder="Ej. 5" />
+            </Field>
+          )}
         </Card>
 
         <StockAdjustSheet product={adjusting} onClose={() => setAdjusting(null)} onSaved={onSaved} />

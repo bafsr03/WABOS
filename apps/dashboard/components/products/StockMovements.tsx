@@ -11,10 +11,11 @@ import { type Movement, when } from './types';
 const KINDS: (StockKind | 'all')[] = ['all', 'entry', 'sale', 'void', 'adjustment', 'count', 'import'];
 const ORIGINS: (StockOrigin | 'all')[] = ['all', 'dashboard', 'pos', 'ai', 'system'];
 
-export default function StockMovements({ productFilter, filteredName, onClearProduct }: {
+export default function StockMovements({ productFilter, filteredName, onClearProduct, onOpenKardex }: {
   productFilter: number | null;
   filteredName?: string;
   onClearProduct: () => void;
+  onOpenKardex?: (productId: number) => void;
 }) {
   const [movements, setMovements] = useState<Movement[]>([]);
   const [kind, setKind] = useState<StockKind | 'all'>('all');
@@ -78,7 +79,13 @@ export default function StockMovements({ productFilter, filteredName, onClearPro
                 {m.qty_delta > 0 ? '+' : ''}{m.qty_delta}
               </span>
               <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-medium text-fg">{m.product_name || 'Producto eliminado'}</p>
+                {m.product_id != null && onOpenKardex ? (
+                  <button onClick={() => onOpenKardex(m.product_id!)} className="block max-w-full truncate text-left text-sm font-medium text-fg hover:text-brand hover:underline">
+                    {m.product_name || 'Producto'}
+                  </button>
+                ) : (
+                  <p className="truncate text-sm font-medium text-fg">{m.product_name || 'Producto eliminado'}</p>
+                )}
                 <p className="mt-0.5 text-xs text-muted">{when(m.moved_at)}{m.note ? ` · ${m.note}` : ''}</p>
               </div>
               <div className="hidden shrink-0 items-center gap-1.5 sm:flex">

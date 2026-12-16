@@ -5,25 +5,33 @@ import { Plus, Search, Trash2, PackagePlus } from 'lucide-react';
 import { api } from '@/lib/api';
 import { Card, Input, Button, Field, Switch, EmptyState } from '@/components/ui/primitives';
 import { useToast } from '@/components/ui/Toast';
+import type { EntryDraft } from '@/components/products/types';
 
 // Recepción de mercadería: what came in, from whom, and what it cost. The cost
 // matters — it's what finally makes margin real instead of whatever was typed
 // into the catalog once.
+//
+// `initial` is how "Reponer" arrives: the products that ran out, the suggested
+// quantities, the last cost and the last supplier, so receiving the order is a
+// matter of checking numbers rather than typing them.
 
 export interface PickableProduct { id: number; name: string; sku: string | null; category: string; cost: number | null; stock: number | null; active: number }
 interface Line { productId: number; name: string; qty: string; unitCost: string }
 
 const money = (n: number) => `S/ ${n.toLocaleString('es-PE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
-export default function EntryEditor({ products, onCancel, onSaved }: {
+export default function EntryEditor({ products, initial, onCancel, onSaved }: {
   products: PickableProduct[];
+  initial?: EntryDraft | null;
   onCancel: () => void;
   onSaved: () => void;
 }) {
-  const [supplier, setSupplier] = useState('');
+  const [supplier, setSupplier] = useState(initial?.supplier ?? '');
   const [note, setNote] = useState('');
   const [postExpense, setPostExpense] = useState(false);
-  const [lines, setLines] = useState<Line[]>([]);
+  const [lines, setLines] = useState<Line[]>(() => (initial?.lines ?? []).map((l) => ({
+    productId: l.productId, name: l.name, qty: String(Math.max(1, Math.round(l.qty))), unitCost: l.unitCost != null ? String(l.unitCost) : '',
+  })));
   const [q, setQ] = useState('');
   const [saving, setSaving] = useState(false);
   const toast = useToast();
@@ -75,7 +83,12 @@ export default function EntryEditor({ products, onCancel, onSaved }: {
 
   return (
     <Card className="p-5">
-      <p className="mb-4 flex items-center gap-2 text-sm font-semibold text-fg"><PackagePlus size={16} /> Nueva recepción</p>
+      <p className="mb-1 flex items-center gap-2 text-sm font-semibold text-fg"><PackagePlus size={16} /> {initial ? 'Reponer stock' : 'Nueva recepción'}</p>
+      <p className="mb-4 text-xs text-muted">
+        {initial
+          ? 'Revisa cantidades y costos de lo que llegó, y regístralo: el stock sube y el costo promedio se actualiza.'
+          : 'Lo que te llegó, de quién y cuánto costó.'}
+      </p>
 
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label="Proveedor"><Input value={supplier} onChange={(e) => setSupplier(e.target.value)} placeholder="Ej. Distribuidora San Juan" /></Field>

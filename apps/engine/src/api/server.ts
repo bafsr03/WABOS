@@ -64,6 +64,7 @@ import {
   adjustStock, logStockMovement, listStockMovements, listLowStock, getInventorySummary,
   createStockEntry, voidStockEntry, listStockEntries, getStockEntry,
 } from '../modules/inventory.js';
+import { getKardex, getRestockInsights, setMinStock } from '../modules/kardex.js';
 import { isStorageConfigured, uploadProductImage } from '../modules/storage.js';
 import fs from 'node:fs';
 
@@ -874,6 +875,32 @@ ${body.telefono ? `<tr><td><b>Teléfono</b></td><td>${esc(body.telefono)}</td></
     const res = await voidStockEntry(Number((req.params as any).id));
     if (!res.ok) return reply.code(400).send(res);
     return res;
+  });
+
+  // Kardex valorizado (costo promedio ponderado) of one product, by period —
+  // a calendar month unless asked otherwise.
+  app.get('/api/inventory/kardex/:productId', async (req, reply) => {
+    const q = z.object({
+      period: z.enum(['month', 'prev', '30d', 'all']).optional(),
+      month: z.string().regex(/^\d{4}-\d{2}$/).optional(),
+      from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+      to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    }).parse(req.query ?? {});
+    const k = await getKardex(Number((req.params as any).productId), q);
+    if (!k) return reply.code(404).send({ error: 'Producto no encontrado' });
+    return k;
+  });
+
+  // What to restock and how much: pace of sales, days left, last supplier/cost.
+  app.get('/api/inventory/restock', async () => getRestockInsights());
+
+  // Stock mínimo per product; null goes back to the business-wide threshold.
+  app.post('/api/products/:id/min-stock', async (req, reply) => {
+    const body = z.object({ minStock: z.number().int().nonnegative().max(1_000_000).nullable() }).parse(req.body ?? {});
+    if (!(await setMinStock(Number((req.params as any).id), body.minStock))) {
+      return reply.code(404).send({ error: 'Producto no encontrado' });
+    }
+    return { ok: true };
   });
 
   // ---- FAQs ---------------------------------------------------------------------

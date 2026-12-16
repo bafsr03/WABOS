@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Trash2, ImagePlus, Check, Loader2, ScrollText, PackagePlus } from 'lucide-react';
 import { api, uploadProductImage } from '@/lib/api';
 import { cn } from '@/lib/cn';
@@ -30,6 +30,10 @@ export default function ProductEditor({ product, categories, onClose, onSaved, o
   // Empty = use the store-wide threshold (Ajustes). Saved through its own route.
   const [minStock, setMinStock] = useState(product?.min_stock != null ? String(product.min_stock) : '');
   const [image, setImage] = useState<string | null>(product?.image_path ?? null);
+  // A new product has no id to upload against yet: keep the picked file and a
+  // local preview, and upload it right after the product is created.
+  const [pendingImage, setPendingImage] = useState<File | null>(null);
+  useEffect(() => () => { if (image?.startsWith('blob:')) URL.revokeObjectURL(image); }, [image]);
   const [adjusting, setAdjusting] = useState<AdjustTarget | null>(null);
   const [uploading, setUploading] = useState(false);
   const imgInput = useRef<HTMLInputElement>(null);
@@ -39,8 +43,13 @@ export default function ProductEditor({ product, categories, onClose, onSaved, o
   const isNew = !product;
 
   async function onPickImage(file: File) {
-    if (isNew || !product) { toast('Guarda el producto primero para agregar una foto', 'info'); return; }
-    if (file.size > 5 * 1024 * 1024) { toast('La imagen supera 5 MB', 'error'); return; }
+    if (file.size > 5 * 1024 * 1024) { toast('La imagen supera 5 MB', 'error'); if (imgInput.current) imgInput.current.value = ''; return; }
+    if (isNew || !product) {
+      setPendingImage(file);
+      setImage(URL.createObjectURL(file));
+      if (imgInput.current) imgInput.current.value = '';
+      return;
+    }
     setUploading(true);
     try {
       const res = await uploadProductImage(product.id, file);
@@ -73,6 +82,16 @@ export default function ProductEditor({ product, categories, onClose, onSaved, o
         });
         if (trackStock && min !== null && created?.id) {
           await api(`/api/products/${created.id}/min-stock`, { method: 'POST', body: JSON.stringify({ minStock: min }) });
+        }
+        if (pendingImage && created?.id) {
+          try {
+            await uploadProductImage(created.id, pendingImage);
+          } catch (err: any) {
+            // The product exists either way; only the photo needs another try.
+            toast(`Producto agregado, pero la foto no se subió: ${err.message ?? 'inténtalo de nuevo'}`, 'error');
+            onSaved();
+            return;
+          }
         }
         toast('Producto agregado', 'success');
       } else {
@@ -150,13 +169,13 @@ export default function ProductEditor({ product, categories, onClose, onSaved, o
           ) : (
             <button
               type="button"
-              onClick={() => (isNew ? toast('Guarda el producto primero para agregar una foto', 'info') : imgInput.current?.click())}
+              onClick={() => imgInput.current?.click()}
               disabled={uploading}
               className="grid w-full place-items-center gap-2 rounded-xl border border-dashed border-border-strong px-6 py-10 text-center transition hover:border-brand disabled:opacity-60"
             >
               {uploading ? <Loader2 size={26} className="animate-spin text-subtle" /> : <ImagePlus size={26} className="text-subtle" />}
               <span className="text-sm font-medium text-brand">{uploading ? 'Subiendo…' : 'Agregar foto'}</span>
-              <span className="text-xs text-subtle">{isNew ? 'Guarda el producto primero' : 'PNG, JPG o WEBP · máx. 5 MB'}</span>
+              <span className="text-xs text-subtle">PNG, JPG o WEBP · máx. 5 MB</span>
             </button>
           )}
         </Card>

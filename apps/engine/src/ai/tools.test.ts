@@ -66,6 +66,44 @@ describe('search_catalog stock filter', () => {
   });
 });
 
+describe('search_catalog matching', () => {
+  // Real case (2026-12-17): customer asked for "bongs completos", the store sells
+  // "Bong Phoenix 30cm", and the AI answered that the store doesn't sell bongs.
+  it('finds products from a plural, multi-word customer phrase', async () => {
+    await db.none(`INSERT INTO products (business_id, name, price, active) VALUES (1, 'Bong Phoenix 30cm', 120, 1)`);
+    await db.none(`INSERT INTO products (business_id, name, description, price, active) VALUES (1, 'Down stem', 'difusor para bongs', 30, 1)`);
+    await db.none(`INSERT INTO products (business_id, name, price, active) VALUES (1, 'Polo rojo', 30, 1)`);
+    const ctx = await ctxFor('51999000003@s.whatsapp.net');
+    const out = await tools.executeTool('search_catalog', { query: 'bongs completos' }, ctx);
+    expect(out).toContain('Bong Phoenix 30cm');
+    expect(out.indexOf('Bong Phoenix')).toBeLessThan(out.indexOf('Down stem')); // name hit ranks first
+    expect(out).not.toContain('Polo rojo');
+  });
+
+  it('ignores accents, Spanish plurals and matches category', async () => {
+    await db.none(`INSERT INTO products (business_id, name, category, price, active) VALUES (1, 'Adaptador 14mm', 'Accesorios', 15, 1)`);
+    await db.none(`INSERT INTO products (business_id, name, category, price, active) VALUES (1, 'Pipa Vidrio', 'Pipas', 40, 1)`);
+    const ctx = await ctxFor('51999000004@s.whatsapp.net');
+    expect(await tools.executeTool('search_catalog', { query: 'adaptadores' }, ctx)).toContain('Adaptador 14mm');
+    expect(await tools.executeTool('search_catalog', { query: 'accesórios' }, ctx)).toContain('Adaptador 14mm');
+  });
+
+  it('says sold out instead of "no products" when every match is out of stock', async () => {
+    await db.none(`INSERT INTO products (business_id, name, price, active, stock, track_stock) VALUES (1, 'Bong Phoenix 30cm', 120, 1, 0, 1)`);
+    const ctx = await ctxFor('51999000005@s.whatsapp.net');
+    const out = await tools.executeTool('search_catalog', { query: 'bongs' }, ctx);
+    expect(out).toContain('OUT OF STOCK');
+    expect(out).toContain('Bong Phoenix 30cm');
+    expect(out).not.toContain('#'); // no ids → can't be charged
+  });
+
+  it('never returns inactive products', async () => {
+    await db.none(`INSERT INTO products (business_id, name, price, active) VALUES (1, 'Bong viejo', 99, 0)`);
+    const ctx = await ctxFor('51999000006@s.whatsapp.net');
+    expect(await tools.executeTool('search_catalog', { query: 'bong' }, ctx)).toContain('No products matched');
+  });
+});
+
 describe('create_charge tool', () => {
   it('creates a pending charge for the conversation contact', async () => {
     const ctx = await ctxFor('51999000002@s.whatsapp.net');

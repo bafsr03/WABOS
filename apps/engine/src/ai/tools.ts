@@ -141,25 +141,101 @@ export interface ToolContext {
   routedToAgentId: number | null;
 }
 
+// ── Catalog search ──────────────────────────────────────────────────────────
+// Customers write "bongs completos", "tienen limpiadores?", "pipa de vidrio".
+// Matching that whole phrase as one ILIKE substring finds nothing when the
+// product is called "Bong Phoenix 30cm", and the AI then tells the customer the
+// store doesn't sell bongs. So: split into words, drop filler, strip accents and
+// Spanish plurals, match ANY word across name/description/category/sku, and rank
+// by how many words hit (name hits count double).
+
+const STOPWORDS = new Set([
+  'de', 'del', 'la', 'las', 'el', 'los', 'un', 'una', 'unos', 'unas', 'para', 'por', 'con', 'sin', 'y', 'o', 'en',
+  'que', 'qué', 'me', 'mi', 'tu', 'su', 'al', 'lo', 'le', 'se', 'es', 'hay', 'tienen', 'tienes', 'tiene', 'venden',
+  'vendes', 'vende', 'quiero', 'busco', 'algun', 'alguna', 'algunos', 'algunas', 'completo', 'completos', 'completa',
+  'completas', 'precio', 'precios', 'cuanto', 'cuesta', 'the', 'a', 'of', 'for', 'and',
+]);
+
+export function normalizeText(s: string): string {
+  return s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+}
+
+/** "bongs" → "bong", "adaptadores" → "adaptador", "luces" stays usable as a substring. */
+export function stemWord(w: string): string {
+  if (w.length > 4 && w.endsWith('es') && /[rlndzj]es$/.test(w)) return w.slice(0, -2);
+  if (w.length > 3 && w.endsWith('s') && !w.endsWith('ss')) return w.slice(0, -1);
+  return w;
+}
+
+export function searchTerms(query: string): string[] {
+  const words = normalizeText(query).split(/[^a-z0-9ñ]+/).filter(Boolean);
+  const kept = words.filter((w) => w.length >= 2 && !STOPWORDS.has(w));
+  // All filler ("lo que tienen") — fall back to the raw words rather than nothing.
+  const base = kept.length > 0 ? kept : words.filter((w) => w.length >= 2);
+  return [...new Set(base.map(stemWord))].slice(0, 6);
+}
+
+// Accent-insensitive lowercase in SQL, mirroring normalizeText.
+const NORM = (col: string) => `translate(lower(${col}), 'áéíóúüàèìòùâêîôûäëïöñ', 'aeiouuaeiouaeiouaeioun')`;
+
+type CatalogHit = { id: number; name: string; description: string; price: number; currency: string; sold_out: boolean };
+
+export async function searchCatalog(query: string, limit = 8): Promise<CatalogHit[]> {
+  const terms = searchTerms(query);
+  if (terms.length === 0) return [];
+  const hay = NORM(`name || ' ' || COALESCE(description, '') || ' ' || COALESCE(category, '') || ' ' || COALESCE(sku, '')`);
+  const params: unknown[] = [currentBusinessId()];
+  const ors = terms.map((t) => { params.push(`%${t}%`); return `${hay} LIKE $${params.length}`; });
+  const rows = await many<{ id: number; name: string; description: string | null; category: string | null; price: number; currency: string; sold_out: number }>(
+    `SELECT id, name, description, category, price, currency,
+            CASE WHEN track_stock = 1 AND COALESCE(stock, 0) <= 0 THEN 1 ELSE 0 END AS sold_out
+       FROM products
+      WHERE business_id = $1 AND active = 1 AND (${ors.join(' OR ')})
+      LIMIT 200`,
+    params,
+  );
+  const scored = rows.map((r) => {
+    const name = normalizeText(r.name);
+    const rest = normalizeText(`${r.description ?? ''} ${r.category ?? ''}`);
+    let score = 0;
+    for (const t of terms) score += name.includes(t) ? 2 : rest.includes(t) ? 1 : 0;
+    // A name that STARTS with the term ("Bong Phoenix") beats one that merely
+    // mentions it ("Limpiador para bongs").
+    if (name.startsWith(terms[0])) score += 1;
+    return { r, score };
+  });
+  scored.sort((a, b) => b.score - a.score || a.r.id - b.r.id);
+  const hits = scored.map(({ r }) => ({
+    id: r.id, name: r.name, description: r.description ?? '', price: Number(r.price), currency: r.currency, sold_out: Number(r.sold_out) === 1,
+  }));
+  // Best `limit` available items, plus best `limit` sold-out ones (used only
+  // when nothing is available, to say "agotado" instead of "no vendemos").
+  return [...hits.filter((h) => !h.sold_out).slice(0, limit), ...hits.filter((h) => h.sold_out).slice(0, limit)];
+}
+
 export async function executeTool(name: string, input: any, ctx: ToolContext): Promise<string> {
   switch (name) {
     case 'search_catalog': {
-      const q = `%${String(input.query ?? '').trim()}%`;
+      const query = String(input.query ?? '');
+      const rows = await searchCatalog(query);
       // Hide out-of-stock items when the product tracks stock, so the AI never
       // offers something the business can't sell. Untracked items (stock NULL or
       // track_stock=0) are always available.
-      const rows = await many<{ id: number; name: string; description: string; price: number; currency: string }>(
-        `SELECT id, name, description, price, currency FROM products
-         WHERE business_id = $1 AND active = 1 AND (name ILIKE $2 OR description ILIKE $2)
-           AND NOT (track_stock = 1 AND COALESCE(stock, 0) <= 0)
-         LIMIT 8`,
-        [currentBusinessId(), q],
-      );
-      recordEvent('catalog.search', { contactId: ctx.conversation.contact_id, meta: { query: String(input.query ?? '').slice(0, 80), hits: rows.length } });
-      if (rows.length === 0) return 'No products matched that search (or matching products are out of stock).';
+      const available = rows.filter((p) => !p.sold_out);
+      recordEvent('catalog.search', { contactId: ctx.conversation.contact_id, meta: { query: query.slice(0, 80), hits: available.length } });
+      if (available.length === 0) {
+        // The store DOES carry it, it just ran out — saying "we don't sell that"
+        // is wrong (and embarrassing for the owner), so name what's sold out.
+        const soldOut = rows.filter((p) => p.sold_out);
+        if (soldOut.length > 0) {
+          return `The business carries these but they are OUT OF STOCK right now (do not charge for them; say they are sold out, not that the store doesn't sell them, and offer to notify or hand off):\n` +
+            soldOut.map((p) => `- ${p.name}`).join('\n');
+        }
+        return 'No products matched that search. Before telling the customer the store does not carry it, try again with a shorter or singular term (e.g. "bong" instead of "bongs completos").';
+      }
       // The #id prefix is what create_charge's items expect — without it the AI
       // has no way to say which products a charge is for.
-      return rows.map((p) => `- #${p.id} ${p.name}: ${p.currency} ${p.price.toFixed(2)}${p.description ? ` — ${p.description}` : ''}`).join('\n');
+      return available.map((p) => `- #${p.id} ${p.name}: ${p.currency} ${p.price.toFixed(2)}${p.description ? ` — ${p.description}` : ''}`).join('\n');
     }
     case 'search_knowledge': {
       const rows = await searchKnowledge(String(input.query ?? ''));

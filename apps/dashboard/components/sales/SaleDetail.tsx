@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Ban, Trash2, Tag, Loader2, MessageCircle } from 'lucide-react';
+import { Ban, Trash2, Tag, Loader2, MessageCircle, FileText, ChevronRight } from 'lucide-react';
 import { api } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { Badge, Button } from '@/components/ui/primitives';
@@ -22,13 +22,15 @@ import { type HistorySale, dayLabel, fmtQty, methodOf } from './types';
 
 type Pending = null | 'void' | 'delete';
 
-export default function SaleDetail({ sale, methods, today, onClose, onChanged, onAssign, toast }: {
+export default function SaleDetail({ sale, methods, today, onClose, onChanged, onAssign, onDocument, toast }: {
   sale: HistorySale | null;
   methods: PayMethod[];
   today?: string;
   onClose: () => void;
   onChanged: () => void;
   onAssign: (s: HistorySale) => void;
+  /** Opens the nota de venta of this sale (create, edit, export). */
+  onDocument?: (s: HistorySale) => void;
   toast: (msg: string, tone?: any) => void;
 }) {
   const [pending, setPending] = useState<Pending>(null);
@@ -129,6 +131,19 @@ export default function SaleDetail({ sale, methods, today, onClose, onChanged, o
             {s.contact_name && <Row label="Cliente" value={s.contact_name} />}
             {freeNote && <p className="text-xs text-muted">“{freeNote}”</p>}
           </div>
+
+          {/* The customer's document: issued from here, sent as image or PDF. */}
+          {onDocument && (!voided || s.document_code) && (
+            <button onClick={() => onDocument(s)}
+              className="mt-3 flex w-full items-center gap-3 rounded-xl border border-border bg-surface px-3.5 py-3 text-left transition hover:border-border-strong hover:bg-surface-2">
+              <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-brand/10 text-brand"><FileText size={17} /></span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-sm font-medium text-fg">{s.document_code ? 'Nota de venta' : 'Emitir nota de venta'}</span>
+                <span className="tabular block truncate text-xs text-muted">{s.document_code ?? 'Con tu logo · para enviar como imagen o PDF'}</span>
+              </span>
+              <ChevronRight size={16} className="shrink-0 text-subtle" />
+            </button>
+          )}
 
           {/* Actions */}
           <div className="mt-5">

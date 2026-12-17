@@ -66,6 +66,7 @@ import {
 } from '../modules/inventory.js';
 import { getKardex, getRestockInsights, setMinStock } from '../modules/kardex.js';
 import { suggestSku, findSkuOwner, type SkuProduct } from '../modules/sku.js';
+import { DocumentError, getDocumentProfile, saveDocumentProfile, getSaleDocument, saveSaleDocument, profileInput, documentInput } from '../modules/documents.js';
 import { isStorageConfigured, uploadProductImage } from '../modules/storage.js';
 import fs from 'node:fs';
 
@@ -1210,6 +1211,21 @@ ${body.telefono ? `<tr><td><b>Teléfono</b></td><td>${esc(body.telefono)}</td></
     method: z.string().max(40).optional(),
     channel: salesChannel.optional(),
   });
+  // ---- comprobantes (nota de venta; boleta/factura once SUNAT is connected) ----
+  const docError = (reply: any, err: unknown) => {
+    if (err instanceof DocumentError) return reply.code(err.status).send({ error: err.message, code: err.code });
+    throw err;
+  };
+  app.get('/api/documents/profile', async () => getDocumentProfile());
+  app.put('/api/documents/profile', async (req) => saveDocumentProfile(profileInput.parse(req.body ?? {})));
+  app.get('/api/sales/:id/document', async (req, reply) => {
+    try { return await getSaleDocument(Number((req.params as any).id)); } catch (err) { return docError(reply, err); }
+  });
+  app.put('/api/sales/:id/document', async (req, reply) => {
+    const body = documentInput.parse(req.body ?? {});
+    try { return await saveSaleDocument(Number((req.params as any).id), body); } catch (err) { return docError(reply, err); }
+  });
+
   app.get('/api/sales/history', async (req) => {
     const { cursor, limit, ...filter } = historyQuery.extend({
       cursor: z.string().max(40).optional(),

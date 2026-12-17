@@ -46,6 +46,7 @@ export interface HistorySale {
   note: string;
   created_by: string;
   contact_name: string | null;
+  document_code?: string | null; // NV01-00000012 once a nota de venta exists
   sold_at: number;
   day: string;   // YYYY-MM-DD in the business timezone
   time: string;  // HH:MM in the business timezone
@@ -173,6 +174,7 @@ export async function listSalesHistory(
   const rows = await many<HistorySale>(
     `SELECT s.id, s.status, s.channel, s.subtotal, s.discount, s.total, s.fee_amount, s.net,
             s.payment_method, s.note, s.created_by, s.sold_at, c.name AS contact_name,
+            (SELECT d.series || '-' || lpad(d.number::text, 8, '0') FROM sale_documents d WHERE d.sale_id = s.id) AS document_code,
             to_char(to_timestamp(s.sold_at) AT TIME ZONE ${w.zone}, 'YYYY-MM-DD') AS day,
             to_char(to_timestamp(s.sold_at) AT TIME ZONE ${w.zone}, 'HH24:MI') AS time,
             COALESCE((

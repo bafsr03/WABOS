@@ -14,6 +14,7 @@ import { money, type PayMethod } from '@/components/pos/types';
 import SaleRow, { SaleRowSkeleton } from '@/components/sales/SaleRow';
 import SaleDetail from '@/components/sales/SaleDetail';
 import AssignItemsModal from '@/components/sales/AssignItemsModal';
+import DocumentSheet from '@/components/documents/DocumentSheet';
 import {
   type HistoryPage, type HistoryRange, type HistorySale, type HistorySummary,
   dayLabel, longDayLabel, daysBetween, fmtQty, methodOf, weekdayInitial,
@@ -56,6 +57,7 @@ export default function SalesHistoryPage() {
   const [summary, setSummary] = useState<HistorySummary | null>(null);
   const [open, setOpen] = useState<HistorySale | null>(null);
   const [assigning, setAssigning] = useState<HistorySale | null>(null);
+  const [documenting, setDocumenting] = useState<HistorySale | null>(null);
   const reqId = useRef(0);
 
   // ?day=YYYY-MM-DD is how Caja links "ver qué se vendió" for the day it shows.
@@ -263,8 +265,10 @@ export default function SalesHistoryPage() {
         onClose={() => setOpen(null)}
         onChanged={load}
         onAssign={(s) => { setOpen(null); setAssigning(s); }}
+        onDocument={(s) => { setOpen(null); setDocumenting(s); }}
         toast={toast}
       />
+      <DocumentSheet sale={documenting} methods={methods} onClose={() => setDocumenting(null)} onSaved={load} toast={toast} />
       <AssignItemsModal
         sale={assigning}
         onClose={() => setAssigning(null)}

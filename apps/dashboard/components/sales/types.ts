@@ -25,6 +25,7 @@ export interface HistorySale {
   note: string;
   created_by: string;
   contact_name: string | null;
+  document_code?: string | null; // NV01-00000012 once a nota de venta exists
   sold_at: number;
   day: string;
   time: string;

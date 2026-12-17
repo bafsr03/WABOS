@@ -10,6 +10,7 @@ import { cn } from '@/lib/cn';
 import { PageHeader, PageBody, Card, SectionCard, Input, Textarea, Select, Switch, Button, Field, Badge } from '@/components/ui/primitives';
 import { useToast } from '@/components/ui/Toast';
 import { useConfirm } from '@/components/ui/Modal';
+import DocumentProfileCard from '@/components/documents/DocumentProfileCard';
 import { ThemeToggle } from '@/components/ThemeToggle';
 import { useTheme } from '@/components/ThemeProvider';
 
@@ -172,6 +173,8 @@ export default function SettingsPage() {
             </div>
           </SectionCard>
         </form>
+
+        <DocumentProfileCard toast={toast} />
 
         <ChangePassword toast={toast} />
 

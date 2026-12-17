@@ -39,6 +39,7 @@ const CONNECTION_DELETES: string[] = [
 // or an account deletion, and they run FIRST because sales reference charges and
 // events reference contacts, both of which are deleted further down.
 const REGISTER_DELETES: string[] = [
+  'DELETE FROM sale_documents WHERE business_id = $1',
   'DELETE FROM sale_items WHERE sale_id IN (SELECT id FROM sales WHERE business_id = $1)',
   'DELETE FROM sales WHERE business_id = $1',
   'DELETE FROM stock_movements WHERE business_id = $1',
@@ -59,6 +60,7 @@ const BRAND_DELETES: string[] = [
   'DELETE FROM faqs WHERE business_id = $1',
   'DELETE FROM products WHERE business_id = $1',
   'DELETE FROM settings WHERE business_id = $1',
+  'DELETE FROM document_profiles WHERE business_id = $1',
 ];
 
 async function runDeletes(statements: string[]): Promise<void> {

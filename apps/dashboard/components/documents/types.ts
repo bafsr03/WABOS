@@ -1,0 +1,54 @@
+// Comprobantes of a sale (engine: modules/documents.ts). Phase 1 issues notas de
+// venta; boleta and factura need a SUNAT provider and are refused until then.
+
+export type DocType = 'nota' | 'boleta' | 'factura';
+export type CustomerDocType = '' | 'dni' | 'ruc' | 'ce' | 'pasaporte';
+
+export interface DocLine { description: string; qty: number; unit_price: number; line_total: number }
+
+export interface DocumentProfile {
+  trade_name: string; legal_name: string; ruc: string; address: string;
+  phone: string; email: string; footer: string; logo: string | null; series_nota: string;
+}
+
+export interface SaleDocument {
+  id: number; sale_id: number; sale_status: 'completed' | 'void';
+  doc_type: DocType; series: string; number: number; code: string;
+  customer_doc_type: CustomerDocType; customer_doc_number: string; customer_name: string; customer_address: string;
+  lines: DocLine[]; subtotal: number; discount: number; total: number; total_words: string;
+  notes: string; issued_at: number; updated_at: number;
+}
+
+export interface SaleDocumentDraft {
+  doc_type: DocType;
+  customer_doc_type: CustomerDocType; customer_doc_number: string; customer_name: string; customer_address: string;
+  lines: DocLine[]; subtotal: number; discount: number; total: number; notes: string;
+}
+
+export const DOC_TYPE_LABEL: Record<DocType, string> = { nota: 'Nota de venta', boleta: 'Boleta', factura: 'Factura' };
+export const DOC_TYPE_TITLE: Record<DocType, string> = { nota: 'NOTA DE VENTA', boleta: 'BOLETA DE VENTA ELECTRÓNICA', factura: 'FACTURA ELECTRÓNICA' };
+
+export const CUSTOMER_DOC_OPTIONS: { value: CustomerDocType; label: string; short: string }[] = [
+  { value: '', label: 'Sin documento', short: '' },
+  { value: 'dni', label: 'DNI', short: 'DNI' },
+  { value: 'ruc', label: 'RUC', short: 'RUC' },
+  { value: 'ce', label: 'Carné de extranjería', short: 'C.E.' },
+  { value: 'pasaporte', label: 'Pasaporte', short: 'Pasaporte' },
+];
+
+// Same rules as the engine, for instant feedback while typing.
+export function isValidRuc(ruc: string): boolean {
+  if (!/^(10|15|16|17|20)\d{9}$/.test(ruc)) return false;
+  const sum = [5, 4, 3, 2, 7, 6, 5, 4, 3, 2].reduce((acc, w, i) => acc + w * Number(ruc[i]), 0);
+  const r = 11 - (sum % 11);
+  return (r === 10 ? 0 : r === 11 ? 1 : r) === Number(ruc[10]);
+}
+
+export function customerDocError(type: CustomerDocType, number: string): string | null {
+  const n = number.trim();
+  if (type === '') return null;
+  if (type === 'dni') return /^\d{8}$/.test(n) ? null : 'El DNI tiene 8 dígitos.';
+  if (type === 'ruc') return isValidRuc(n) ? null : 'El RUC no es válido (11 dígitos, empieza con 10 o 20).';
+  if (type === 'ce') return /^[A-Za-z0-9]{8,12}$/.test(n) ? null : 'De 8 a 12 caracteres.';
+  return /^[A-Za-z0-9]{6,12}$/.test(n) ? null : 'De 6 a 12 caracteres.';
+}

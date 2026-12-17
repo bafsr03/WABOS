@@ -19,6 +19,7 @@ import { type Line, type PayMethod, type PosProduct, isOut, lineKey, money, roun
 import SaleRow from '@/components/sales/SaleRow';
 import SaleDetail from '@/components/sales/SaleDetail';
 import AssignItemsModal from '@/components/sales/AssignItemsModal';
+import DocumentSheet from '@/components/documents/DocumentSheet';
 import type { HistoryPage, HistorySale } from '@/components/sales/types';
 
 // The register, in the order the sketch draws it: find the product (search or
@@ -40,6 +41,7 @@ export default function SalesPage() {
   const [summary, setSummary] = useState<DaySummary | null>(null);
   const [session, setSession] = useState<SessionInfo | null>(null);
   const [assigning, setAssigning] = useState<HistorySale | null>(null);
+  const [documenting, setDocumenting] = useState<HistorySale | null>(null);
   const [openSale, setOpenSale] = useState<HistorySale | null>(null);
   const confirm = useConfirm();
   const toast = useToast();
@@ -232,8 +234,10 @@ export default function SalesPage() {
         onClose={() => setOpenSale(null)}
         onChanged={() => { loadSales(); loadProducts(); }}
         onAssign={(s) => { setOpenSale(null); setAssigning(s); }}
+        onDocument={(s) => { setOpenSale(null); setDocumenting(s); }}
         toast={toast}
       />
+      <DocumentSheet sale={documenting} methods={methods} onClose={() => setDocumenting(null)} onSaved={loadSales} toast={toast} />
 
       <AssignItemsModal
         sale={assigning}

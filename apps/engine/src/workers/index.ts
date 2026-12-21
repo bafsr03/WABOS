@@ -1,6 +1,7 @@
 import { startJobPoller, type JobHandler } from '../jobs/queue.js';
 import { broadcastSendJob, resumeBroadcasts } from '../modules/broadcasts.js';
 import { processReceiptJob, onReceiptJobDead } from './receipt-verifier.js';
+import { processCuadraForwardJob, onCuadraForwardDead } from './cuadra-forward.js';
 import { paymentEmailPollJob, startEmailPolling } from './payment-email-poller.js';
 import { runStyleAnalysis } from './style-worker.js';
 import { startCollectionsScheduler } from './collections.js';
@@ -22,6 +23,8 @@ export async function registerWorkers() {
     handlers['receipt.process'] = processReceiptJob;
     handlers['style.analyze'] = runStyleAnalysis;
     handlers['broadcast.send'] = broadcastSendJob;
+    // Cuadra intake reads the stored WhatsApp media, so it lives with the socket.
+    handlers['cuadra.forward'] = processCuadraForwardJob;
   }
   // Store-side jobs: inbound payment-email polling.
   if (runsStore) {
@@ -30,6 +33,7 @@ export async function registerWorkers() {
 
   await startJobPoller(handlers, (payload, job) => {
     if (job.type === 'receipt.process') void onReceiptJobDead(payload);
+    if (job.type === 'cuadra.forward') void onCuadraForwardDead(payload, job).catch(() => {});
   });
 
   if (runsWhatsapp) {

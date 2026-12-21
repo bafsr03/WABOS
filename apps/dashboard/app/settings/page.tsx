@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Bot, Sparkles, Wallet, ShieldCheck, HelpCircle, Trash2, AlertTriangle, Store, Wand2, CreditCard, Check, Bell, Coins, Send, Download, Database, Plus, ChevronDown, BookOpen, SunMoon, type LucideIcon } from 'lucide-react';
+import { Bot, Sparkles, Wallet, ShieldCheck, HelpCircle, Trash2, AlertTriangle, Store, Wand2, CreditCard, Check, Bell, Coins, Send, Download, Database, Plus, ChevronDown, BookOpen, SunMoon, FileText, type LucideIcon } from 'lucide-react';
 import Shell from '@/components/Shell';
 import { api, deleteAccount, getStatus, startCheckout, openBillingPortal, changePlan, cancelSubscription, resumeSubscription, syncBilling, changePassword, getToken, getBusinessId, ENGINE_URL, type Status, type CheckoutTier, type BillingInterval } from '@/lib/api';
 import { cn } from '@/lib/cn';
@@ -14,7 +14,7 @@ import DocumentProfileCard from '@/components/documents/DocumentProfileCard';
 import { ThemeToggle } from '@/components/ThemeToggle';
 import { useTheme } from '@/components/ThemeProvider';
 
-type TabId = 'ia' | 'perfil' | 'apariencia' | 'plan' | 'pagos' | 'caja' | 'faqs';
+type TabId = 'ia' | 'perfil' | 'apariencia' | 'plan' | 'pagos' | 'caja' | 'facturas' | 'faqs';
 const TABS: { id: TabId; label: string; icon: LucideIcon }[] = [
   { id: 'ia', label: 'Empleado IA', icon: Bot },
   { id: 'perfil', label: 'Perfil', icon: Store },
@@ -22,6 +22,7 @@ const TABS: { id: TabId; label: string; icon: LucideIcon }[] = [
   { id: 'plan', label: 'Plan', icon: CreditCard },
   { id: 'pagos', label: 'Pagos', icon: Wallet },
   { id: 'caja', label: 'Caja y reportes', icon: Coins },
+  { id: 'facturas', label: 'Facturas (Cuadra)', icon: FileText },
   { id: 'faqs', label: 'Ayuda', icon: HelpCircle },
 ];
 
@@ -299,6 +300,47 @@ export default function SettingsPage() {
               </div>
             )}
             <div className="mt-4"><Button>Guardar verificación</Button></div>
+          </SectionCard>
+        </form>
+        </div>
+        )}
+
+        {/* ── Facturas (Cuadra intake) ── */}
+        {tab === 'facturas' && (
+        <div className="page-fill space-y-5 fade-up">
+        <form onSubmit={save}>
+          <SectionCard title="Recepción de facturas (Cuadra)"
+            desc="Usa este número como buzón de facturas: los PDF, XML y fotos que envíen los números autorizados se reenvían a Cuadra para revisión. WABOS no aprueba ni paga nada.">
+            <div className="flex items-center justify-between gap-3 rounded-xl bg-surface-2 px-4 py-3">
+              <div>
+                <div className="text-sm font-medium text-fg">Reenviar facturas a Cuadra</div>
+                <p className="text-xs text-muted">Recomendado en un número dedicado solo a facturas, con el Empleado IA apagado.</p>
+              </div>
+              <Switch checked={settings.cuadra_intake_enabled === '1'} onChange={(v) => set('cuadra_intake_enabled', v ? '1' : '0')} label="Reenviar" />
+            </div>
+            <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <Field label="URL de recepción" hint="Te la da Cuadra; termina en /api/intake/whatsapp">
+                <Input value={settings.cuadra_intake_url ?? ''} placeholder="https://cuadra.tu-empresa.pe/api/intake/whatsapp"
+                  onChange={(e) => set('cuadra_intake_url', e.target.value.trim())} />
+              </Field>
+              <Field label="ID de conector">
+                <Input value={settings.cuadra_intake_key_id ?? ''} onChange={(e) => set('cuadra_intake_key_id', e.target.value.trim())} />
+              </Field>
+              <Field label="Clave secreta" hint="Se muestra una sola vez al crear el conector en Cuadra.">
+                <Input type="password" value={settings.cuadra_intake_secret ?? ''} onChange={(e) => set('cuadra_intake_secret', e.target.value.trim())} />
+              </Field>
+              <Field label="Mensaje de confirmación" hint="Se envía una vez por cada grupo de archivos recibidos.">
+                <Input value={settings.cuadra_intake_ack ?? ''} placeholder="Recibido ✅, lo pasamos a revisión."
+                  onChange={(e) => set('cuadra_intake_ack', e.target.value)} />
+              </Field>
+              <div className="sm:col-span-2">
+                <Field label="Números autorizados" hint="Proveedores y personal de cuentas por pagar. Uno por línea o separados por coma. Los demás números se ignoran.">
+                  <Textarea rows={4} value={settings.cuadra_intake_senders ?? ''} placeholder={'51987654321\n51912345678'}
+                    onChange={(e) => set('cuadra_intake_senders', e.target.value)} />
+                </Field>
+              </div>
+            </div>
+            <div className="mt-4"><Button>Guardar recepción de facturas</Button></div>
           </SectionCard>
         </form>
         </div>

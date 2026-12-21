@@ -9,7 +9,9 @@ import {
   upsertContactByJid,
 } from '../modules/store.js';
 import { runAiEmployee } from '../ai/employee.js';
-import { handleInboundImage, handleInboundAudio } from './media.js';
+import { handleInboundImage, handleInboundAudio, handleInboundIntake, type IntakeOutcome } from './media.js';
+import { getIntakeSettings, isAllowedSender, isIntakeConfigured } from '../modules/cuadra-intake.js';
+import { sendText } from './outbound.js';
 
 const AI_DEBOUNCE_MS = 4000;
 const pendingAi = new Map<number, NodeJS.Timeout>();
@@ -22,6 +24,7 @@ export function extractText(message: proto.IMessage | null | undefined): { text:
   if (message.videoMessage) return { text: message.videoMessage.caption ?? '[video]', type: 'video' };
   if (message.audioMessage) return { text: '[nota de voz]', type: 'audio' };
   if (message.documentMessage) return { text: `[documento] ${message.documentMessage.fileName ?? ''}`.trim(), type: 'document' };
+  if (message.documentWithCaptionMessage) return extractText(message.documentWithCaptionMessage.message);
   if (message.stickerMessage) return { text: '[sticker]', type: 'sticker' };
   if (message.locationMessage) return { text: '[ubicación]', type: 'location' };
   if (message.contactMessage) return { text: '[contacto]', type: 'contact' };
@@ -66,6 +69,21 @@ export async function handleInbound(upsert: { messages: WAMessage[]; type: strin
 
     if (fromMe) continue; // messages sent from the owner's phone never trigger the AI
 
+    // Cuadra intake: invoice files from allow-listed senders are forwarded to
+    // the accounts-payable tenant. They never reach the receipt verifier or the
+    // AI, and the only reply is a plain acknowledgement.
+    if (extracted.type === 'image' || extracted.type === 'document') {
+      const intake = await getIntakeSettings();
+      if (isIntakeConfigured(intake) && isAllowedSender(intake.allowedSenders, contact.phone || jid)) {
+        const outcome: IntakeOutcome | 'failed' = await handleInboundIntake(msg, stored, contact)
+          .catch((err) => { logger.error({ err, messageId: stored.id }, 'cuadra intake failed'); return 'failed' as const; });
+        const reply = INTAKE_REPLIES[outcome];
+        if (outcome === 'queued') scheduleIntakeAck(conversation.id, intake.ackText);
+        else if (reply) await sendText({ conversationId: conversation.id, text: reply, humanized: false });
+        continue;
+      }
+    }
+
     if (extracted.type === 'image') {
       const claimed = await handleInboundImage(msg, stored, contact, conversation)
         .catch((err) => { logger.error({ err, messageId: stored.id }, 'inbound image handling failed'); return false; });
@@ -78,6 +96,30 @@ export async function handleInbound(upsert: { messages: WAMessage[]; type: strin
 
     await scheduleAiReply(conversation.id);
   }
+}
+
+const INTAKE_REPLIES: Record<IntakeOutcome | 'failed', string | null> = {
+  queued: null, // acknowledged once per burst, see scheduleIntakeAck
+  not_a_file: null,
+  unsupported: 'Solo podemos recibir facturas en PDF, XML o foto (JPG o PNG).',
+  too_large: 'El archivo es muy grande (máximo 15 MB). ¿Puedes enviarlo en PDF más liviano?',
+  failed: 'No pudimos recibir el archivo. Por favor, vuelve a enviarlo.',
+};
+
+// A supplier usually sends a PDF and its XML together (or several invoices at
+// once): answer the burst with one acknowledgement, not one per file.
+const INTAKE_ACK_DEBOUNCE_MS = 15_000;
+const pendingIntakeAck = new Map<number, NodeJS.Timeout>();
+
+function scheduleIntakeAck(conversationId: number, text: string): void {
+  const existing = pendingIntakeAck.get(conversationId);
+  if (existing) clearTimeout(existing);
+  const businessId = currentBusinessId();
+  pendingIntakeAck.set(conversationId, setTimeout(() => {
+    pendingIntakeAck.delete(conversationId);
+    void runWithBusiness(businessId, () => sendText({ conversationId, text, humanized: false }))
+      .catch((err) => logger.error({ err, conversationId }, 'cuadra intake ack failed'));
+  }, INTAKE_ACK_DEBOUNCE_MS));
 }
 
 // Debounce so someone typing 3 quick messages gets one coherent reply, not three.

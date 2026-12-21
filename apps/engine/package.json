@@ -14,7 +14,8 @@
     "seed": "tsx src/db/seed.ts",
     "sqlite-to-pg": "tsx scripts/sqlite-to-pg.ts",
     "create-user": "tsx scripts/create-user.ts",
-    "grant": "tsx scripts/grant-plan.ts"
+    "grant": "tsx scripts/grant-plan.ts",
+    "eval:scanner": "tsx scripts/eval-identifier.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.39.0",

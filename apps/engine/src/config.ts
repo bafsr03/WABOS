@@ -88,6 +88,9 @@ export const config = {
   contactSecret: process.env.CONTACT_SECRET ?? '',
   aiModel: process.env.AI_MODEL ?? 'claude-sonnet-5',
   aiVisionModel: process.env.AI_VISION_MODEL ?? 'claude-haiku-4-5',
+  // The register camera has its own model, so tuning it never changes how
+  // payment receipts are read (those stay on AI_VISION_MODEL).
+  aiPosVisionModel: process.env.AI_POS_VISION_MODEL ?? 'claude-haiku-5-5',
   // Per-conversation model tiering: everyone runs on the cheaper default model
   // until a conversation carries the sales tag, then it upgrades to the stronger
   // model. Halves blended cost while keeping quality where it closes sales.

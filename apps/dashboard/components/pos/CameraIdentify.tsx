@@ -9,24 +9,43 @@ import { cn } from '@/lib/cn';
 import ProductThumb from './ProductThumb';
 import { type Line, type PosProduct, isOut, money, stockNote, toLine } from './types';
 
-// The register's camera. Point at a product, tap, and the matching catalog item
-// shows up right under the picture — big, with its photo and full name, so the
-// cashier can see it's the right one before adding it. The engine reads a
-// barcode/SKU if one is legible (exact match) and otherwise matches by what it
-// sees. With no camera access, the same flow runs from a photo picker.
+// The register's camera. Point at a product, tap, and the engine says which
+// catalog item it is. Only a confirmed match (an exact barcode/SKU, or one the
+// engine checked against the product's own photo) gets the big "Encontrado"
+// card. Anything less is shown as "¿Cuál es?": a few options with their photos
+// for the cashier to pick, so a guess never looks like an answer. With no
+// camera access, the same flow runs from a photo picker.
 
 type Phase = 'starting' | 'live' | 'nocamera' | 'analyzing' | 'result';
-interface Found { product: PosProduct; confidence: number }
-interface IdentifyResponse { candidates: { productId: number; confidence: number }[]; code: string | null; description: string }
+interface Found { product: PosProduct; confidence: number; verified: boolean }
+interface IdentifyResponse {
+  candidates: { productId: number; confidence: number; verified?: boolean }[];
+  code: string | null; description: string; hint?: string;
+}
 
-const MAX_SIDE = 1024;
+// Claude reads images best up to ~1568px on the long side; more is just upload.
+const MAX_SIDE = 1568;
+const SURE = 0.8;
 
-function frameToJpeg(source: CanvasImageSource, w: number, h: number): string {
-  const k = Math.min(1, MAX_SIDE / Math.max(w, h));
+interface Crop { sx: number; sy: number; sw: number; sh: number }
+
+// The viewfinder shows the video with object-cover, so the cashier sees only
+// its middle. Send exactly that part: what they framed is what gets read, and
+// the product fills more of the pixels.
+function visibleCrop(v: HTMLVideoElement): Crop {
+  const vw = v.videoWidth, vh = v.videoHeight;
+  const cw = v.clientWidth || vw, ch = v.clientHeight || vh;
+  const k = Math.max(cw / vw, ch / vh);
+  const sw = Math.min(vw, cw / k), sh = Math.min(vh, ch / k);
+  return { sx: (vw - sw) / 2, sy: (vh - sh) / 2, sw, sh };
+}
+
+function frameToJpeg(source: CanvasImageSource, crop: Crop): string {
+  const k = Math.min(1, MAX_SIDE / Math.max(crop.sw, crop.sh));
   const canvas = document.createElement('canvas');
-  canvas.width = Math.round(w * k); canvas.height = Math.round(h * k);
-  canvas.getContext('2d')!.drawImage(source, 0, 0, canvas.width, canvas.height);
-  return canvas.toDataURL('image/jpeg', 0.8);
+  canvas.width = Math.round(crop.sw * k); canvas.height = Math.round(crop.sh * k);
+  canvas.getContext('2d')!.drawImage(source, crop.sx, crop.sy, crop.sw, crop.sh, 0, 0, canvas.width, canvas.height);
+  return canvas.toDataURL('image/jpeg', 0.85);
 }
 
 export default function CameraIdentify({ open, products, onClose, onAdd, onSearch, toast }: {
@@ -45,6 +64,9 @@ export default function CameraIdentify({ open, products, onClose, onAdd, onSearc
   const [found, setFound] = useState<Found[]>([]);
   const [code, setCode] = useState<string | null>(null);
   const [description, setDescription] = useState('');
+  const [hint, setHint] = useState('');
+  // The option the cashier tapped under "¿Cuál es?", shown big before adding.
+  const [picked, setPicked] = useState<PosProduct | null>(null);
   const [qty, setQty] = useState(1);
   const [added, setAdded] = useState(0);
 
@@ -54,7 +76,7 @@ export default function CameraIdentify({ open, products, onClose, onAdd, onSearc
   }, []);
 
   const reset = useCallback(() => {
-    setShot(null); setFound([]); setCode(null); setDescription(''); setQty(1);
+    setShot(null); setFound([]); setCode(null); setDescription(''); setHint(''); setPicked(null); setQty(1);
     setPhase(streamRef.current ? 'live' : 'nocamera');
   }, []);
 
@@ -93,10 +115,12 @@ export default function CameraIdentify({ open, products, onClose, onAdd, onSearc
       const byId = new Map(products.map((p) => [p.id, p]));
       setFound(res.candidates.flatMap((c) => {
         const product = byId.get(c.productId);
-        return product ? [{ product, confidence: c.confidence }] : [];
+        return product ? [{ product, confidence: c.confidence, verified: c.verified === true }] : [];
       }));
       setCode(res.code);
       setDescription(res.description);
+      setHint(res.hint ?? '');
+      setPicked(null);
       setQty(1);
       setPhase('result');
     } catch (err: any) {
@@ -108,13 +132,16 @@ export default function CameraIdentify({ open, products, onClose, onAdd, onSearc
   function capture() {
     const v = videoRef.current;
     if (!v || !v.videoWidth) return;
-    identify(frameToJpeg(v, v.videoWidth, v.videoHeight));
+    identify(frameToJpeg(v, visibleCrop(v)));
   }
 
   function fromFile(file: File) {
     const url = URL.createObjectURL(file);
     const img = new Image();
-    img.onload = () => { identify(frameToJpeg(img, img.naturalWidth, img.naturalHeight)); URL.revokeObjectURL(url); };
+    img.onload = () => {
+      identify(frameToJpeg(img, { sx: 0, sy: 0, sw: img.naturalWidth, sh: img.naturalHeight }));
+      URL.revokeObjectURL(url);
+    };
     img.onerror = () => { toast('No se pudo leer la imagen', 'error'); URL.revokeObjectURL(url); };
     img.src = url;
   }
@@ -127,7 +154,10 @@ export default function CameraIdentify({ open, products, onClose, onAdd, onSearc
   }
 
   const best = found[0];
-  const others = found.slice(1);
+  // Sure only when the engine confirmed it. A guess is never shown as the answer.
+  const sure = !!best && best.verified && best.confidence >= SURE;
+  const others = sure ? found.slice(1) : [];
+  const searchText = hint || description.split(/\s+/)[0] || '';
   const live = phase === 'live' || phase === 'starting';
 
   return (
@@ -219,8 +249,36 @@ export default function CameraIdentify({ open, products, onClose, onAdd, onSearc
                   className="mt-3 min-h-0 flex-1 overflow-y-auto rounded-t-[1.75rem] bg-bg px-4 pt-4 text-fg"
                   style={{ paddingBottom: 'max(env(safe-area-inset-bottom), 1rem)' }}
                 >
-                  {best ? (
+                  {sure ? (
                     <BestMatch found={best} code={code} qty={qty} setQty={setQty} onAdd={() => add(best.product, qty)} />
+                  ) : picked ? (
+                    <>
+                      <BestMatch found={{ product: picked, confidence: 1, verified: true }} code={null} chosen qty={qty} setQty={setQty} onAdd={() => add(picked, qty)} />
+                      <button onClick={() => { setPicked(null); setQty(1); }} className="mt-2 w-full py-2 text-sm font-medium text-muted hover:text-fg">
+                        ← Ver las otras opciones
+                      </button>
+                    </>
+                  ) : found.length > 0 ? (
+                    <div>
+                      <p className="px-1 text-base font-semibold">¿Cuál es?</p>
+                      <p className="mb-3 px-1 text-sm text-muted">
+                        No estoy seguro{description ? <> — parece “{description}”</> : null}. Toca el correcto.
+                      </p>
+                      <div className="grid grid-cols-2 gap-2">
+                        {found.map(({ product: p }) => (
+                          <button key={p.id} onClick={() => { setPicked(p); setQty(1); }}
+                            className="overflow-hidden rounded-2xl border border-border bg-surface text-left transition hover:border-border-strong active:scale-[.99]">
+                            {p.image_path ? (
+                              <img src={p.image_path} alt="" className="h-28 w-full bg-surface-2 object-contain" />
+                            ) : (
+                              <ProductThumb name={p.name} rounded="rounded-none" className="h-28 w-full text-3xl" />
+                            )}
+                            <span className="block px-2.5 pt-2 text-[14px] font-medium leading-snug line-clamp-2">{p.name}</span>
+                            <span className="tabular block px-2.5 pb-2.5 pt-0.5 text-sm font-semibold">{money(p.price)}</span>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
                   ) : (
                     <div className="rounded-3xl border border-border bg-surface p-5 text-center">
                       <p className="text-base font-semibold">No lo encontré en tu catálogo</p>
@@ -249,7 +307,7 @@ export default function CameraIdentify({ open, products, onClose, onAdd, onSearc
                     <button onClick={reset} className="flex h-12 items-center justify-center gap-2 rounded-2xl border border-border bg-surface text-sm font-semibold transition hover:border-border-strong">
                       <RotateCcw size={16} /> Otra foto
                     </button>
-                    <button onClick={() => onSearch(description.split(/\s+/)[0] ?? '')}
+                    <button onClick={() => onSearch(searchText)}
                       className="flex h-12 items-center justify-center gap-2 rounded-2xl border border-border bg-surface text-sm font-semibold transition hover:border-border-strong">
                       <Search size={16} /> Buscar a mano
                     </button>
@@ -266,12 +324,11 @@ export default function CameraIdentify({ open, products, onClose, onAdd, onSearc
 
 // The match, stretched to the full width: big photo, the whole name, price and
 // stock — everything needed to confirm it's the right product at a glance.
-function BestMatch({ found, code, qty, setQty, onAdd }: {
-  found: Found; code: string | null; qty: number; setQty: (n: number) => void; onAdd: () => void;
+function BestMatch({ found, code, chosen, qty, setQty, onAdd }: {
+  found: Found; code: string | null; chosen?: boolean; qty: number; setQty: (n: number) => void; onAdd: () => void;
 }) {
   const p = found.product;
   const out = isOut(p);
-  const sure = found.confidence >= 0.75;
   const note = stockNote(p);
   return (
     <div className="overflow-hidden rounded-3xl border border-border bg-surface shadow-[var(--shadow-card)]">
@@ -285,8 +342,8 @@ function BestMatch({ found, code, qty, setQty, onAdd }: {
           {found.confidence >= 1 && code ? (
             <span className="flex items-center gap-1 rounded-full bg-success/12 px-2.5 py-1 text-xs font-semibold text-success"><Barcode size={13} /> Código {code}</span>
           ) : (
-            <span className={cn('rounded-full px-2.5 py-1 text-xs font-semibold', sure ? 'bg-brand/10 text-brand' : 'bg-warn/12 text-warn')}>
-              {sure ? 'Encontrado' : '¿Es este?'}
+            <span className="rounded-full bg-brand/10 px-2.5 py-1 text-xs font-semibold text-brand">
+              {chosen ? 'Elegido' : 'Encontrado'}
             </span>
           )}
           {note && <span className={cn('text-xs', out ? 'text-danger' : 'text-muted')}>{note}</span>}

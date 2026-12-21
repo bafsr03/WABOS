@@ -1264,13 +1264,13 @@ ${body.telefono ? `<tr><td><b>Teléfono</b></td><td>${esc(body.telefono)}</td></
       return reply.code(409).send({ error: 'La IA no está configurada (falta ANTHROPIC_API_KEY)' });
     }
     const catalog = await many<CatalogEntry>(
-      `SELECT id, name, sku, category FROM products
+      `SELECT id, name, sku, category, description, image_path FROM products
         WHERE business_id = $1 AND active = 1 ORDER BY name LIMIT 2000`,
       [currentBusinessId()],
     );
-    if (catalog.length === 0) return { candidates: [], code: null, description: '' };
+    if (catalog.length === 0) return { candidates: [], code: null, description: '', hint: '' };
     try {
-      const { usage, ...result } = await identifyProduct(body.image, body.mime, catalog);
+      const { usage, passes: _passes, ...result } = await identifyProduct(body.image, body.mime, catalog);
       // Tokens only: a scan is metered for cost, never against the auto-reply cap.
       await recordAiUsage({ inputTokens: usage.inputTokens, outputTokens: usage.outputTokens }).catch(() => {});
       return result;

@@ -6,6 +6,9 @@ import { setConversationAgent, type RoutableAgent } from '../modules/agents.js';
 import { searchKnowledge } from '../modules/knowledge.js';
 import { createCharge, getPaymentSettings } from '../modules/charges.js';
 import { recordEvent } from '../modules/analytics.js';
+import { normalizeText, searchTerms } from './text-search.js';
+
+export { normalizeText, stemWord, searchTerms } from './text-search.js';
 
 const CREATE_CHARGE_TOOL: Anthropic.Tool = {
   name: 'create_charge',
@@ -149,31 +152,6 @@ export interface ToolContext {
 // Spanish plurals, match ANY word across name/description/category/sku, and rank
 // by how many words hit (name hits count double).
 
-const STOPWORDS = new Set([
-  'de', 'del', 'la', 'las', 'el', 'los', 'un', 'una', 'unos', 'unas', 'para', 'por', 'con', 'sin', 'y', 'o', 'en',
-  'que', 'qué', 'me', 'mi', 'tu', 'su', 'al', 'lo', 'le', 'se', 'es', 'hay', 'tienen', 'tienes', 'tiene', 'venden',
-  'vendes', 'vende', 'quiero', 'busco', 'algun', 'alguna', 'algunos', 'algunas', 'completo', 'completos', 'completa',
-  'completas', 'precio', 'precios', 'cuanto', 'cuesta', 'the', 'a', 'of', 'for', 'and',
-]);
-
-export function normalizeText(s: string): string {
-  return s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
-}
-
-/** "bongs" → "bong", "adaptadores" → "adaptador", "luces" stays usable as a substring. */
-export function stemWord(w: string): string {
-  if (w.length > 4 && w.endsWith('es') && /[rlndzj]es$/.test(w)) return w.slice(0, -2);
-  if (w.length > 3 && w.endsWith('s') && !w.endsWith('ss')) return w.slice(0, -1);
-  return w;
-}
-
-export function searchTerms(query: string): string[] {
-  const words = normalizeText(query).split(/[^a-z0-9ñ]+/).filter(Boolean);
-  const kept = words.filter((w) => w.length >= 2 && !STOPWORDS.has(w));
-  // All filler ("lo que tienen") — fall back to the raw words rather than nothing.
-  const base = kept.length > 0 ? kept : words.filter((w) => w.length >= 2);
-  return [...new Set(base.map(stemWord))].slice(0, 6);
-}
 
 // Accent-insensitive lowercase in SQL, mirroring normalizeText.
 const NORM = (col: string) => `translate(lower(${col}), 'áéíóúüàèìòùâêîôûäëïöñ', 'aeiouuaeiouaeiouaeioun')`;

@@ -2,6 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { config } from '../config.js';
 import { runWithBusiness } from '../context.js';
+import { safeEqual } from '../security/index.js';
 import { sendText, sendOwnerText } from './outbound.js';
 import {
   getWaState, logoutWhatsApp, changeNumber, pauseWhatsApp, reconnectWhatsApp, purgeConnection,
@@ -13,10 +14,15 @@ import {
 // role. In ROLE=all these routes exist too but nothing calls them (the store code
 // takes the local path).
 export function registerInternalRoutes(app: FastifyInstance) {
-  // Verify the peer key on every /internal/* request.
+  // Verify the peer key on every /internal/* request. Decided on the matched
+  // route pattern (the router percent-decodes, so `/%69nternal/send` reaches
+  // `/internal/send` while req.url doesn't start with `/internal/`), compared in
+  // constant time, and an unset key refuses everyone.
   app.addHook('onRequest', (req, reply, done) => {
-    if (!req.url.startsWith('/internal/')) return done();
-    if ((req.headers['x-internal-key'] ?? '') !== config.storeInternalKey) {
+    const route = req.routeOptions?.url;
+    if (!route || !route.startsWith('/internal/')) return done();
+    const provided = req.headers['x-internal-key'];
+    if (!safeEqual(typeof provided === 'string' ? provided : '', config.storeInternalKey)) {
       reply.code(401).send({ error: 'Unauthorized' });
       return;
     }

@@ -1,0 +1,101 @@
+import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import type { FastifyInstance } from 'fastify';
+import { useTempSchema, dropTempSchema } from '../test-helpers/tempSchema.js';
+
+// Authentication-gate regressions over the real Fastify app (inject, temp schema).
+//
+// The gate is decided on the MATCHED ROUTE, not on the raw URL: the router
+// percent-decodes paths, so `/%61pi/products` runs the /api/products handler.
+// A raw-URL prefix check let that through with no token at all.
+
+let schema: string;
+let db: typeof import('../db/index.js');
+let app: FastifyInstance;
+let bizB = 0;
+
+beforeAll(async () => {
+  schema = await useTempSchema();
+  db = await import('../db/index.js');
+  await db.initDb();
+  const { buildApi } = await import('./server.js');
+  app = await buildApi();
+  const res = await app.inject({
+    method: 'POST', url: '/api/auth/register',
+    payload: { email: 'dueno-b@example.com', password: 'clave-segura-123', business_name: 'Tienda B' },
+  });
+  bizB = res.json().business.id;
+});
+
+afterAll(async () => {
+  await app.close();
+  await db.pool.end();
+  await dropTempSchema(schema);
+});
+
+describe('authentication gate', () => {
+  it('rejects a percent-encoded /api path without a token', async () => {
+    for (const url of ['/%61pi/products', '/api/%70roducts', '/%61pi/charges', '/api/%63onversations']) {
+      const res = await app.inject({ method: 'GET', url });
+      expect(res.statusCode, url).toBe(401);
+    }
+  });
+
+  it('rejects a public-looking prefix that is not a public route', async () => {
+    // Used to be a startsWith() check on the raw URL.
+    const res = await app.inject({ method: 'GET', url: '/api/auth/me' });
+    expect(res.statusCode).toBe(401);
+  });
+
+  it('keeps the public routes public', async () => {
+    const res = await app.inject({ method: 'POST', url: '/api/auth/forgot', payload: { email: 'nadie@example.com' } });
+    expect(res.statusCode).toBe(200);
+  });
+
+  it('does not expose the internal WhatsApp surface in ROLE=all', async () => {
+    for (const url of ['/internal/send-owner', '/%69nternal/send-owner']) {
+      const res = await app.inject({
+        method: 'POST', url,
+        payload: { businessId: bizB, phone: '51999999999', text: 'spam' },
+      });
+      expect(res.statusCode, url).toBe(404);
+    }
+  });
+
+  it('gates the split whatsapp role\'s internal routes on the matched route, with the key', async () => {
+    const Fastify = (await import('fastify')).default;
+    const { registerInternalRoutes } = await import('../wa/internal-routes.js');
+    const { config } = await import('../config.js');
+    const internal = Fastify();
+    registerInternalRoutes(internal);
+    try {
+      for (const url of ['/internal/wa/status', '/%69nternal/wa/status', '/internal/%77a/status']) {
+        const res = await internal.inject({ method: 'POST', url, payload: { businessId: bizB } });
+        expect(res.statusCode, url).toBe(401);
+      }
+      const saved = config.storeInternalKey;
+      config.storeInternalKey = '';
+      try {
+        const empty = await internal.inject({
+          method: 'POST', url: '/internal/wa/status', headers: { 'x-internal-key': '' }, payload: { businessId: bizB },
+        });
+        expect(empty.statusCode).toBe(401); // an unset key refuses everyone
+      } finally {
+        config.storeInternalKey = saved;
+      }
+    } finally {
+      await internal.close();
+    }
+  });
+
+  it('refuses an empty bearer token even when DASHBOARD_TOKEN is unset', async () => {
+    const { config } = await import('../config.js');
+    const saved = config.dashboardToken;
+    config.dashboardToken = '';
+    try {
+      const res = await app.inject({ method: 'GET', url: '/api/products', headers: { authorization: 'Bearer ' } });
+      expect(res.statusCode).toBe(401);
+    } finally {
+      config.dashboardToken = saved;
+    }
+  });
+});

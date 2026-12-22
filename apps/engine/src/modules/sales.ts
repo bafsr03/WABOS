@@ -237,8 +237,8 @@ async function materializeChargeItems(saleId: number, businessId: number, items:
 export async function voidSale(id: number): Promise<{ ok: boolean; error?: string }> {
   const businessId = currentBusinessId();
   const sale = await one<Sale>('SELECT * FROM sales WHERE id = $1 AND business_id = $2', [id, businessId]);
-  if (!sale) return { ok: false, error: 'Sale not found' };
-  if (sale.status !== 'completed') return { ok: false, error: `Sale is ${sale.status}` };
+  if (!sale) return { ok: false, error: 'Venta no encontrada' };
+  if (sale.status !== 'completed') return { ok: false, error: 'Esta venta ya fue anulada' };
   await tx(async (client) => {
     await client.query(`UPDATE sales SET status = 'void' WHERE id = $1`, [id]);
     const items = (await client.query<{ product_id: number | null; qty: number }>(
@@ -268,8 +268,8 @@ export async function voidSale(id: number): Promise<{ ok: boolean; error?: strin
 export async function deleteSale(id: number): Promise<{ ok: boolean; error?: string }> {
   const businessId = currentBusinessId();
   const sale = await one<Sale>('SELECT * FROM sales WHERE id = $1 AND business_id = $2', [id, businessId]);
-  if (!sale) return { ok: false, error: 'Sale not found' };
-  if (sale.status !== 'void') return { ok: false, error: 'Only voided sales can be deleted' };
+  if (!sale) return { ok: false, error: 'Venta no encontrada' };
+  if (sale.status !== 'void') return { ok: false, error: 'Solo puedes eliminar una venta que ya anulaste' };
   await none('DELETE FROM sales WHERE id = $1 AND business_id = $2', [id, businessId]);
   return { ok: true };
 }
@@ -306,7 +306,7 @@ export async function attachSaleItems(id: number, items: SaleItemInput[]): Promi
   const businessId = currentBusinessId();
   const sale = await one<Sale>('SELECT * FROM sales WHERE id = $1 AND business_id = $2', [id, businessId]);
   if (!sale) return { ok: false, error: 'Venta no encontrada' };
-  if (sale.status !== 'completed') return { ok: false, error: `La venta está ${sale.status}` };
+  if (sale.status !== 'completed') return { ok: false, error: 'Esta venta ya fue anulada' };
   const existing = await one<{ n: number }>('SELECT COUNT(*)::int AS n FROM sale_items WHERE sale_id = $1', [id]);
   if ((existing?.n ?? 0) > 0) return { ok: false, error: 'Esta venta ya tiene productos asignados' };
   if (items.length === 0) return { ok: false, error: 'Indica al menos un producto' };

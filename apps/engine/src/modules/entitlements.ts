@@ -42,6 +42,11 @@ export async function getLimits(): Promise<PlanLimits> {
   return LIMITS[await getPlanTier()] ?? LIMITS.free;
 }
 
+// The cap message is shown to the owner as-is, so the table name can't leak in.
+const LIMIT_NOUN: Record<'contacts' | 'agents' | 'products', string> = {
+  contacts: 'contactos', agents: 'agentes', products: 'productos',
+};
+
 // Throws a 402-flavored error when creating another row of `kind` would exceed
 // the tier cap. Call before an INSERT on a capped resource.
 export async function assertWithinLimit(kind: 'contacts' | 'agents' | 'products'): Promise<void> {
@@ -51,7 +56,7 @@ export async function assertWithinLimit(kind: 'contacts' | 'agents' | 'products'
   const testFilter = kind === 'contacts' ? ' AND is_test = 0' : '';
   const row = await one<{ n: number }>(`SELECT COUNT(*)::int AS n FROM ${kind} WHERE business_id = $1${testFilter}`, [currentBusinessId()]);
   if ((row?.n ?? 0) >= limit) {
-    throw Object.assign(new Error(`Alcanzaste el límite de tu plan (${limit} ${kind}). Actualiza para agregar más.`), { code: 'PLAN_LIMIT' });
+    throw Object.assign(new Error(`Alcanzaste el límite de tu plan (${limit} ${LIMIT_NOUN[kind]}). Actualiza para agregar más.`), { code: 'PLAN_LIMIT' });
   }
 }
 

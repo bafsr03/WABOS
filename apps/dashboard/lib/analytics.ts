@@ -48,8 +48,63 @@ export type AnalyticsEvent =
   | 'subscribed';         // came back from checkout on a paid tier
 
 export function track(event: AnalyticsEvent, props?: Record<string, unknown>): void {
-  if (!KEY || typeof window === 'undefined') return;
+  if (typeof window === 'undefined') return;
+  metaPixel(event, props);
+  if (!KEY) return;
   posthog.capture(event, props);
+}
+
+/* ── Meta Pixel: only the conversion events Facebook optimises on ───────────
+ *
+ * The marketing site carries the full Pixel. Here it is loaded lazily, on the
+ * first conversion only, and with autoConfig off, so it never scrapes buttons
+ * or form fields on screens that hold customers' data — it sees exactly the
+ * four events below and nothing else. Unset NEXT_PUBLIC_META_PIXEL_ID → no-op.
+ */
+const PIXEL_ID = process.env.NEXT_PUBLIC_META_PIXEL_ID ?? '';
+const MONTHLY_PEN: Record<string, number> = { basico: 29, avanzado: 69, pro: 139 };
+const ANNUAL_MONTHS_CHARGED = 10; // keep in step with apps/web/lib/plans.ts
+const CHECKOUT_KEY = 'wabos_checkout';
+
+type Fbq = ((...args: unknown[]) => void) & { callMethod?: (...a: unknown[]) => void; queue: unknown[]; push: unknown; loaded: boolean; version: string };
+
+function fbq(...args: unknown[]): void {
+  const w = window as unknown as { fbq?: Fbq; _fbq?: Fbq };
+  if (!w.fbq) {
+    const n = function (...a: unknown[]) { n.callMethod ? n.callMethod(...a) : n.queue.push(a); } as Fbq;
+    n.push = n; n.loaded = true; n.version = '2.0'; n.queue = [];
+    w.fbq = n; w._fbq = n;
+    const s = document.createElement('script');
+    s.async = true; s.src = 'https://connect.facebook.net/en_US/fbevents.js';
+    document.head.appendChild(s);
+    n('set', 'autoConfig', false, PIXEL_ID);
+    n('init', PIXEL_ID);
+  }
+  w.fbq(...args);
+}
+
+function checkoutValue(tier: unknown, interval: unknown): number | undefined {
+  const m = MONTHLY_PEN[String(tier)];
+  if (!m) return undefined;
+  return interval === 'year' ? m * ANNUAL_MONTHS_CHARGED : m;
+}
+
+function metaPixel(event: AnalyticsEvent, props?: Record<string, unknown>): void {
+  if (!PIXEL_ID) return;
+  try {
+    if (event === 'register_done') fbq('track', 'CompleteRegistration', { currency: 'PEN', value: 0 });
+    else if (event === 'wa_connected') fbq('trackCustom', 'WhatsAppConnected');
+    else if (event === 'checkout_started') {
+      const value = checkoutValue(props?.tier, props?.interval);
+      sessionStorage.setItem(CHECKOUT_KEY, JSON.stringify({ tier: props?.tier, interval: props?.interval }));
+      fbq('track', 'InitiateCheckout', value ? { currency: 'PEN', value } : { currency: 'PEN' });
+    } else if (event === 'subscribed') {
+      const c = JSON.parse(sessionStorage.getItem(CHECKOUT_KEY) ?? 'null') as { tier?: string; interval?: string } | null;
+      sessionStorage.removeItem(CHECKOUT_KEY);
+      const value = c ? checkoutValue(c.tier, c.interval) : undefined;
+      fbq('track', 'Subscribe', value ? { currency: 'PEN', value, predicted_ltv: value } : { currency: 'PEN' });
+    }
+  } catch { /* analytics must never break the app */ }
 }
 
 export function trackPageview(path: string): void {

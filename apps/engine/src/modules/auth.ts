@@ -74,15 +74,27 @@ async function issueToken(userId: number): Promise<string> {
     .sign(secret);
 }
 
-// Returns the user id encoded in a valid token, or null if missing/invalid/expired.
+// Returns the user id encoded in a valid token, or null if missing/invalid/
+// expired, issued before the user's last password change/reset, or the user
+// no longer exists.
 export async function verifyToken(token: string): Promise<number | null> {
   try {
-    const { payload } = await jwtVerify(token, secret);
+    const { payload } = await jwtVerify(token, secret, { algorithms: ['HS256'] });
     const uid = payload.uid;
-    return typeof uid === 'number' ? uid : null;
+    if (typeof uid !== 'number') return null;
+    const row = await one<{ sessions_valid_after: string | number }>(
+      'SELECT sessions_valid_after FROM users WHERE id = $1', [uid]);
+    if (!row) return null;
+    if ((payload.iat ?? 0) < Number(row.sessions_valid_after)) return null;
+    return uid;
   } catch {
     return null;
   }
+}
+
+/** Sign out every session of a user issued before now (password change/reset). */
+async function revokeSessions(userId: number): Promise<void> {
+  await none('UPDATE users SET sessions_valid_after = $1 WHERE id = $2', [Math.floor(Date.now() / 1000), userId]);
 }
 
 // Give a freshly-created business its starter config + default agent, scoped to
@@ -145,12 +157,16 @@ export async function loginUser(email: string, password: string): Promise<{ toke
 // Change the password of a logged-in user: verify the current one, then re-hash.
 // (Google-only accounts have a random hash they don't know — they set a password
 // via the forgot/reset flow instead.)
-export async function changePassword(userId: number, current: string, next: string): Promise<void> {
+// Every other session (another device, a stolen token) is signed out; the
+// caller gets a fresh token so the device that made the change stays in.
+export async function changePassword(userId: number, current: string, next: string): Promise<{ token: string }> {
   const row = await one<{ password_hash: string }>('SELECT password_hash FROM users WHERE id = $1', [userId]);
   if (!row || !(await argon2.verify(row.password_hash, current))) {
     throw Object.assign(new Error('La contraseña actual es incorrecta'), { code: 'INVALID_CREDENTIALS' });
   }
   await none('UPDATE users SET password_hash = $1 WHERE id = $2', [await argon2.hash(next), userId]);
+  await revokeSessions(userId);
+  return { token: await issueToken(userId) };
 }
 
 // Verify a Google ID token, then log the user in (or create the account +
@@ -171,7 +187,9 @@ export async function loginWithGoogle(credential: string, attribution?: Attribut
   }
 
   const email = String(payload.email ?? '').trim().toLowerCase();
-  if (!email || payload.email_verified === false) {
+  // Only an address Google has verified may sign in: the email IS the identity
+  // here, and an unverified one would open an existing password account.
+  if (!email || (payload.email_verified !== true && payload.email_verified !== 'true')) {
     throw Object.assign(new Error('Google no verificó tu correo'), { code: 'INVALID_CREDENTIALS' });
   }
 
@@ -244,6 +262,7 @@ export async function resetPassword(token: string, newPassword: string): Promise
   const hash = await argon2.hash(newPassword);
   await none('UPDATE users SET password_hash = $1 WHERE id = $2', [hash, row.user_id]);
   await none('UPDATE password_resets SET used_at = $1 WHERE user_id = $2 AND used_at IS NULL', [now, row.user_id]);
+  await revokeSessions(row.user_id); // whoever had the account before the reset is out
   return true;
 }
 

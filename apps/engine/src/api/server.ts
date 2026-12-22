@@ -414,8 +414,8 @@ ${body.telefono ? `<tr><td><b>Teléfono</b></td><td>${esc(body.telefono)}</td></
     const key = String(uid);
     if (limits.changePassword.isLimited(key)) return tooMany(reply, limits.changePassword, key);
     try {
-      await changePassword(uid, body.current_password, body.new_password);
-      return { ok: true };
+      const { token } = await changePassword(uid, body.current_password, body.new_password);
+      return { ok: true, token }; // other sessions are now signed out; this one continues with `token`
     } catch (err: any) {
       if (err.code === 'INVALID_CREDENTIALS') {
         limits.changePassword.hit(key); // a stolen session must not brute-force the current password

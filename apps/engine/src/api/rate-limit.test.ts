@@ -108,3 +108,37 @@ describe('payment webhook secret strength', () => {
     expect(strong.statusCode).toBe(200);
   });
 });
+
+describe('session revocation', () => {
+  it('signs out other sessions on password change, keeps the changing device in', async () => {
+    const reg = await app.inject({
+      method: 'POST', url: '/api/auth/register',
+      payload: { email: 'sesiones@example.com', password: 'clave-original-1', business_name: 'Sesiones' },
+    });
+    const stolen = reg.json().token as string;
+    const me = (t: string) => app.inject({ method: 'GET', url: '/api/auth/me', headers: { authorization: `Bearer ${t}` } });
+    expect((await me(stolen)).statusCode).toBe(200);
+
+    await new Promise((r) => setTimeout(r, 1100)); // iat has 1 s resolution
+    const change = await app.inject({
+      method: 'POST', url: '/api/auth/change-password', headers: { authorization: `Bearer ${stolen}` },
+      payload: { current_password: 'clave-original-1', new_password: 'clave-nueva-2' },
+    });
+    expect(change.statusCode).toBe(200);
+    const fresh = change.json().token as string;
+    expect(fresh).toBeTruthy();
+    expect((await me(stolen)).statusCode).toBe(401);
+    expect((await me(fresh)).statusCode).toBe(200);
+  });
+
+  it('refuses the token of a deleted user', async () => {
+    const reg = await app.inject({
+      method: 'POST', url: '/api/auth/register',
+      payload: { email: 'borrado@example.com', password: 'clave-borrado-1', business_name: 'Borrado' },
+    });
+    const token = reg.json().token as string;
+    await db.none("DELETE FROM users WHERE email = 'borrado@example.com'");
+    const res = await app.inject({ method: 'GET', url: '/api/auth/me', headers: { authorization: `Bearer ${token}` } });
+    expect(res.statusCode).toBe(401);
+  });
+});

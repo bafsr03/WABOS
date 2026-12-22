@@ -158,8 +158,8 @@ describe('account deletion', () => {
     expect(await db.one('SELECT id FROM businesses WHERE id = $1', [bid])).toBeUndefined();
     expect((await db.one<{ n: number }>('SELECT COUNT(*)::int AS n FROM products WHERE business_id = $1', [bid]))!.n).toBe(0);
     expect(await db.one('SELECT id FROM users WHERE lower(email) = $1', ['del@tienda.pe'])).toBeUndefined();
-    // …the orphaned token can no longer resolve a business (403)…
-    expect((await app.inject({ method: 'GET', url: '/api/products', headers: bearer(t) })).statusCode).toBe(403);
+    // …the orphaned token is no longer a session at all (401)…
+    expect((await app.inject({ method: 'GET', url: '/api/products', headers: bearer(t) })).statusCode).toBe(401);
     // …and business 1 is untouched.
     expect(await db.one('SELECT id FROM businesses WHERE id = 1')).toBeTruthy();
   });

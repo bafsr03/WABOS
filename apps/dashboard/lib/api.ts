@@ -124,11 +124,13 @@ export function resetPassword(token: string, password: string): Promise<void> {
 }
 
 // Change password while logged in (verifies the current one server-side).
-export function changePassword(currentPassword: string, newPassword: string): Promise<void> {
-  return api('/api/auth/change-password', {
+// The engine signs out every other session and hands this one a fresh token.
+export async function changePassword(currentPassword: string, newPassword: string): Promise<void> {
+  const res = await api<{ ok: boolean; token?: string }>('/api/auth/change-password', {
     method: 'POST',
     body: JSON.stringify({ current_password: currentPassword, new_password: newPassword }),
   });
+  if (res?.token) setToken(res.token);
 }
 
 // Permanently delete the account + all its data, then clear the local session.

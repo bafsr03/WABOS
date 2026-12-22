@@ -45,7 +45,7 @@ import { sendDigestNow } from '../workers/digest.js';
 import { runBackup, latestBackup } from '../workers/backup.js';
 import { saveSubscription, removeSubscription, isPushConfigured, vapidPublicKey, saveDeviceToken, removeDeviceToken } from '../modules/push.js';
 import { getPaymentSettings } from '../modules/charges.js';
-import { featureFlags, getPlanTier, isFeatureEnabled, assertWithinLimit, getAiUsage } from '../modules/entitlements.js';
+import { featureFlags, getPlanTier, isFeatureEnabled, assertWithinLimit, getAiUsage, isAiSpendWithinLimit } from '../modules/entitlements.js';
 import { isAdminUser, getAdminOverview } from '../modules/admin.js';
 import { createCheckoutSession, createPortalSession, handleWebhook, isBillingAvailable, changePlan, cancelSubscription, resumeSubscription, syncSubscriptionFromProvider } from '../modules/billing/index.js';
 import { startAgentTest, sendTestMessage, deleteTestConversation, sendTestReceipt, injectTestNotification, simulateOwnerReply } from '../modules/agent-testing.js';
@@ -292,6 +292,7 @@ ${body.telefono ? `<tr><td><b>Teléfono</b></td><td>${esc(body.telefono)}</td></
   };
   const tooMany = (reply: any, limiter: RateLimiter, key: string) =>
     reply.code(429).header('Retry-After', String(limiter.retryAfter(key))).send({ error: TOO_MANY });
+  const AI_SPEND_REACHED = 'Llegaste al límite de uso de IA de tu plan este mes.';
 
   // ---- auth routes ----------------------------------------------------------
   // First-touch attribution, sent by the dashboard's signup forms. Optional and
@@ -720,6 +721,7 @@ ${body.telefono ? `<tr><td><b>Teléfono</b></td><td>${esc(body.telefono)}</td></
     if (buffer.length > 5 * 1024 * 1024) return reply.code(413).send({ error: 'La imagen supera los 5 MB.' });
     const biz = String(currentBusinessId());
     if (limits.aiTest.hit(biz)) return tooMany(reply, limits.aiTest, biz);
+    if (!(await isAiSpendWithinLimit())) return reply.code(429).send({ error: AI_SPEND_REACHED, code: 'AI_SPEND_LIMIT' });
 
     const result = await sendTestReceipt(id, { buffer, mime: body.mime });
     if (!result.ok) return reply.code(result.error === 'Not a test conversation' ? 400 : 404).send({ error: result.error });
@@ -1489,6 +1491,7 @@ ${body.telefono ? `<tr><td><b>Teléfono</b></td><td>${esc(body.telefono)}</td></
     }
     const biz = String(currentBusinessId());
     if (limits.aiVision.hit(biz)) return tooMany(reply, limits.aiVision, biz);
+    if (!(await isAiSpendWithinLimit())) return reply.code(429).send({ error: AI_SPEND_REACHED, code: 'AI_SPEND_LIMIT' });
     const catalog = await many<CatalogEntry>(
       `SELECT id, name, sku, category, description, image_path FROM products
         WHERE business_id = $1 AND active = 1 ORDER BY name LIMIT 2000`,

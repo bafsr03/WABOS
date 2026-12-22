@@ -3,12 +3,12 @@ import { config } from '../config.js';
 import { logger } from '../logger.js';
 import { one, many, getAllSettings, getSetting } from '../db/index.js';
 import { currentBusinessId } from '../context.js';
-import { getConversation, listMessages, conversationHasTag } from '../modules/store.js';
+import { getConversation, listMessages, conversationHasTag, setConversationMode } from '../modules/store.js';
 import { resolveAgentForConversation, getRoutableAgents, type Agent } from '../modules/agents.js';
 import { getPinnedForPrompt } from '../modules/knowledge.js';
 import { sendText } from '../wa/outbound.js';
 import { executeTool, buildToolDefinitions, type ToolContext } from './tools.js';
-import { isAiWithinLimit } from '../modules/entitlements.js';
+import { isAiWithinLimit, isAiSpendWithinLimit } from '../modules/entitlements.js';
 import { recordAiUsage } from '../modules/usage.js';
 import { costUsd, usageOf } from './pricing.js';
 import { toWhatsApp } from './whatsapp-format.js';
@@ -36,6 +36,25 @@ export function withMessageCacheBreakpoint(messages: Anthropic.MessageParam[]): 
   if (blocks.length === 0) return messages;
   blocks[blocks.length - 1] = { ...blocks[blocks.length - 1], cache_control: { type: 'ephemeral' } };
   return [...messages.slice(0, -1), { role: last.role, content: blocks }];
+}
+
+/** AI replies one conversation may get per rolling hour before a person takes over. */
+export const AI_REPLIES_PER_CONVERSATION_HOUR = 40;
+
+export async function aiRepliesLastHour(conversationId: number): Promise<number> {
+  const row = await one<{ n: number }>(
+    `SELECT COUNT(*)::int AS n FROM messages
+      WHERE conversation_id = $1 AND direction = 'out' AND from_ai = 1
+        AND timestamp >= (extract(epoch from now())::bigint) - 3600`,
+    [conversationId],
+  );
+  return row?.n ?? 0;
+}
+
+/** One line, no quotes, bounded — it lands in the system prompt. */
+export function customerName(name: string | null | undefined): string {
+  const clean = (name ?? '').replace(/[\r\n"`\\]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60);
+  return clean || 'desconocido';
 }
 
 export function isAiAvailable(): boolean {
@@ -142,10 +161,24 @@ export async function runAiEmployee(conversationId: number, routeDepth = 0, deli
 
   // Hard cap: once a business exhausts its monthly AI-message allotment the AI
   // stops auto-replying (the human inbox still works) until the period rolls
-  // over or the plan is upgraded. Test traffic is exempt.
-  if (!isTest && routeDepth === 0 && !(await isAiWithinLimit())) {
-    logger.warn({ conversationId, businessId: currentBusinessId() }, 'AI reply skipped — monthly message cap reached');
-    bus.emitEvent({ type: 'ai.quota_exceeded', conversationId });
+  // over or the plan is upgraded. Test traffic doesn't count replies, but it
+  // does spend real tokens, so it stops at the spend ceiling too.
+  if (routeDepth === 0) {
+    const within = isTest ? await isAiSpendWithinLimit() : await isAiWithinLimit();
+    if (!within) {
+      logger.warn({ conversationId, businessId: currentBusinessId(), isTest }, 'AI reply skipped — monthly cap reached');
+      bus.emitEvent({ type: 'ai.quota_exceeded', conversationId });
+      return;
+    }
+  }
+
+  // Flood guard: a stranger scripting messages at the shop's number would
+  // otherwise burn the whole month's AI allotment in an evening (the 4 s
+  // debounce allows ~900 replies an hour). Past the hourly cap the thread goes
+  // to a person, which is what a human would do with that chat anyway.
+  if (!isTest && routeDepth === 0 && (await aiRepliesLastHour(conversationId)) >= AI_REPLIES_PER_CONVERSATION_HOUR) {
+    logger.warn({ conversationId, businessId: currentBusinessId() }, 'AI reply flood cap reached — handing the chat to a person');
+    await setConversationMode(conversationId, 'human');
     return;
   }
 
@@ -186,7 +219,8 @@ export async function runAiEmployee(conversationId: number, routeDepth = 0, deli
   // block after the breakpoint.
   const system: Anthropic.TextBlockParam[] = [
     { type: 'text', text: await buildSystemPrompt(agent, s), cache_control: { type: 'ephemeral' } },
-    { type: 'text', text: `El cliente se llama "${conversation.name || 'desconocido'}".` },
+    // The WhatsApp display name is chosen by the customer: keep it a name.
+    { type: 'text', text: `El cliente se llama "${customerName(conversation.name)}".` },
   ];
   // Model tiering: default to the cheaper model, upgrade to the sales model once
   // the customer is tagged as a buyer (the AI's own tag_customer applies this on
@@ -244,7 +278,7 @@ export async function runAiEmployee(conversationId: number, routeDepth = 0, deli
     // agent reply now. Depth-guarded so agents can't ping-pong forever.
     if (ctx.routedToAgentId && routeDepth < 2) {
       logger.info({ conversationId, from: agent.slug, toAgentId: ctx.routedToAgentId }, 'conversation routed to agent');
-      if (!isTest) await recordAiUsage(spent); // this turn's tokens; the routed run meters the reply
+      await recordAiUsage(spent); // this turn's tokens (tests too: they spend real money); the routed run meters the reply
       return runAiEmployee(conversationId, routeDepth + 1, deliver);
     }
   }
@@ -256,8 +290,8 @@ export async function runAiEmployee(conversationId: number, routeDepth = 0, deli
   }
 
   // Meter one delivered AI reply (plus accumulated tokens for cost visibility).
-  // Test traffic is free. Routed turns count under the answering agent's run.
-  if (!isTest) {
-    await recordAiUsage({ ...spent, messages: replyText && !ctx.routedToAgentId ? 1 : 0 });
-  }
+  // Test replies don't count against the reply cap, but their cost is real and
+  // counts against the spend ceiling. Routed turns count under the answering
+  // agent's run.
+  await recordAiUsage({ ...spent, messages: !isTest && replyText && !ctx.routedToAgentId ? 1 : 0 });
 }

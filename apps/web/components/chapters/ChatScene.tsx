@@ -71,10 +71,10 @@ export function ChatScene({
             {step >= 3 && (
               <motion.div key="a" {...POP} className="flex max-w-[82%] flex-col items-end self-end">
                 <span className="mb-1 flex items-center gap-1 text-[9.5px] font-semibold text-brand">
-                  <Sparkles size={10} /> Empleado IA · respondió en 3 s
+                  <Sparkles size={10} /> Empleado IA · respondió al toque
                 </span>
                 <span className="rounded-2xl rounded-tr-md bg-brand px-3 py-2 text-white">
-                  ¡Hola Andrea! Sí, quedan 12 en talla M.
+                  ¡Hola Andrea! Sí, la talla M está disponible.
                 </span>
               </motion.div>
             )}
@@ -88,7 +88,7 @@ export function ChatScene({
                     <span className="text-[11.5px] font-semibold text-fg">Polera Oversize</span>
                     <span className="tabular text-[11.5px] font-bold text-brand">S/ 45.00</span>
                   </div>
-                  <div className="text-[10px] text-muted">Talla M · Negro</div>
+                  <div className="text-[10px] text-muted">Disponible</div>
                   <div className="mt-1.5 rounded-md bg-brand-soft py-1 text-center text-[10.5px] font-semibold text-brand">Comprar</div>
                 </div>
               </motion.div>

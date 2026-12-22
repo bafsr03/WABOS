@@ -12,7 +12,7 @@ import { Reveal } from '../Reveal';
 const ITEMS = [
   {
     title: 'Yape, Plin y transferencias',
-    desc: 'Los medios con los que de verdad te pagan, entendidos de fábrica. Precios y reportes en soles, con IGV donde corresponde.',
+    desc: 'Los medios con los que de verdad te pagan, entendidos de fábrica. Precios, ventas y reportes en soles.',
   },
   {
     title: 'Habla y cierra como acá',

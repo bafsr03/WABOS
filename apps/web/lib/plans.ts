@@ -69,7 +69,7 @@ export const PLANS: Plan[] = [
     styleAnalysis: true,
     // No "soporte prioritario" here: there is no support-tier logic in the
     // product, and it isn't a commitment we can assert on the customer's behalf.
-    extras: ['Todo lo de Avanzado', 'Un segundo número, para otra sucursal o para separar ventas y soporte'],
+    extras: ['Todo lo de Avanzado', 'Un segundo número a pedido (escríbenos y lo coordinamos)'],
   },
   {
     id: 'enterprise',

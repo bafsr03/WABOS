@@ -27,7 +27,7 @@ import {
 } from '../modules/knowledge.js';
 import {
   createCharge, getCharge, listCharges, setChargeStatus,
-  listReceipts, getMedia,
+  listReceipts, getMedia, getReceipt,
 } from '../modules/charges.js';
 import { approveReceipt, rejectReceipt, rekickPendingReceipts } from '../workers/receipt-verifier.js';
 import { remindNow } from '../workers/collections.js';
@@ -613,9 +613,11 @@ ${body.telefono ? `<tr><td><b>Teléfono</b></td><td>${esc(body.telefono)}</td></
   // ---- conversations & messages ---------------------------------------------
   app.get('/api/conversations', async () => listConversations());
 
-  app.get('/api/conversations/:id/messages', async (req) => {
+  app.get('/api/conversations/:id/messages', async (req, reply) => {
     const id = Number((req.params as any).id);
-    return { conversation: await getConversation(id), messages: await listMessages(id, 200) };
+    const conversation = await getConversation(id); // scoped to the caller's business
+    if (!conversation) return reply.code(404).send({ error: 'Conversation not found' });
+    return { conversation, messages: await listMessages(id, 200) };
   });
 
   app.post('/api/conversations/:id/messages', async (req, reply) => {
@@ -628,9 +630,10 @@ ${body.telefono ? `<tr><td><b>Teléfono</b></td><td>${esc(body.telefono)}</td></
     return { ok };
   });
 
-  app.post('/api/conversations/:id/mode', async (req) => {
+  app.post('/api/conversations/:id/mode', async (req, reply) => {
     const id = Number((req.params as any).id);
     const body = z.object({ mode: z.enum(['ai', 'human']) }).parse(req.body);
+    if (!(await getConversation(id))) return reply.code(404).send({ error: 'Conversation not found' });
     await setConversationMode(id, body.mode);
     return { ok: true };
   });
@@ -766,8 +769,10 @@ ${body.telefono ? `<tr><td><b>Teléfono</b></td><td>${esc(body.telefono)}</td></
     return { ok: true };
   });
 
-  app.post('/api/conversations/:id/read', async (req) => {
-    await markConversationRead(Number((req.params as any).id));
+  app.post('/api/conversations/:id/read', async (req, reply) => {
+    const id = Number((req.params as any).id);
+    if (!(await getConversation(id))) return reply.code(404).send({ error: 'Conversation not found' });
+    await markConversationRead(id);
     return { ok: true };
   });
 
@@ -825,8 +830,10 @@ ${body.telefono ? `<tr><td><b>Teléfono</b></td><td>${esc(body.telefono)}</td></
     return { ok: true };
   });
 
-  app.delete('/api/contacts/:id/tags/:tagId', async (req) => {
+  app.delete('/api/contacts/:id/tags/:tagId', async (req, reply) => {
     const { id, tagId } = req.params as any;
+    const own = await one('SELECT 1 FROM contacts WHERE id = $1 AND business_id = $2', [Number(id), currentBusinessId()]);
+    if (!own) return reply.code(404).send({ error: 'Contact not found' });
     await none(
       `DELETE FROM contact_tags WHERE contact_id = $1 AND tag_id = $2
          AND contact_id IN (SELECT id FROM contacts WHERE business_id = $3)`,
@@ -1324,7 +1331,9 @@ ${body.telefono ? `<tr><td><b>Teléfono</b></td><td>${esc(body.telefono)}</td></
   });
 
   app.post('/api/charges/:id/remind', async (req, reply) => {
-    const result = await remindNow(Number((req.params as any).id));
+    const id = Number((req.params as any).id);
+    if (!(await getCharge(id))) return reply.code(404).send({ error: 'Charge not found' });
+    const result = await remindNow(id);
     if (!result.ok) return reply.code(409).send({ error: result.error });
     return { ok: true };
   });
@@ -1337,14 +1346,18 @@ ${body.telefono ? `<tr><td><b>Teléfono</b></td><td>${esc(body.telefono)}</td></
   });
 
   app.post('/api/receipts/:id/approve', async (req, reply) => {
-    const result = await approveReceipt(Number((req.params as any).id));
+    const id = Number((req.params as any).id);
+    if (!(await getReceipt(id))) return reply.code(404).send({ error: 'Receipt not found' });
+    const result = await approveReceipt(id);
     if (!result.ok) return reply.code(409).send({ error: result.error });
     return { ok: true };
   });
 
   app.post('/api/receipts/:id/reject', async (req, reply) => {
     const body = z.object({ reason: z.string().optional() }).parse(req.body ?? {});
-    const result = await rejectReceipt(Number((req.params as any).id), body.reason);
+    const id = Number((req.params as any).id);
+    if (!(await getReceipt(id))) return reply.code(404).send({ error: 'Receipt not found' });
+    const result = await rejectReceipt(id, body.reason);
     if (!result.ok) return reply.code(409).send({ error: result.error });
     return { ok: true };
   });

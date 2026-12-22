@@ -47,19 +47,51 @@ function rateLimited(ip: string): boolean {
 
 const str = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
 
+/** Read the body as text, giving up as soon as it passes `max` bytes. */
+async function readCapped(req: Request, max: number): Promise<string> {
+  if (!req.body) return '';
+  const reader = req.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > max) {
+      await reader.cancel().catch(() => {});
+      throw new Error('body too large');
+    }
+    chunks.push(value);
+  }
+  return Buffer.concat(chunks).toString('utf8');
+}
+
 export async function POST(req: Request) {
   const len = Number(req.headers.get('content-length') ?? 0);
   if (len > MAX_BODY_BYTES) {
     return Response.json({ error: 'Mensaje demasiado largo.' }, { status: 413 });
   }
 
-  const ip = (req.headers.get('x-forwarded-for') ?? '').split(',')[0].trim()
+  // Behind a Cloudflare Tunnel every request reaches Caddy from the same
+  // cloudflared peer, so X-Forwarded-For alone would put all visitors in one
+  // rate-limit bucket. Cloudflare's own header names the real visitor.
+  const ip = (req.headers.get('cf-connecting-ip') ?? '').trim()
+    || (req.headers.get('x-forwarded-for') ?? '').split(',')[0].trim()
     || req.headers.get('x-real-ip')
     || 'unknown';
 
+  // Content-Length is optional (chunked uploads omit it), so the cap is
+  // enforced while reading too, not just on the header.
+  let raw: string;
+  try {
+    raw = await readCapped(req, MAX_BODY_BYTES);
+  } catch {
+    return Response.json({ error: 'Mensaje demasiado largo.' }, { status: 413 });
+  }
   let body: Record<string, unknown>;
   try {
-    body = await req.json();
+    body = JSON.parse(raw);
+    if (!body || typeof body !== 'object') throw new Error('not an object');
   } catch {
     return Response.json({ error: 'Solicitud inválida.' }, { status: 400 });
   }

@@ -97,6 +97,7 @@ export async function processReceiptJob(payload: { receiptId: number; tryCount?:
   const decision = decideOutcome({
     extraction, charge, settings, opNumberUsed: opUsed, hasBankMatch: Boolean(match), tryCount,
     matchedSenderName: match?.sender_name ?? null,
+    matchKind: match ? (match.operation_number ? 'operation' : 'amount') : null,
   });
   logger.info({ receiptId: receipt.id, tryCount, outcome: decision.outcome, method: decision.method, reasons: decision.reasons }, 'receipt decision');
 

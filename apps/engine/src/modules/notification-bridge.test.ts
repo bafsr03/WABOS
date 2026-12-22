@@ -81,3 +81,26 @@ describe('ingestForwardedNotification', () => {
     expect(row).toMatchObject({ provider: 'plin', amount: 20.5 });
   });
 });
+
+describe('owner number matching is exact', async () => {
+  const { ownerPhoneE164 } = await import('./notification-bridge.js');
+  it('normalizes the ways an owner types their number', () => {
+    expect(ownerPhoneE164('+51 987 654 321')).toBe('51987654321');
+    expect(ownerPhoneE164('0051987654321')).toBe('51987654321');
+    expect(ownerPhoneE164('987654321')).toBe('51987654321');
+  });
+});
+
+describe('a sloppy owner setting does not trust strangers', () => {
+  it('ignores a number that merely ends with a too-short setting', async () => {
+    await db.setSetting('digest_owner_phone', '21');
+    const res = await forward('5491100004321@s.whatsapp.net', YAPE_ALERT, 'wa-short');
+    expect(res).toEqual({ handled: false, reason: 'not_owner' });
+  });
+
+  it('ignores a foreign number that shares the last 9 digits', async () => {
+    await db.setSetting('digest_owner_phone', '987654321');
+    const res = await forward('521987654321@s.whatsapp.net', YAPE_ALERT, 'wa-suffix');
+    expect(res).toEqual({ handled: false, reason: 'not_owner' });
+  });
+});

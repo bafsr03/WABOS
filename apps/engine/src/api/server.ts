@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import Fastify from 'fastify';
 import cors from '@fastify/cors';
 import websocket from '@fastify/websocket';
@@ -28,7 +29,7 @@ import {
 } from '../modules/knowledge.js';
 import {
   createCharge, getCharge, listCharges, setChargeStatus,
-  listReceipts, getMedia,
+  listReceipts, getMedia, getReceipt,
 } from '../modules/charges.js';
 import { approveReceipt, rejectReceipt, rekickPendingReceipts } from '../workers/receipt-verifier.js';
 import { remindNow } from '../workers/collections.js';
@@ -46,7 +47,7 @@ import { sendDigestNow } from '../workers/digest.js';
 import { runBackup, latestBackup } from '../workers/backup.js';
 import { saveSubscription, removeSubscription, isPushConfigured, vapidPublicKey, saveDeviceToken, removeDeviceToken } from '../modules/push.js';
 import { getPaymentSettings } from '../modules/charges.js';
-import { featureFlags, getPlanTier, isFeatureEnabled, assertWithinLimit, getAiUsage } from '../modules/entitlements.js';
+import { featureFlags, getPlanTier, isFeatureEnabled, assertWithinLimit, getAiUsage, isAiSpendWithinLimit } from '../modules/entitlements.js';
 import { isAdminUser, getAdminOverview } from '../modules/admin.js';
 import { createCheckoutSession, createPortalSession, handleWebhook, isBillingAvailable, changePlan, cancelSubscription, resumeSubscription, syncSubscriptionFromProvider } from '../modules/billing/index.js';
 import { startAgentTest, sendTestMessage, deleteTestConversation, sendTestReceipt, injectTestNotification, simulateOwnerReply, NOT_A_TEST, AI_UNAVAILABLE, AI_FAILED } from '../modules/agent-testing.js';
@@ -70,6 +71,9 @@ import { getKardex, getRestockInsights, setMinStock } from '../modules/kardex.js
 import { suggestSku, findSkuOwner, type SkuProduct } from '../modules/sku.js';
 import { DocumentError, getDocumentProfile, saveDocumentProfile, getSaleDocument, saveSaleDocument, profileInput, documentInput } from '../modules/documents.js';
 import { isStorageConfigured, uploadProductImage } from '../modules/storage.js';
+import { safeEqual, clientIp, csvCell, safeMediaType } from '../security/index.js';
+import { RateLimiter, TOO_MANY } from '../security/rate-limit.js';
+import { role } from '../roles.js';
 import fs from 'node:fs';
 
 /* ---------------------------------------------------------------------------
@@ -79,6 +83,27 @@ import fs from 'node:fs';
    that is what keeps an unauthenticated endpoint from becoming an open relay.
 --------------------------------------------------------------------------- */
 const CONTACT_TO = 'support@wabos.co';
+
+/**
+ * What a 500 may tell the client. Our own thrown messages are written for the
+ * owner and stay; anything from underneath — Postgres (SQL, constraint and
+ * column names), Node system calls (file paths, internal host:port), HTTP
+ * clients such as the Anthropic SDK — is logged with a ref and replaced.
+ */
+export function publicErrorMessage(err: unknown): string {
+  const e = err as any;
+  if (!(err instanceof Error)) return 'Error interno';
+  const fromBelow = typeof e.routine === 'string' || typeof e.severity === 'string' // pg
+    || typeof e.syscall === 'string' || typeof e.errno === 'number'               // node system error
+    || e.headers !== undefined || typeof e.status === 'number'                     // HTTP client errors
+    || err.name !== 'Error';                                                       // TypeError, ZodError, SDK classes…
+  if (fromBelow) return 'Error interno';
+  if (/(\/[\w.-]+){2,}|\b\d{1,3}(\.\d{1,3}){3}(:\d+)?\b|\b(SELECT|INSERT|UPDATE|DELETE)\b/.test(err.message)) return 'Error interno';
+  return err.message.slice(0, 300);
+}
+
+/** The dashboard's «Generar» button makes 32 hex characters. */
+const MIN_WEBHOOK_SECRET = 24;
 
 const esc = (s: string) =>
   s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -107,20 +132,65 @@ function contactRateLimited(ip: string): boolean {
   return false;
 }
 
+/**
+ * The only /api routes reachable without a session. Exact route patterns —
+ * anything not listed here requires a valid bearer token.
+ *   - auth entry points (register/login/google/forgot/reset),
+ *   - webhooks, which authenticate with their own secret or signature,
+ *   - the marketing contact form (tenant-less, rate-limited on its own).
+ */
+const PUBLIC_API_ROUTES = new Set([
+  '/api/auth/register',
+  '/api/auth/login',
+  '/api/auth/google',
+  '/api/auth/forgot',
+  '/api/auth/reset',
+  '/api/webhooks/payment',
+  '/api/webhooks/billing',
+  '/api/public/contact',
+]);
+
+/**
+ * CORS allow-list. ALLOWED_ORIGIN (comma-separated) wins; without it production
+ * falls back to the dashboard's own origin instead of reflecting any origin.
+ * Auth is a bearer header, not a cookie, so this is defence in depth — but an
+ * unset variable must not quietly mean "every website".
+ */
+export function corsOrigin(env: NodeJS.ProcessEnv = process.env): string | string[] | boolean {
+  const list = config.allowedOrigin.split(',').map((o) => o.trim()).filter(Boolean);
+  if (list.length) return list.length === 1 ? list[0] : list;
+  if (env.NODE_ENV !== 'production') return true;
+  try { return new URL(config.dashboardUrl).origin; } catch { return false; }
+}
+
+/** Path part of a raw URL, percent-decoded (best effort) — only used for 404s. */
+function decodedPath(url: string): string {
+  const path = url.split('?')[0];
+  try { return decodeURIComponent(path); } catch { return path; }
+}
+
 // Builds the fully-wired Fastify instance WITHOUT binding a port, so tests can
 // drive it via app.inject(). startApi() below is the production entrypoint.
 export async function buildApi() {
   // 12 MB body limit: a 5 MB product image base64-encodes to ~6.7 MB, plus CSV
   // imports. Default is 1 MB, which those would exceed.
   const app = Fastify({ logger: false, bodyLimit: 12 * 1024 * 1024 });
+  // ...but only for signed-in callers. Anonymous routes (login, webhooks, the
+  // contact form) take small JSON, and a 12 MB body anyone can send is a cheap
+  // way to tie up the parser. Must be added before any route is registered.
+  app.addHook('onRoute', (opts) => {
+    if (PUBLIC_API_ROUTES.has(opts.url) && opts.bodyLimit === undefined) opts.bodyLimit = 256 * 1024;
+  });
   // Production locks the origin to the dashboard URL; dev leaves it permissive.
-  await app.register(cors, { origin: config.allowedOrigin || true });
+  await app.register(cors, { origin: corsOrigin() });
   await app.register(websocket);
 
   // The whatsapp backend exposes an internal, key-gated surface (send + session
-  // control) that the store backend calls over the Docker network. No-op traffic
-  // in ROLE=all (the store code takes the local path instead).
-  if (runsWhatsapp) registerInternalRoutes(app);
+  // control) that the store backend calls over the Docker network. Only the
+  // split whatsapp role needs it: in ROLE=all the store code takes the local
+  // path, so mounting it there would only add an unused way to send WhatsApp
+  // messages from any tenant's number.
+  if (role === 'whatsapp') registerInternalRoutes(app);
 
   // Parse JSON as usual but keep the raw bytes on the request — the billing
   // webhook needs the exact payload to verify its signature.
@@ -139,24 +209,26 @@ export async function buildApi() {
   // calling Fastify's `done` INSIDE runWithBusiness makes the whole downstream
   // request (all route handlers) inherit the AsyncLocalStorage context. (enterWith
   // from an async hook does NOT propagate to the handler.)
+  //
+  // The decision is made on the MATCHED ROUTE PATTERN, never on the raw URL.
+  // The router percent-decodes paths, so `/%61pi/products` runs the
+  // `/api/products` handler while `req.url` does not start with `/api/` — a
+  // raw-URL prefix check skipped authentication for it entirely (and the
+  // handler then ran as the default business). Unmatched URLs have no route
+  // pattern; under /api they still answer 401 to anonymous callers (so the
+  // route list can't be probed), then Fastify's 404 once authenticated.
   app.addHook('onRequest', (req, reply, done) => {
-    const url = req.url;
-    if (!url.startsWith('/api/')) return done();
-    // Webhooks authenticate with their own per-business secret; register/login
-    // are the unauthenticated entry points.
-    if (url.startsWith('/api/webhooks/')) return done();
-    // /api/public/* is the deliberately unauthenticated namespace (marketing
-    // contact form). Handlers there are tenant-less and rate-limited on their own.
-    if (url.startsWith('/api/public/')) return done();
-    if (url.startsWith('/api/auth/register') || url.startsWith('/api/auth/login') || url.startsWith('/api/auth/google')
-        || url.startsWith('/api/auth/forgot') || url.startsWith('/api/auth/reset')) return done();
+    const route = req.routeOptions?.url ?? (decodedPath(req.url).startsWith('/api/') ? '/api/*unmatched' : '');
+    if (!route.startsWith('/api/')) return done(); // /ws and /internal/* authenticate themselves
+    if (PUBLIC_API_ROUTES.has(route)) return done();
 
     const header = req.headers.authorization ?? '';
-    const token = header.startsWith('Bearer ') ? header.slice(7) : '';
+    const token = header.startsWith('Bearer ') ? header.slice(7).trim() : '';
 
     // Legacy bypass: the static dashboard token maps to the original business
-    // (STAND 120), so its existing session keeps working post-cutover.
-    if (token && token === config.dashboardToken) {
+    // (STAND 120), so its existing session keeps working post-cutover. An unset
+    // DASHBOARD_TOKEN disables it (safeEqual never matches an empty secret).
+    if (safeEqual(token, config.dashboardToken)) {
       return runWithBusiness(DEFAULT_BUSINESS_ID, done);
     }
 
@@ -181,7 +253,7 @@ export async function buildApi() {
       return reply.code(401).send({ error: 'Unauthorized' });
     }
 
-    const ip = String(req.headers['x-forwarded-for'] ?? '').split(',')[0].trim() || req.ip;
+    const ip = clientIp(req);
     if (contactRateLimited(ip)) {
       return reply.code(429).send({ error: 'Demasiados intentos' });
     }
@@ -225,6 +297,31 @@ ${body.telefono ? `<tr><td><b>Teléfono</b></td><td>${esc(body.telefono)}</td></
     return { ok: true, delivered: true };
   });
 
+  // ---- abuse limits ---------------------------------------------------------
+  // Per buildApi() so each test app starts clean. Keys are the client IP
+  // (security/clientIp) and, where an account is named, the email too — IP
+  // headers can be forged by a client that reaches the engine directly, the
+  // per-account counter cannot. Login and webhooks count FAILURES only.
+  const limits = {
+    // Per-IP limits are loose on purpose: Peruvian mobile carriers put many
+    // subscribers behind one CGNAT address. The per-account limits are tight.
+    loginIp: new RateLimiter(60, 15 * 60_000),
+    loginEmail: new RateLimiter(10, 15 * 60_000),
+    register: new RateLimiter(30, 60 * 60_000),
+    google: new RateLimiter(60, 15 * 60_000),
+    forgotIp: new RateLimiter(30, 60 * 60_000),
+    forgotEmail: new RateLimiter(3, 60 * 60_000),
+    reset: new RateLimiter(20, 15 * 60_000),
+    changePassword: new RateLimiter(10, 15 * 60_000),
+    webhookFail: new RateLimiter(20, 15 * 60_000),
+    // AI-spending endpoints, per business (they also check the spend ceiling).
+    aiTest: new RateLimiter(120, 60 * 60_000),
+    aiVision: new RateLimiter(600, 60 * 60_000),
+  };
+  const tooMany = (reply: any, limiter: RateLimiter, key: string) =>
+    reply.code(429).header('Retry-After', String(limiter.retryAfter(key))).send({ error: TOO_MANY });
+  const AI_SPEND_REACHED = 'Llegaste al límite de uso de IA de tu plan este mes.';
+
   // ---- auth routes ----------------------------------------------------------
   // First-touch attribution, sent by the dashboard's signup forms. Optional and
   // strictly advisory: a bad or absent blob must never block a registration, so
@@ -241,10 +338,12 @@ ${body.telefono ? `<tr><td><b>Teléfono</b></td><td>${esc(body.telefono)}</td></
   }).optional().catch(undefined);
 
   app.post('/api/auth/register', async (req, reply) => {
+    const ip = clientIp(req);
+    if (limits.register.hit(ip)) return tooMany(reply, limits.register, ip);
     const body = z.object({
       email: z.string().email(),
-      password: z.string().min(8, 'La contraseña debe tener al menos 8 caracteres'),
-      business_name: z.string().min(1),
+      password: z.string().min(8, 'La contraseña debe tener al menos 8 caracteres').max(256),
+      business_name: z.string().min(1).max(120),
       attribution: attributionSchema,
     }).parse(req.body);
     try {
@@ -257,17 +356,29 @@ ${body.telefono ? `<tr><td><b>Teléfono</b></td><td>${esc(body.telefono)}</td></
   });
 
   app.post('/api/auth/login', async (req, reply) => {
-    const body = z.object({ email: z.string().email(), password: z.string().min(1) }).parse(req.body);
+    const body = z.object({ email: z.string().email(), password: z.string().min(1).max(256) }).parse(req.body);
+    const ip = clientIp(req);
+    const email = body.email.trim().toLowerCase();
+    if (limits.loginIp.isLimited(ip)) return tooMany(reply, limits.loginIp, ip);
+    if (limits.loginEmail.isLimited(email)) return tooMany(reply, limits.loginEmail, email);
     try {
-      return await loginUser(body.email, body.password);
+      const result = await loginUser(body.email, body.password);
+      limits.loginEmail.reset(email);
+      return result;
     } catch (err: any) {
-      if (err.code === 'INVALID_CREDENTIALS') return reply.code(401).send({ error: err.message });
+      if (err.code === 'INVALID_CREDENTIALS') {
+        limits.loginIp.hit(ip);
+        limits.loginEmail.hit(email);
+        return reply.code(401).send({ error: err.message });
+      }
       throw err;
     }
   });
 
   app.post('/api/auth/google', async (req, reply) => {
-    const body = z.object({ credential: z.string().min(1), attribution: attributionSchema }).parse(req.body);
+    const ip = clientIp(req);
+    if (limits.google.hit(ip)) return tooMany(reply, limits.google, ip);
+    const body = z.object({ credential: z.string().min(1).max(8192), attribution: attributionSchema }).parse(req.body);
     try {
       return await loginWithGoogle(body.credential, body.attribution);
     } catch (err: any) {
@@ -278,8 +389,13 @@ ${body.telefono ? `<tr><td><b>Teléfono</b></td><td>${esc(body.telefono)}</td></
   });
 
   // Request a reset link. Always 200 (never reveal whether the email exists).
-  app.post('/api/auth/forgot', async (req) => {
+  app.post('/api/auth/forgot', async (req, reply) => {
     const body = z.object({ email: z.string().email() }).parse(req.body);
+    const ip = clientIp(req);
+    if (limits.forgotIp.hit(ip)) return tooMany(reply, limits.forgotIp, ip);
+    // Per-address cap answers 200 like any other request (no enumeration) but
+    // stops anyone from flooding a mailbox with reset emails.
+    if (limits.forgotEmail.hit(body.email.trim().toLowerCase())) return { ok: true };
     const result = await requestPasswordReset(body.email);
     if (result) {
       const link = `${config.dashboardUrl}/reset?token=${result.token}`;
@@ -290,7 +406,9 @@ ${body.telefono ? `<tr><td><b>Teléfono</b></td><td>${esc(body.telefono)}</td></
 
   // Consume a reset token and set a new password.
   app.post('/api/auth/reset', async (req, reply) => {
-    const body = z.object({ token: z.string().min(1), password: z.string().min(8, 'La contraseña debe tener al menos 8 caracteres') }).parse(req.body);
+    const ip = clientIp(req);
+    if (limits.reset.hit(ip)) return tooMany(reply, limits.reset, ip);
+    const body = z.object({ token: z.string().min(1).max(200), password: z.string().min(8, 'La contraseña debe tener al menos 8 caracteres').max(256) }).parse(req.body);
     const ok = await resetPassword(body.token, body.password);
     if (!ok) return reply.code(400).send({ error: 'El enlace es inválido o expiró. Solicita uno nuevo.' });
     return { ok: true };
@@ -312,14 +430,19 @@ ${body.telefono ? `<tr><td><b>Teléfono</b></td><td>${esc(body.telefono)}</td></
     const uid = (req as any).uid as number | undefined;
     if (!uid) return reply.code(401).send({ error: 'Unauthorized' });
     const body = z.object({
-      current_password: z.string().min(1),
-      new_password: z.string().min(8, 'La nueva contraseña debe tener al menos 8 caracteres'),
+      current_password: z.string().min(1).max(256),
+      new_password: z.string().min(8, 'La nueva contraseña debe tener al menos 8 caracteres').max(256),
     }).parse(req.body);
+    const key = String(uid);
+    if (limits.changePassword.isLimited(key)) return tooMany(reply, limits.changePassword, key);
     try {
-      await changePassword(uid, body.current_password, body.new_password);
-      return { ok: true };
+      const { token } = await changePassword(uid, body.current_password, body.new_password);
+      return { ok: true, token }; // other sessions are now signed out; this one continues with `token`
     } catch (err: any) {
-      if (err.code === 'INVALID_CREDENTIALS') return reply.code(400).send({ error: err.message });
+      if (err.code === 'INVALID_CREDENTIALS') {
+        limits.changePassword.hit(key); // a stolen session must not brute-force the current password
+        return reply.code(400).send({ error: err.message });
+      }
       throw err;
     }
   });
@@ -437,7 +560,8 @@ ${body.telefono ? `<tr><td><b>Teléfono</b></td><td>${esc(body.telefono)}</td></
     // Resolve the socket's business: legacy token → STAND 120, else a user JWT
     // scoped to the requested workspace (membership enforced) or their first one.
     let businessId: number | null = null;
-    if (token === config.dashboardToken) businessId = DEFAULT_BUSINESS_ID;
+    // safeEqual: an empty ?token= must never match an unset DASHBOARD_TOKEN.
+    if (safeEqual(token, config.dashboardToken)) businessId = DEFAULT_BUSINESS_ID;
     else {
       const uid = token ? await verifyToken(token) : null;
       if (uid) businessId = await resolveBusinessForUser(uid, requested);
@@ -518,9 +642,11 @@ ${body.telefono ? `<tr><td><b>Teléfono</b></td><td>${esc(body.telefono)}</td></
   // ---- conversations & messages ---------------------------------------------
   app.get('/api/conversations', async () => listConversations());
 
-  app.get('/api/conversations/:id/messages', async (req) => {
+  app.get('/api/conversations/:id/messages', async (req, reply) => {
     const id = Number((req.params as any).id);
-    return { conversation: await getConversation(id), messages: await listMessages(id, 200) };
+    const conversation = await getConversation(id); // scoped to the caller's business
+    if (!conversation) return reply.code(404).send({ error: 'Conversation not found' });
+    return { conversation, messages: await listMessages(id, 200) };
   });
 
   app.post('/api/conversations/:id/messages', async (req, reply) => {
@@ -533,9 +659,10 @@ ${body.telefono ? `<tr><td><b>Teléfono</b></td><td>${esc(body.telefono)}</td></
     return { ok };
   });
 
-  app.post('/api/conversations/:id/mode', async (req) => {
+  app.post('/api/conversations/:id/mode', async (req, reply) => {
     const id = Number((req.params as any).id);
     const body = z.object({ mode: z.enum(['ai', 'human']) }).parse(req.body);
+    if (!(await getConversation(id))) return reply.code(404).send({ error: 'Conversation not found' });
     await setConversationMode(id, body.mode);
     return { ok: true };
   });
@@ -605,7 +732,9 @@ ${body.telefono ? `<tr><td><b>Teléfono</b></td><td>${esc(body.telefono)}</td></
   // reply is delivered socket-free and streams back over the websocket.
   app.post('/api/conversations/:id/test-messages', async (req, reply) => {
     const id = Number((req.params as any).id);
-    const body = z.object({ text: z.string().min(1) }).parse(req.body);
+    const body = z.object({ text: z.string().min(1).max(4000) }).parse(req.body);
+    const biz = String(currentBusinessId());
+    if (limits.aiTest.hit(biz)) return tooMany(reply, limits.aiTest, biz);
     const result = await sendTestMessage(id, body.text);
     if (!result.ok) {
       const code = result.error === NOT_A_TEST ? 400 : result.error === AI_UNAVAILABLE ? 503 : result.error === AI_FAILED ? 502 : 404;
@@ -631,6 +760,9 @@ ${body.telefono ? `<tr><td><b>Teléfono</b></td><td>${esc(body.telefono)}</td></
     const buffer = Buffer.from(body.image_base64.replace(/^data:[^,]+,/, ''), 'base64');
     if (buffer.length === 0) return reply.code(400).send({ error: 'La imagen está vacía.' });
     if (buffer.length > 5 * 1024 * 1024) return reply.code(413).send({ error: 'La imagen supera los 5 MB.' });
+    const biz = String(currentBusinessId());
+    if (limits.aiTest.hit(biz)) return tooMany(reply, limits.aiTest, biz);
+    if (!(await isAiSpendWithinLimit())) return reply.code(429).send({ error: AI_SPEND_REACHED, code: 'AI_SPEND_LIMIT' });
 
     const result = await sendTestReceipt(id, { buffer, mime: body.mime });
     if (!result.ok) return reply.code(result.error === NOT_A_TEST ? 400 : 404).send({ error: result.error });
@@ -669,8 +801,10 @@ ${body.telefono ? `<tr><td><b>Teléfono</b></td><td>${esc(body.telefono)}</td></
     return { ok: true };
   });
 
-  app.post('/api/conversations/:id/read', async (req) => {
-    await markConversationRead(Number((req.params as any).id));
+  app.post('/api/conversations/:id/read', async (req, reply) => {
+    const id = Number((req.params as any).id);
+    if (!(await getConversation(id))) return reply.code(404).send({ error: 'Conversation not found' });
+    await markConversationRead(id);
     return { ok: true };
   });
 
@@ -680,7 +814,7 @@ ${body.telefono ? `<tr><td><b>Teléfono</b></td><td>${esc(body.telefono)}</td></
       SELECT c.*, (
         SELECT COALESCE(json_agg(json_build_object('id', t.id, 'name', t.name)), '[]'::json)
         FROM contact_tags ct JOIN tags t ON t.id = ct.tag_id
-        WHERE ct.contact_id = c.id
+        WHERE ct.contact_id = c.id AND t.business_id = c.business_id
       ) AS tags,
       (SELECT id FROM conversations WHERE contact_id = c.id) AS conversation_id
       FROM contacts c WHERE c.business_id = $1 AND c.is_test = 0 ORDER BY c.created_at DESC
@@ -714,20 +848,28 @@ ${body.telefono ? `<tr><td><b>Teléfono</b></td><td>${esc(body.telefono)}</td></
 
   app.get('/api/tags', async () => many('SELECT * FROM tags WHERE business_id = $1 ORDER BY name', [currentBusinessId()]));
 
-  app.post('/api/contacts/:id/tags', async (req) => {
+  app.post('/api/contacts/:id/tags', async (req, reply) => {
     const contactId = Number((req.params as any).id);
     const body = z.object({ tag: z.string().min(1) }).parse(req.body);
     const tag = body.tag.trim().toLowerCase();
     const businessId = currentBusinessId();
+    if (!(await one('SELECT 1 FROM contacts WHERE id = $1 AND business_id = $2', [contactId, businessId]))) {
+      return reply.code(404).send({ error: 'Contact not found' });
+    }
     await none('INSERT INTO tags (business_id, name) VALUES ($1, $2) ON CONFLICT (business_id, lower(name)) DO NOTHING', [businessId, tag]);
     const tagRow = (await one<{ id: number }>('SELECT id FROM tags WHERE business_id = $1 AND lower(name) = lower($2)', [businessId, tag]))!;
     await none('INSERT INTO contact_tags (contact_id, tag_id) VALUES ($1, $2) ON CONFLICT DO NOTHING', [contactId, tagRow.id]);
     return { ok: true };
   });
 
-  app.delete('/api/contacts/:id/tags/:tagId', async (req) => {
+  app.delete('/api/contacts/:id/tags/:tagId', async (req, reply) => {
     const { id, tagId } = req.params as any;
-    await none('DELETE FROM contact_tags WHERE contact_id = $1 AND tag_id = $2', [Number(id), Number(tagId)]);
+    const own = await one('SELECT 1 FROM contacts WHERE id = $1 AND business_id = $2', [Number(id), currentBusinessId()]);
+    if (!own) return reply.code(404).send({ error: 'Contact not found' });
+    await none(
+      `DELETE FROM contact_tags WHERE contact_id = $1 AND tag_id = $2
+         AND contact_id IN (SELECT id FROM contacts WHERE business_id = $3)`,
+      [Number(id), Number(tagId), currentBusinessId()]);
     return { ok: true };
   });
 
@@ -883,11 +1025,7 @@ ${body.telefono ? `<tr><td><b>Teléfono</b></td><td>${esc(body.telefono)}</td></
     const rows = await many<any>(
       'SELECT sku, name, description, category, price, cost, currency, stock, track_stock, active FROM products WHERE business_id = $1 ORDER BY created_at DESC',
       [currentBusinessId()]);
-    const esc = (v: any) => {
-      const s = v === null || v === undefined ? '' : String(v);
-      return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-    };
-    const csv = [PRODUCT_CSV_COLUMNS.join(','), ...rows.map((r) => PRODUCT_CSV_COLUMNS.map((c) => esc(r[c])).join(','))].join('\n');
+    const csv = [PRODUCT_CSV_COLUMNS.join(','), ...rows.map((r) => PRODUCT_CSV_COLUMNS.map((c) => csvCell(r[c])).join(','))].join('\n');
     return reply.header('Content-Type', 'text/csv; charset=utf-8')
       .header('Content-Disposition', 'attachment; filename="inventario.csv"').send(csv);
   });
@@ -1082,8 +1220,16 @@ ${body.telefono ? `<tr><td><b>Teléfono</b></td><td>${esc(body.telefono)}</td></
   // ---- settings -------------------------------------------------------------------
   app.get('/api/settings', async () => ({ ...(await getAllSettings()), _aiAvailable: isAiAvailable() }));
 
-  app.put('/api/settings', async (req) => {
+  app.put('/api/settings', async (req, reply) => {
     const body = z.record(z.string()).parse(req.body);
+    // The payment webhook finds its tenant by this secret alone, across every
+    // business, so a short one is guessable. Checked only when it changes, so
+    // an older short secret never blocks saving unrelated settings.
+    const secret = body.payments_webhook_secret;
+    if (secret !== undefined && secret !== '' && secret !== (await getSetting('payments_webhook_secret', ''))
+        && secret.trim().length < MIN_WEBHOOK_SECRET) {
+      return reply.code(400).send({ error: `El secreto del webhook debe tener al menos ${MIN_WEBHOOK_SECRET} caracteres. Usa «Generar».` });
+    }
     for (const [key, value] of Object.entries(body)) {
       if (key.startsWith('_')) continue;
       await setSetting(key, value);
@@ -1157,7 +1303,11 @@ ${body.telefono ? `<tr><td><b>Teléfono</b></td><td>${esc(body.telefono)}</td></
   // ---- broadcasts -------------------------------------------------------------------
   app.get('/api/broadcasts', async () => listBroadcasts());
 
-  app.get('/api/broadcasts/:id', async (req) => getBroadcast(Number((req.params as any).id)));
+  app.get('/api/broadcasts/:id', async (req, reply) => {
+    const broadcast = await getBroadcast(Number((req.params as any).id));
+    if (!broadcast) return reply.code(404).send({ error: 'Broadcast not found' });
+    return broadcast;
+  });
 
   app.post('/api/broadcasts', async (req, reply) => {
     const body = z.object({
@@ -1213,7 +1363,9 @@ ${body.telefono ? `<tr><td><b>Teléfono</b></td><td>${esc(body.telefono)}</td></
   });
 
   app.post('/api/charges/:id/remind', async (req, reply) => {
-    const result = await remindNow(Number((req.params as any).id));
+    const id = Number((req.params as any).id);
+    if (!(await getCharge(id))) return reply.code(404).send({ error: 'Charge not found' });
+    const result = await remindNow(id);
     if (!result.ok) return reply.code(409).send({ error: result.error });
     return { ok: true };
   });
@@ -1226,14 +1378,18 @@ ${body.telefono ? `<tr><td><b>Teléfono</b></td><td>${esc(body.telefono)}</td></
   });
 
   app.post('/api/receipts/:id/approve', async (req, reply) => {
-    const result = await approveReceipt(Number((req.params as any).id));
+    const id = Number((req.params as any).id);
+    if (!(await getReceipt(id))) return reply.code(404).send({ error: 'Receipt not found' });
+    const result = await approveReceipt(id);
     if (!result.ok) return reply.code(409).send({ error: result.error });
     return { ok: true };
   });
 
   app.post('/api/receipts/:id/reject', async (req, reply) => {
     const body = z.object({ reason: z.string().optional() }).parse(req.body ?? {});
-    const result = await rejectReceipt(Number((req.params as any).id), body.reason);
+    const id = Number((req.params as any).id);
+    if (!(await getReceipt(id))) return reply.code(404).send({ error: 'Receipt not found' });
+    const result = await rejectReceipt(id, body.reason);
     if (!result.ok) return reply.code(409).send({ error: result.error });
     return { ok: true };
   });
@@ -1243,7 +1399,10 @@ ${body.telefono ? `<tr><td><b>Teléfono</b></td><td>${esc(body.telefono)}</td></
     if (!media) return reply.code(404).send({ error: 'Archivo no encontrado' });
     const absPath = mediaAbsolutePath(media);
     if (!fs.existsSync(absPath)) return reply.code(404).send({ error: 'Archivo no encontrado' });
-    return reply.type(media.mime).send(fs.createReadStream(absPath));
+    const { type, inline } = safeMediaType(media.mime);
+    reply.header('X-Content-Type-Options', 'nosniff');
+    if (!inline) reply.header('Content-Disposition', 'attachment');
+    return reply.type(type).send(fs.createReadStream(absPath));
   });
 
   app.get('/api/payment-notifications', async () => listNotifications(50));
@@ -1361,8 +1520,13 @@ ${body.telefono ? `<tr><td><b>Teléfono</b></td><td>${esc(body.telefono)}</td></
       note: z.string().optional(),
       contactId: z.number().int().nullable().optional(),
     }).parse(req.body);
-    const sale = await createSale({ ...body, channel: 'pos' });
-    return reply.code(201).send(sale);
+    try {
+      const sale = await createSale({ ...body, channel: 'pos' });
+      return reply.code(201).send(sale);
+    } catch (err: any) {
+      if (err?.code === 'BAD_REFERENCE') return reply.code(400).send({ error: err.message });
+      throw err;
+    }
   });
 
   // The register's camera: a photo of one product → which catalog item it is.
@@ -1375,6 +1539,9 @@ ${body.telefono ? `<tr><td><b>Teléfono</b></td><td>${esc(body.telefono)}</td></
     if (!isIdentifierAvailable()) {
       return reply.code(409).send({ error: 'La IA no está configurada (falta ANTHROPIC_API_KEY)' });
     }
+    const biz = String(currentBusinessId());
+    if (limits.aiVision.hit(biz)) return tooMany(reply, limits.aiVision, biz);
+    if (!(await isAiSpendWithinLimit())) return reply.code(429).send({ error: AI_SPEND_REACHED, code: 'AI_SPEND_LIMIT' });
     const catalog = await many<CatalogEntry>(
       `SELECT id, name, sku, category, description, image_path FROM products
         WHERE business_id = $1 AND active = 1 ORDER BY name LIMIT 2000`,
@@ -1495,7 +1662,12 @@ ${body.telefono ? `<tr><td><b>Teléfono</b></td><td>${esc(body.telefono)}</td></
     if (!b) return { configured: !!config.backupDir, latest: null };
     return { configured: !!config.backupDir, latest: { size_bytes: b.size_bytes, total_rows: b.total_rows, status: b.status, created_at: b.created_at } };
   });
-  app.post('/api/backups/run', async (_req, reply) => reply.send(await runBackup()));
+  // Running one snapshots EVERY tenant's tables, so it is an operator action:
+  // admin-only, like the rest of the cross-tenant console.
+  app.post('/api/backups/run', async (req, reply) => {
+    if (!(await isAdminUser((req as any).uid))) return reply.code(403).send({ error: 'Acceso restringido' });
+    return reply.send(await runBackup());
+  });
 
   // Per-business data export (self-serve). JSON bundle of the tenant's own rows.
   const EXPORT_TABLES = ['products', 'contacts', 'sales', 'cash_movements', 'charges',
@@ -1517,11 +1689,7 @@ ${body.telefono ? `<tr><td><b>Teléfono</b></td><td>${esc(body.telefono)}</td></
     const { table } = z.object({ table: z.enum(EXPORT_TABLES) }).parse(req.query ?? {});
     const rows = await many(`SELECT * FROM ${table} WHERE business_id = $1 ORDER BY id`, [currentBusinessId()]);
     const cols = rows.length ? Object.keys(rows[0]) : [];
-    const esc = (v: any) => {
-      const s = v === null || v === undefined ? '' : typeof v === 'object' ? JSON.stringify(v) : String(v);
-      return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-    };
-    const csv = [cols.join(','), ...rows.map((r: any) => cols.map((c) => esc(r[c])).join(','))].join('\n');
+    const csv = [cols.join(','), ...rows.map((r: any) => cols.map((c) => csvCell(r[c])).join(','))].join('\n');
     return reply.header('Content-Type', 'text/csv; charset=utf-8')
       .header('Content-Disposition', `attachment; filename="${table}.csv"`).send(csv);
   });
@@ -1562,11 +1730,19 @@ ${body.telefono ? `<tr><td><b>Teléfono</b></td><td>${esc(body.telefono)}</td></
   app.post('/api/webhooks/payment', async (req, reply) => {
     // The webhook runs outside the auth hook, so resolve the tenant from the
     // secret: it's the business whose payments_webhook_secret matches.
+    // Failed secrets are counted per IP: the lookup spans every tenant, so an
+    // unthrottled endpoint would let anyone guess a weak secret of any shop.
+    const ip = clientIp(req);
+    if (limits.webhookFail.isLimited(ip)) return tooMany(reply, limits.webhookFail, ip);
     const provided = String(req.headers['x-wabos-secret'] ?? '');
-    if (!provided) return reply.code(401).send({ error: 'Unauthorized' });
-    const owner = await one<{ business_id: number }>(
-      "SELECT business_id FROM settings WHERE key = 'payments_webhook_secret' AND value = $1 LIMIT 1", [provided]);
-    if (!owner) return reply.code(401).send({ error: 'Unauthorized' });
+    const owner = provided
+      ? await one<{ business_id: number }>(
+        "SELECT business_id FROM settings WHERE key = 'payments_webhook_secret' AND value = $1 LIMIT 1", [provided])
+      : undefined;
+    if (!owner) {
+      limits.webhookFail.hit(ip);
+      return reply.code(401).send({ error: 'Unauthorized' });
+    }
 
     const body = z.object({
       provider: z.enum(['yape', 'plin', 'transfer', 'other']).nullable().optional(),
@@ -1618,8 +1794,15 @@ ${body.telefono ? `<tr><td><b>Teléfono</b></td><td>${esc(body.telefono)}</td></
     if ((err as any).code === 'PLAN_LIMIT') {
       return reply.code(402).send({ error: (err as Error).message });
     }
-    logger.error({ err }, 'API error');
-    return reply.code(500).send({ error: err instanceof Error ? err.message : 'Internal error' });
+    // Fastify's own client errors (body too large, bad JSON, bad content type)
+    // keep their 4xx instead of turning into a 500.
+    const status = Number((err as any).statusCode);
+    if (status >= 400 && status < 500) {
+      return reply.code(status).send({ error: (err as Error).message });
+    }
+    const ref = randomUUID().slice(0, 8);
+    logger.error({ err, ref }, 'API error');
+    return reply.code(500).send({ error: publicErrorMessage(err), ref });
   });
 
   return app;

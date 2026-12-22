@@ -171,6 +171,11 @@ export function decideOutcome(input: {
   tryCount: number;
   /** Sender on the matched ledger notification, when there is one. */
   matchedSenderName?: string | null;
+  /**
+   * How the ledger match was made: by operation number, or by amount alone
+   * (the alert carried no operation number — typical of Yape push alerts).
+   */
+  matchKind?: 'operation' | 'amount' | null;
   now?: Date;
 }): Decision {
   const { extraction, charge, settings, opNumberUsed, hasBankMatch, tryCount } = input;
@@ -193,6 +198,16 @@ export function decideOutcome(input: {
   if (extraction.sender_name && input.matchedSenderName &&
       !namesMatch(extraction.sender_name, input.matchedSenderName)) {
     return { outcome: 'review', reasons: ['sender_mismatch'] };
+  }
+
+  // An amount-only match proves that a payment of that size reached the shop,
+  // not that THIS customer made it: small shops take in-person Yapes of S/ 10
+  // or S/ 20 all day, and those alerts sit unconsumed in the ledger. A forged
+  // screenshot for the same amount with the payer's name left blank used to
+  // claim one of them. When the alert names its payer, the screenshot must
+  // show a payer too (the mismatch check above then compares them).
+  if (hasBankMatch && input.matchKind === 'amount' && input.matchedSenderName && !extraction.sender_name) {
+    return { outcome: 'review', reasons: ['sender_unverified'] };
   }
 
   if (settings.requireBankMatch) {

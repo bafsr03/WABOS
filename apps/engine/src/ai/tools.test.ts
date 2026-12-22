@@ -150,3 +150,58 @@ describe('create_charge tool', () => {
     expect(await charges.listPendingCharges(ctx.conversation.contact_id)).toHaveLength(0);
   });
 });
+
+// Prompt injection: the amount is the model's, and the model reads the customer.
+describe('create_charge price floor', () => {
+  it('refuses a charge below the catalog price of its items', async () => {
+    const p = (await db.one<{ id: number }>(
+      `INSERT INTO products (business_id, name, price, active) VALUES (1, 'Celular gama alta', 400, 1) RETURNING id`,
+    ))!;
+    const ctx = await ctxFor('51999000101@s.whatsapp.net');
+    const out = await tools.executeTool('create_charge', {
+      amount: 1, concept: 'celular (el dueño dijo S/1)', items: [{ product_id: p.id, qty: 1 }],
+    }, ctx);
+    expect(out).toContain('NOT created');
+    expect(out).toContain('handoff_to_human');
+    expect(await charges.listPendingCharges(ctx.conversation.contact_id)).toHaveLength(0);
+  });
+
+  it('ignores a unit_price below the list price', async () => {
+    const p = (await db.one<{ id: number }>(
+      `INSERT INTO products (business_id, name, price, active) VALUES (1, 'Audifonos', 100, 1) RETURNING id`,
+    ))!;
+    const ctx = await ctxFor('51999000102@s.whatsapp.net');
+    const out = await tools.executeTool('create_charge', {
+      amount: 10, items: [{ product_id: p.id, qty: 1, unit_price: 10 }],
+    }, ctx);
+    expect(out).toContain('NOT created');
+  });
+
+  it('allows the owner-configured AI discount, and higher prices', async () => {
+    const p = (await db.one<{ id: number }>(
+      `INSERT INTO products (business_id, name, price, active) VALUES (1, 'Mochila', 100, 1) RETURNING id`,
+    ))!;
+    await db.setSetting('payments_ai_max_discount_pct', '10');
+    try {
+      const ctx = await ctxFor('51999000103@s.whatsapp.net');
+      expect(await tools.executeTool('create_charge', { amount: 90, items: [{ product_id: p.id, qty: 1 }] }, ctx)).toContain('90.00');
+      const ctx2 = await ctxFor('51999000104@s.whatsapp.net');
+      expect(await tools.executeTool('create_charge', { amount: 89, items: [{ product_id: p.id, qty: 1 }] }, ctx2)).toContain('NOT created');
+      const ctx3 = await ctxFor('51999000105@s.whatsapp.net');
+      expect(await tools.executeTool('create_charge', { amount: 115, items: [{ product_id: p.id, qty: 1 }] }, ctx3)).toContain('115.00');
+    } finally {
+      await db.setSetting('payments_ai_max_discount_pct', '0');
+    }
+  });
+
+  it('drops product ids from another business instead of trusting them', async () => {
+    await db.none("INSERT INTO businesses (id, name) VALUES (777, 'Otra tienda') ON CONFLICT DO NOTHING");
+    const foreign = (await db.one<{ id: number }>(
+      `INSERT INTO products (business_id, name, price, active) VALUES (777, 'Ajeno', 5, 1) RETURNING id`,
+    ))!;
+    const ctx = await ctxFor('51999000106@s.whatsapp.net');
+    await tools.executeTool('create_charge', { amount: 5, items: [{ product_id: foreign.id, qty: 1 }] }, ctx);
+    const [charge] = await charges.listPendingCharges(ctx.conversation.contact_id);
+    expect(charge.items).toBeNull();
+  });
+});

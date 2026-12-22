@@ -91,9 +91,32 @@ export interface Sale {
   created_at: number;
 }
 
+/**
+ * A sale may only reference this tenant's own contact and products. The ids
+ * come straight from the request body; without this a sale could point at
+ * another shop's customer, or carry its product ids into our sale_items.
+ */
+export async function assertOwnRefs(
+  businessId: number,
+  contactId: number | null | undefined,
+  items: { productId?: number | null }[],
+): Promise<void> {
+  if (contactId != null) {
+    const ok = await one('SELECT 1 FROM contacts WHERE id = $1 AND business_id = $2', [contactId, businessId]);
+    if (!ok) throw Object.assign(new Error('Cliente no encontrado'), { code: 'BAD_REFERENCE' });
+  }
+  const ids = [...new Set(items.map((it) => it.productId).filter((v): v is number => v != null))];
+  if (ids.length) {
+    const found = await one<{ n: number }>(
+      'SELECT COUNT(*)::int AS n FROM products WHERE business_id = $1 AND id = ANY($2::bigint[])', [businessId, ids]);
+    if ((found?.n ?? 0) !== ids.length) throw Object.assign(new Error('Producto no encontrado'), { code: 'BAD_REFERENCE' });
+  }
+}
+
 // Record a full sale (line items + payment) and decrement stock atomically.
 export async function createSale(input: CreateSaleInput): Promise<Sale> {
   const businessId = currentBusinessId();
+  await assertOwnRefs(businessId, input.contactId, input.items);
   const { paymentMethods } = await getSalesSettings();
   const feePct = feePctFor(paymentMethods, input.paymentMethod);
   const discount = round2(input.discount ?? 0);
@@ -165,8 +188,8 @@ export async function createSaleFromCharge(chargeId: number, method: string): Pr
     items: ChargeItem[] | null; delivery_address: string | null; delivery_reference: string | null;
   }>(
     `SELECT id, contact_id, amount, currency, business_id, items, delivery_address, delivery_reference
-       FROM charges WHERE id = $1`,
-    [chargeId],
+       FROM charges WHERE id = $1 AND business_id = $2`,
+    [chargeId, currentBusinessId()],
   );
   if (!charge) return;
   // Map the receipt provider/verification method onto a payment method id.
@@ -304,6 +327,7 @@ export async function listSales(day: string, opts: { channel?: 'pos' | 'whatsapp
 // only then does the stock come off, tagged as the AI's doing.
 export async function attachSaleItems(id: number, items: SaleItemInput[]): Promise<{ ok: boolean; error?: string }> {
   const businessId = currentBusinessId();
+  try { await assertOwnRefs(businessId, null, items); } catch (err: any) { return { ok: false, error: err.message }; }
   const sale = await one<Sale>('SELECT * FROM sales WHERE id = $1 AND business_id = $2', [id, businessId]);
   if (!sale) return { ok: false, error: 'Venta no encontrada' };
   if (sale.status !== 'completed') return { ok: false, error: 'Esta venta ya fue anulada' };

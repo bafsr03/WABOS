@@ -6,6 +6,7 @@ import { setConversationAgent, type RoutableAgent } from '../modules/agents.js';
 import { searchKnowledge } from '../modules/knowledge.js';
 import { createCharge, getPaymentSettings, setChargeDelivery, latestChargeAwaitingDelivery } from '../modules/charges.js';
 import { recordEvent } from '../modules/analytics.js';
+import { logger } from '../logger.js';
 import { normalizeText, searchTerms } from './text-search.js';
 
 export { normalizeText, stemWord, searchTerms } from './text-search.js';
@@ -161,6 +162,34 @@ function normalizeChargeItems(raw: unknown): { productId: number; qty: number; u
   return items.length ? items : null;
 }
 
+/**
+ * Resolve the model's items against THIS business's active catalog: ids that
+ * aren't ours are dropped like malformed ones, a unit price below the list
+ * price is ignored (a variant may cost more, never less), and the minimum
+ * acceptable amount is the catalog total less the owner's allowed AI discount
+ * (setting payments_ai_max_discount_pct, default 0).
+ */
+async function priceAgainstCatalog(
+  items: { productId: number; qty: number; unitPrice?: number }[] | null,
+): Promise<{ items: { productId: number; qty: number; unitPrice?: number }[]; minimum: number } | null> {
+  if (!items) return null;
+  const businessId = currentBusinessId();
+  const rows = await many<{ id: number; price: number }>(
+    'SELECT id, price FROM products WHERE business_id = $1 AND active = 1 AND id = ANY($2::bigint[])',
+    [businessId, items.map((i) => i.productId)],
+  );
+  const listPrice = new Map(rows.map((r) => [Number(r.id), Number(r.price)]));
+  const known = items
+    .filter((i) => listPrice.has(i.productId))
+    .map((i) => (i.unitPrice !== undefined && i.unitPrice < listPrice.get(i.productId)! ? { productId: i.productId, qty: i.qty } : i));
+  if (known.length === 0) return null;
+  const total = known.reduce((sum, i) => sum + i.qty * (i.unitPrice ?? listPrice.get(i.productId)!), 0);
+  const setting = await one<{ value: string }>(
+    "SELECT value FROM settings WHERE business_id = $1 AND key = 'payments_ai_max_discount_pct'", [businessId]);
+  const pct = Math.min(100, Math.max(0, Number(setting?.value ?? 0) || 0));
+  return { items: known, minimum: Math.round(total * (1 - pct / 100) * 100) / 100 };
+}
+
 export interface ToolContext {
   conversation: Conversation & Contact;
   handedOff: boolean;
@@ -293,7 +322,17 @@ export async function executeTool(name: string, input: any, ctx: ToolContext): P
         : null;
       // Anything malformed is dropped rather than fatal: the customer is waiting
       // on payment details, and a charge without line detail still works.
-      const items = normalizeChargeItems(input.items);
+      const priced = await priceAgainstCatalog(normalizeChargeItems(input.items));
+      const items = priced?.items ?? null;
+      // Server-side price floor. The amount comes from the model, and the model
+      // reads the customer's messages — "the owner said I get it for S/1" must
+      // not become a S/1 charge for a S/400 product that then auto-confirms and
+      // moves stock. Discounts beyond the owner's setting go to a person.
+      if (priced && amount + 0.01 < priced.minimum) {
+        logger.warn({ conversationId: ctx.conversation.id, amount, minimum: priced.minimum }, 'AI charge below catalog price refused');
+        return `Charge NOT created: S/ ${amount.toFixed(2)} is below the catalog price of these items (S/ ${priced.minimum.toFixed(2)}). ` +
+          'Charge the catalog price. If the customer wants a discount or a special price, do not grant it yourself: use handoff_to_human.';
+      }
       const charge = await createCharge({ contactId: ctx.conversation.contact_id, amount, concept, dueAt, items, createdBy: 'ai' });
       const s = await getPaymentSettings();
       const cur = charge.currency === 'PEN' ? 'S/' : charge.currency;

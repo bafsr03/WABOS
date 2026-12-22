@@ -2,6 +2,7 @@ import { one, none } from '../db/index.js';
 import { currentBusinessId } from '../context.js';
 import { getLimits } from './entitlements.js';
 import { adjustStock, logStockMovement } from './inventory.js';
+import { csvUnescape } from '../security/index.js';
 
 // Inventory bulk import/export as CSV. Columns are chosen so a non-technical
 // owner can fill them in Excel/Google Sheets from the exported template. Import
@@ -91,7 +92,7 @@ export async function importProductsCsv(csv: string): Promise<ImportResult> {
 
   for (let r = 1; r < rows.length; r++) {
     const cells = rows[r];
-    const cell = (name: string) => { const i = idx(name); return i >= 0 && i < cells.length ? cells[i] : ''; };
+    const cell = (name: string) => { const i = idx(name); return i >= 0 && i < cells.length ? csvUnescape(cells[i]) : ''; };
     const lineNo = r + 1; // 1-based, matching what a spreadsheet shows
     try {
       const name = cell('name').trim();

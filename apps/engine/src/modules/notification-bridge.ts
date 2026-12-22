@@ -25,12 +25,24 @@ const digits = (v: string) => v.replace(/\D/g, '');
  * daily digest. Empty setting → nobody is trusted, which is the safe default.
  */
 export async function isOwnerPhone(jid: string): Promise<boolean> {
-  const configured = digits(await getSetting('digest_owner_phone', ''));
-  if (!configured) return false;
+  // Only a real phone JID can be the owner (not a group, LID or test contact).
+  if (!jid.endsWith('@s.whatsapp.net')) return false;
+  const configured = ownerPhoneE164(await getSetting('digest_owner_phone', ''));
   const from = digits(jidToPhone(jid));
-  if (!from) return false;
-  // Compare by suffix: the setting may or may not carry the 51 country code.
-  return from.endsWith(configured) || configured.endsWith(from);
+  // Exact match on the full international number. The old suffix match let a
+  // typo like "51" trust every number ending in 51 to write the ledger.
+  return configured.length >= 10 && from === configured;
+}
+
+/**
+ * The owner's number as WhatsApp writes it (country code, digits only). The
+ * setting is typed by hand: "+51 987 654 321", "0051987654321" and a bare
+ * Peruvian mobile "987654321" all mean 51987654321.
+ */
+export function ownerPhoneE164(raw: string): string {
+  let d = digits(raw).replace(/^00/, '');
+  if (d.length === 9 && d.startsWith('9')) d = `51${d}`; // Peruvian mobile without country code
+  return d;
 }
 
 export interface BridgeResult {

@@ -31,7 +31,13 @@ export async function sendMail(opts: { to: string; subject: string; text: string
 // complete the flow from the console.
 export async function sendPasswordReset(to: string, link: string): Promise<void> {
   if (!transport) {
-    logger.info({ to, link }, 'PASSWORD RESET LINK (email disabled — copy this to reset)');
+    // The link IS the account: anyone who can read the logs could use it. Only
+    // print it in development; production just says email is off.
+    if (process.env.NODE_ENV === 'production') {
+      logger.warn('password reset requested but SMTP is not configured — no email sent (set SMTP_*)');
+    } else {
+      logger.info({ to, link }, 'PASSWORD RESET LINK (email disabled — copy this to reset)');
+    }
     return;
   }
   await sendMail({

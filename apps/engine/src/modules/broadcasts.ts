@@ -14,17 +14,19 @@ const nextSendDelaySec = () => 6 + Math.random() * 6;
 const WA_RETRY_SEC = 15;
 
 export async function getBroadcast(id: number) {
+  // Scoped to the caller's business: the recipient list is names + phones.
   const broadcast = await one(`
     SELECT b.*, t.name AS tag_name FROM broadcasts b
     LEFT JOIN tags t ON t.id = b.tag_id
-    WHERE b.id = $1
-  `, [id]);
+    WHERE b.id = $1 AND b.business_id = $2
+  `, [id, currentBusinessId()]);
+  if (!broadcast) return undefined;
   const recipients = await many(`
     SELECT r.*, c.name, c.phone FROM broadcast_recipients r
     JOIN contacts c ON c.id = r.contact_id
     WHERE r.broadcast_id = $1
   `, [id]);
-  return broadcast ? { ...(broadcast as object), recipients } : undefined;
+  return { ...(broadcast as object), recipients };
 }
 
 export async function listBroadcasts() {

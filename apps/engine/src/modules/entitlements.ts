@@ -93,6 +93,16 @@ export async function isAiWithinLimit(): Promise<boolean> {
   return underMessages && underSpend;
 }
 
+/**
+ * Spend ceiling only (not the reply count): for AI work that isn't a customer
+ * reply — the POS camera, receipt reading, the agent test bench. Those used to
+ * run unmetered, so a script could spend without limit on any plan.
+ */
+export async function isAiSpendWithinLimit(): Promise<boolean> {
+  const { costUsd, costLimitUsd } = await getAiUsage();
+  return costLimitUsd === INF || costUsd < costLimitUsd;
+}
+
 export async function isFeatureEnabled(feature: string): Promise<boolean> {
   const allowed = FEATURE_MATRIX[await getPlanTier()] ?? ['*'];
   return allowed.includes('*') || allowed.includes(feature);

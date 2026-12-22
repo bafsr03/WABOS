@@ -234,3 +234,36 @@ describe('parseReceiptDate', () => {
     expect(parseReceiptDate('no date here')).toBeNull();
   });
 });
+
+// An in-person Yape of the same amount sits unconsumed in the ledger; a forged
+// screenshot with the payer's name left blank must not be able to claim it.
+describe('decideOutcome (amount-only ledger match)', () => {
+  const strict: PaymentSettings = { ...settings, requireBankMatch: true };
+
+  it('requires the screenshot to name a payer when the alert names one', () => {
+    const d = decideOutcome({
+      extraction: { ...goodExtraction, sender_name: null }, charge, settings: strict,
+      opNumberUsed: false, hasBankMatch: true, tryCount: 0,
+      matchedSenderName: 'Rosa Quispe', matchKind: 'amount', now: NOW,
+    });
+    expect(d).toEqual({ outcome: 'review', reasons: ['sender_unverified'] });
+  });
+
+  it('still auto-verifies when the names agree', () => {
+    const d = decideOutcome({
+      extraction: { ...goodExtraction, sender_name: 'Rosa Q.' }, charge, settings: strict,
+      opNumberUsed: false, hasBankMatch: true, tryCount: 0,
+      matchedSenderName: 'Rosa Quispe', matchKind: 'amount', now: NOW,
+    });
+    expect(d.outcome).toBe('auto_verified');
+  });
+
+  it('does not demand a name when the match was by operation number', () => {
+    const d = decideOutcome({
+      extraction: { ...goodExtraction, sender_name: null }, charge, settings: strict,
+      opNumberUsed: false, hasBankMatch: true, tryCount: 0,
+      matchedSenderName: 'Rosa Quispe', matchKind: 'operation', now: NOW,
+    });
+    expect(d.outcome).toBe('auto_verified');
+  });
+});

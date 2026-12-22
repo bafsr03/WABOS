@@ -2,6 +2,8 @@ import Anthropic from '@anthropic-ai/sdk';
 import { z } from 'zod';
 import { config } from '../config.js';
 import type { ReceiptExtraction } from '../modules/verification.js';
+import { recordAiUsage } from '../modules/usage.js';
+import { costUsd, usageOf } from './pricing.js';
 
 // maxRetries 4 (SDK default 2): absorb transient 529 overloaded_error transparently.
 const client = config.anthropicApiKey ? new Anthropic({ apiKey: config.anthropicApiKey, maxRetries: 4 }) : null;
@@ -115,6 +117,11 @@ export async function extractReceipt(imgBase64: string, mime: string): Promise<R
       ],
     }],
   });
+
+  // Metered like every other AI call (cost only, not a reply): receipt reading
+  // used to be free, so a flood of images had no ceiling.
+  const t = usageOf(response.usage);
+  await recordAiUsage({ ...t, costUsd: costUsd(config.aiVisionModel, t) }).catch(() => {});
 
   const toolBlock = response.content.find((b): b is Anthropic.ToolUseBlock => b.type === 'tool_use');
   if (!toolBlock) throw new Error('extractor returned no tool call');

@@ -38,19 +38,22 @@ export const config = {
   r2SecretAccessKey: process.env.R2_SECRET_ACCESS_KEY ?? '',
   r2Bucket: process.env.R2_BUCKET ?? '',
   r2PublicBaseUrl: (process.env.R2_PUBLIC_BASE_URL ?? '').replace(/\/$/, ''),
-  dashboardToken: process.env.DASHBOARD_TOKEN ?? 'wabos-dev-token',
+  // Legacy static bearer for business 1. Production without DASHBOARD_TOKEN
+  // disables it instead of falling back to the public dev value.
+  dashboardToken: process.env.DASHBOARD_TOKEN ?? (process.env.NODE_ENV === 'production' ? '' : 'wabos-dev-token'),
   // Postgres connection. Defaults to the local embedded dev server (`pnpm pg:dev`).
   databaseUrl: process.env.DATABASE_URL ?? 'postgres://postgres:password@localhost:5433/wabos',
   // Optional schema override — tests point each suite at an isolated schema so
   // they don't clobber each other (the multi-tenant analogue of the old temp DB).
   pgSchema: process.env.WABOS_PG_SCHEMA ?? '',
-  // Secret for signing dashboard JWTs (D2 auth). Override in production.
+  // Secret for signing dashboard JWTs (D2 auth). Production refuses to boot on
+  // this fallback (security/boot-check.ts).
   jwtSecret: process.env.JWT_SECRET ?? 'wabos-dev-jwt-secret-change-me',
   // Google OAuth client id (public) for "Sign in with Google". Empty = disabled.
   // Must match NEXT_PUBLIC_GOOGLE_CLIENT_ID in the dashboard.
   googleClientId: process.env.GOOGLE_CLIENT_ID ?? '',
-  // Locked-down CORS origin in production (the dashboard URL). Unset in dev →
-  // permissive (true), which is fine for localhost.
+  // Locked-down CORS origin(s), comma-separated. Unset → the DASHBOARD_URL
+  // origin in production (fail closed), permissive in dev for localhost.
   allowedOrigin: process.env.ALLOWED_ORIGIN ?? '',
   anthropicApiKey: process.env.ANTHROPIC_API_KEY ?? '',
   // Platform-admin emails (comma-separated). A logged-in user whose email is in

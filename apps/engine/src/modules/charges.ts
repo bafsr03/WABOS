@@ -125,8 +125,8 @@ async function chargeWithContact(id: number) {
   return one(`
     SELECT ch.*, ct.name AS contact_name, ct.phone AS contact_phone
     FROM charges ch JOIN contacts ct ON ct.id = ch.contact_id
-    WHERE ch.id = $1
-  `, [id]) as Promise<(Charge & { contact_name: string; contact_phone: string }) | undefined>;
+    WHERE ch.id = $1 AND ch.business_id = $2
+  `, [id, currentBusinessId()]) as Promise<(Charge & { contact_name: string; contact_phone: string }) | undefined>;
 }
 
 export async function emitChargeUpdated(id: number) {
@@ -142,44 +142,51 @@ export async function createCharge(input: {
   items?: ChargeItem[] | null;
   createdBy?: 'dashboard' | 'ai';
 }): Promise<Charge> {
-  const charge = (await one<Charge>(`
+  // The tenant comes from the caller's context, and the contact must be one of
+  // its own: deriving business_id from the contact let a charge be raised in
+  // another tenant's books just by naming one of its contact ids.
+  const charge = await one<Charge>(`
     INSERT INTO charges (business_id, contact_id, amount, currency, concept, due_at, created_by, items)
-    VALUES ((SELECT business_id FROM contacts WHERE id = $1), $1, $2, $3, $4, $5, $6, $7::jsonb)
+    SELECT business_id, id, $2, $3, $4, $5, $6, $7::jsonb FROM contacts WHERE id = $1 AND business_id = $8
     RETURNING *
   `, [
     input.contactId, input.amount, input.currency ?? 'PEN', input.concept ?? '', input.dueAt ?? null,
-    input.createdBy ?? 'dashboard', input.items?.length ? JSON.stringify(input.items) : null,
-  ]))!;
+    input.createdBy ?? 'dashboard', input.items?.length ? JSON.stringify(input.items) : null, currentBusinessId(),
+  ]);
+  if (!charge) throw Object.assign(new Error('Contact not found'), { code: 'CONTACT_NOT_FOUND' });
   recordEvent('charge.created', { contactId: charge.contact_id, amount: charge.amount, meta: { createdBy: charge.created_by } });
   await emitChargeUpdated(charge.id);
   return charge;
 }
 
+// Every read and write below is scoped to the current business. The API calls
+// these with ids straight from the URL, and the workers run inside the job's
+// business context, so an id from another tenant simply matches nothing.
 export async function getCharge(id: number): Promise<Charge | undefined> {
-  return one<Charge>('SELECT * FROM charges WHERE id = $1', [id]);
+  return one<Charge>('SELECT * FROM charges WHERE id = $1 AND business_id = $2', [id, currentBusinessId()]);
 }
 
 export async function listCharges(status?: string) {
-  const where = status ? 'WHERE ch.status = $1' : '';
+  const where = status ? 'AND ch.status = $2' : '';
   return many(`
     SELECT ch.*, ct.name AS contact_name, ct.phone AS contact_phone,
            r.verification_method AS method
     FROM charges ch
     JOIN contacts ct ON ct.id = ch.contact_id
     LEFT JOIN receipts r ON r.id = ch.receipt_id
-    ${where}
+    WHERE ch.business_id = $1 ${where}
     ORDER BY ch.created_at DESC
-  `, status ? [status] : []);
+  `, status ? [currentBusinessId(), status] : [currentBusinessId()]);
 }
 
 export async function listPendingCharges(contactId: number): Promise<Charge[]> {
   return many<Charge>(`
-    SELECT * FROM charges WHERE contact_id = $1 AND status IN ('pending','review') ORDER BY created_at DESC
-  `, [contactId]);
+    SELECT * FROM charges WHERE contact_id = $1 AND business_id = $2 AND status IN ('pending','review') ORDER BY created_at DESC
+  `, [contactId, currentBusinessId()]);
 }
 
 export async function setChargeStatus(id: number, status: Charge['status']) {
-  await none('UPDATE charges SET status = $1 WHERE id = $2', [status, id]);
+  await none('UPDATE charges SET status = $1 WHERE id = $2 AND business_id = $3', [status, id, currentBusinessId()]);
   await emitChargeUpdated(id);
 }
 
@@ -203,15 +210,15 @@ export async function listDueCharges(businessId: number): Promise<Charge[]> {
 
 export async function markReminded(id: number) {
   await none(
-    `UPDATE charges SET reminder_count = reminder_count + 1, last_reminded_at = (extract(epoch from now())::bigint) WHERE id = $1`,
-    [id],
+    `UPDATE charges SET reminder_count = reminder_count + 1, last_reminded_at = (extract(epoch from now())::bigint) WHERE id = $1 AND business_id = $2`,
+    [id, currentBusinessId()],
   );
   await emitChargeUpdated(id);
 }
 
 export async function markChargePaid(chargeId: number, receiptId: number) {
-  await none(`UPDATE charges SET status = 'paid', paid_at = (extract(epoch from now())::bigint), receipt_id = $1 WHERE id = $2`,
-    [receiptId, chargeId]);
+  await none(`UPDATE charges SET status = 'paid', paid_at = (extract(epoch from now())::bigint), receipt_id = $1 WHERE id = $2 AND business_id = $3`,
+    [receiptId, chargeId, currentBusinessId()]);
   const charge = await getCharge(chargeId);
   if (charge) recordEvent('charge.paid', { contactId: charge.contact_id, amount: charge.amount, meta: { method: 'manual' } });
   // Unify revenue: a paid charge becomes a sale in the register (idempotent).
@@ -228,15 +235,17 @@ export async function createReceipt(input: {
   contactId: number;
   conversationId: number;
 }): Promise<Receipt> {
-  return (await one<Receipt>(`
+  const receipt = await one<Receipt>(`
     INSERT INTO receipts (business_id, media_id, message_id, contact_id, conversation_id)
-    VALUES ((SELECT business_id FROM contacts WHERE id = $3), $1, $2, $3, $4)
+    SELECT business_id, $1, $2, id, $4 FROM contacts WHERE id = $3 AND business_id = $5
     RETURNING *
-  `, [input.mediaId, input.messageId, input.contactId, input.conversationId]))!;
+  `, [input.mediaId, input.messageId, input.contactId, input.conversationId, currentBusinessId()]);
+  if (!receipt) throw Object.assign(new Error('Contact not found'), { code: 'CONTACT_NOT_FOUND' });
+  return receipt;
 }
 
 export async function getReceipt(id: number): Promise<Receipt | undefined> {
-  return one<Receipt>('SELECT * FROM receipts WHERE id = $1', [id]);
+  return one<Receipt>('SELECT * FROM receipts WHERE id = $1 AND business_id = $2', [id, currentBusinessId()]);
 }
 
 export async function getReceiptDetailed(id: number) {
@@ -246,21 +255,21 @@ export async function getReceiptDetailed(id: number) {
     FROM receipts r
     JOIN contacts ct ON ct.id = r.contact_id
     LEFT JOIN charges ch ON ch.id = r.charge_id
-    WHERE r.id = $1
-  `, [id]);
+    WHERE r.id = $1 AND r.business_id = $2
+  `, [id, currentBusinessId()]);
 }
 
 export async function listReceipts(outcome?: string) {
-  const where = outcome ? 'WHERE r.outcome = $1' : '';
+  const where = outcome ? 'AND r.outcome = $2' : '';
   return many(`
     SELECT r.*, ct.name AS contact_name, ct.phone AS contact_phone,
            ch.amount AS charge_amount, ch.currency AS charge_currency, ch.concept AS charge_concept
     FROM receipts r
     JOIN contacts ct ON ct.id = r.contact_id
     LEFT JOIN charges ch ON ch.id = r.charge_id
-    ${where}
+    WHERE r.business_id = $1 ${where}
     ORDER BY r.created_at DESC
-  `, outcome ? [outcome] : []);
+  `, outcome ? [currentBusinessId(), outcome] : [currentBusinessId()]);
 }
 
 export async function saveReceiptExtraction(id: number, ex: {
@@ -280,11 +289,11 @@ export async function saveReceiptExtraction(id: number, ex: {
       is_receipt = $1, provider = $2, amount = $3, currency = $4, date = $5,
       operation_number = $6, sender_name = $7, recipient_name = $8, recipient_phone_suffix = $9,
       confidence = $10, raw_extraction = $11
-    WHERE id = $12
+    WHERE id = $12 AND business_id = $13
   `, [
     ex.is_receipt ? 1 : 0, ex.provider, ex.amount, ex.currency, ex.date,
     ex.operation_number, ex.sender_name, ex.recipient_name, ex.recipient_phone_suffix,
-    ex.confidence, JSON.stringify(ex), id,
+    ex.confidence, JSON.stringify(ex), id, currentBusinessId(),
   ]);
 }
 
@@ -296,16 +305,16 @@ export async function setReceiptOutcome(
   method?: string,
 ) {
   if (chargeId !== undefined) {
-    await none('UPDATE receipts SET outcome = $1, reasons = $2, charge_id = $3, verification_method = COALESCE($4, verification_method) WHERE id = $5',
-      [outcome, JSON.stringify(reasons), chargeId, method ?? null, id]);
+    await none('UPDATE receipts SET outcome = $1, reasons = $2, charge_id = $3, verification_method = COALESCE($4, verification_method) WHERE id = $5 AND business_id = $6',
+      [outcome, JSON.stringify(reasons), chargeId, method ?? null, id, currentBusinessId()]);
   } else {
-    await none('UPDATE receipts SET outcome = $1, reasons = $2, verification_method = COALESCE($3, verification_method) WHERE id = $4',
-      [outcome, JSON.stringify(reasons), method ?? null, id]);
+    await none('UPDATE receipts SET outcome = $1, reasons = $2, verification_method = COALESCE($3, verification_method) WHERE id = $4 AND business_id = $5',
+      [outcome, JSON.stringify(reasons), method ?? null, id, currentBusinessId()]);
   }
 }
 
 export async function setReceiptNotification(id: number, notificationId: number) {
-  await none('UPDATE receipts SET notification_id = $1 WHERE id = $2', [notificationId, id]);
+  await none('UPDATE receipts SET notification_id = $1 WHERE id = $2 AND business_id = $3', [notificationId, id, currentBusinessId()]);
 }
 
 // Scoped to the current business: another shop verifying the same operation
@@ -321,6 +330,13 @@ export async function isOperationNumberUsed(provider: string, operationNumber: s
   return row !== undefined;
 }
 
+// media has no business_id of its own: scope through the message's conversation.
 export async function getMedia(id: number): Promise<MediaRow | undefined> {
-  return one<MediaRow>('SELECT * FROM media WHERE id = $1', [id]);
+  return one<MediaRow>(
+    `SELECT m.* FROM media m
+       JOIN messages msg ON msg.id = m.message_id
+       JOIN conversations c ON c.id = msg.conversation_id
+      WHERE m.id = $1 AND c.business_id = $2`,
+    [id, currentBusinessId()],
+  );
 }

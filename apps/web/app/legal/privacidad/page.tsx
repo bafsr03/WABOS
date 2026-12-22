@@ -7,7 +7,7 @@ export const metadata = buildMetadata({
   path: '/legal/privacidad',
 });
 
-const UPDATED = '11 de agosto de 2026';
+const UPDATED = '22 de diciembre de 2026';
 
 export default function PrivacidadPage() {
   return (
@@ -53,6 +53,10 @@ export default function PrivacidadPage() {
         <li>Comprobantes de pago enviados por los clientes finales, y los datos extraídos de ellos.</li>
         <li>Catálogo, ventas, movimientos de caja y contactos cargados por el negocio.</li>
         <li>Datos técnicos básicos necesarios para operar el servicio.</li>
+        <li>
+          En nuestro sitio web (wabos.co): páginas visitadas, de qué anuncio o enlace llegaste
+          (parámetros utm) y qué botones tocaste, mediante cookies y tecnologías similares.
+        </li>
       </ul>
 
       <h2>4. Para qué la usamos</h2>
@@ -82,6 +86,14 @@ export default function PrivacidadPage() {
         <li><strong>Cloudflare</strong> — almacenamiento de las imágenes de productos.</li>
         <li><strong>Proveedor de correo transaccional</strong> — envío de correos del sistema.</li>
         <li><strong>Proveedor de infraestructura</strong> — alojamiento de la aplicación y la base de datos.</li>
+        <li>
+          <strong>Meta (Píxel de Meta)</strong> y <strong>PostHog</strong> — solo en el sitio web
+          wabos.co y en el registro: miden qué anuncios y páginas traen visitas y registros, y permiten
+          mostrar nuestros anuncios a quienes ya visitaron el sitio. Usan cookies propias de cada
+          proveedor. No reciben el contenido de tus conversaciones, tu catálogo ni los datos de tus
+          clientes. Puedes bloquearlas desde la configuración de tu navegador o con un bloqueador de
+          anuncios sin que el servicio deje de funcionar.
+        </li>
       </ul>
       <p>
         Si el negocio desactiva la función de inteligencia artificial, el contenido de las

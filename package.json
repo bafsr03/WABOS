@@ -23,6 +23,15 @@
       "sharp",
       "protobufjs",
       "@whiskeysockets/baileys"
-    ]
+    ],
+    "overrides": {
+      "axios": "^1.20.0",
+      "follow-redirects": "^1.16.2",
+      "ws@8": "^8.23.0",
+      "ip-address": "^10.3.1",
+      "dompurify": "^3.5.0",
+      "nodemailer@9": "^9.1.0",
+      "cross-spawn@7": "^7.1.0"
+    }
   }
 }

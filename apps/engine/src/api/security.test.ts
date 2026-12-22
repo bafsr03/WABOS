@@ -99,3 +99,21 @@ describe('authentication gate', () => {
     }
   });
 });
+
+describe('CORS allow-list', () => {
+  it('falls back to the dashboard origin in production instead of any origin', async () => {
+    const { corsOrigin } = await import('./server.js');
+    const { config } = await import('../config.js');
+    const saved = { allowedOrigin: config.allowedOrigin, dashboardUrl: config.dashboardUrl };
+    try {
+      config.allowedOrigin = '';
+      config.dashboardUrl = 'https://app.example.com/inbox';
+      expect(corsOrigin({ NODE_ENV: 'production' })).toBe('https://app.example.com');
+      expect(corsOrigin({ NODE_ENV: 'development' })).toBe(true);
+      config.allowedOrigin = 'https://app.example.com, https://otra.example.com';
+      expect(corsOrigin({ NODE_ENV: 'production' })).toEqual(['https://app.example.com', 'https://otra.example.com']);
+    } finally {
+      Object.assign(config, saved);
+    }
+  });
+});

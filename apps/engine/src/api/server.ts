@@ -126,6 +126,19 @@ const PUBLIC_API_ROUTES = new Set([
   '/api/public/contact',
 ]);
 
+/**
+ * CORS allow-list. ALLOWED_ORIGIN (comma-separated) wins; without it production
+ * falls back to the dashboard's own origin instead of reflecting any origin.
+ * Auth is a bearer header, not a cookie, so this is defence in depth — but an
+ * unset variable must not quietly mean "every website".
+ */
+export function corsOrigin(env: NodeJS.ProcessEnv = process.env): string | string[] | boolean {
+  const list = config.allowedOrigin.split(',').map((o) => o.trim()).filter(Boolean);
+  if (list.length) return list.length === 1 ? list[0] : list;
+  if (env.NODE_ENV !== 'production') return true;
+  try { return new URL(config.dashboardUrl).origin; } catch { return false; }
+}
+
 /** Path part of a raw URL, percent-decoded (best effort) — only used for 404s. */
 function decodedPath(url: string): string {
   const path = url.split('?')[0];
@@ -139,7 +152,7 @@ export async function buildApi() {
   // imports. Default is 1 MB, which those would exceed.
   const app = Fastify({ logger: false, bodyLimit: 12 * 1024 * 1024 });
   // Production locks the origin to the dashboard URL; dev leaves it permissive.
-  await app.register(cors, { origin: config.allowedOrigin || true });
+  await app.register(cors, { origin: corsOrigin() });
   await app.register(websocket);
 
   // The whatsapp backend exposes an internal, key-gated surface (send + session
@@ -1657,8 +1670,18 @@ ${body.telefono ? `<tr><td><b>Teléfono</b></td><td>${esc(body.telefono)}</td></
     if ((err as any).code === 'PLAN_LIMIT') {
       return reply.code(402).send({ error: (err as Error).message });
     }
+    // Fastify's own client errors (body too large, bad JSON, bad content type)
+    // keep their 4xx instead of turning into a 500.
+    const status = Number((err as any).statusCode);
+    if (status >= 400 && status < 500) {
+      return reply.code(status).send({ error: (err as Error).message });
+    }
     logger.error({ err }, 'API error');
-    return reply.code(500).send({ error: err instanceof Error ? err.message : 'Internal error' });
+    // Database errors carry SQL fragments, constraint and column names: log
+    // them, never send them. Other messages are ours and safe to show.
+    const isDbError = typeof (err as any).routine === 'string' || typeof (err as any).severity === 'string';
+    const message = err instanceof Error && !isDbError ? err.message : 'Error interno';
+    return reply.code(500).send({ error: message });
   });
 
   return app;

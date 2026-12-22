@@ -11,8 +11,46 @@
 #                              use this when something else already terminates
 #                              TLS in front of Caddy (e.g. a Cloudflare Tunnel)
 
+# Headers every public response carries. Browsers ignore HSTS on plain HTTP,
+# so it does no harm in the :80 testing setup. There is no includeSubDomains
+# or preload, so other wabos.co subdomains are not affected.
+# (Separate lines on purpose: a header block containing a deletion is
+# deferred as a whole, and then its headers go missing on Caddy's own error
+# pages.)
+(security_headers) {
+	header Strict-Transport-Security "max-age=31536000"
+	header X-Content-Type-Options "nosniff"
+	header Referrer-Policy "strict-origin-when-cross-origin"
+	header X-Frame-Options "DENY"
+	header -Server
+	header -X-Powered-By
+}
+
 {$APP_DOMAIN} {
 	encode zstd gzip
+	import security_headers
+
+	# Camera and microphone are for the POS product scanner. Nothing else is used.
+	header Permissions-Policy "camera=(self), microphone=(self), geolocation=(), payment=(), usb=()"
+
+	# Content-Security-Policy in REPORT-ONLY mode: browsers log violations to
+	# the console and block nothing. It allows Google sign-in (accounts.google.com),
+	# PostHog, product images from any https host (the R2 public URL) and the
+	# same-origin WebSocket. After a week of real use with no violations in
+	# the browser console, rename the header to Content-Security-Policy.
+	header Content-Security-Policy-Report-Only "default-src 'self'; script-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/client https://us-assets.i.posthog.com; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' wss: https://accounts.google.com/gsi/ https://us.i.posthog.com https://us-assets.i.posthog.com; frame-src https://accounts.google.com/gsi/; media-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+
+	# Not for the public internet:
+	# - /internal/* is the engine's service-to-service surface. It is only for
+	#   the Docker network and is not routed to the engine below anyway. It is
+	#   refused here as well, so a future route change cannot expose it.
+	# - /api/public/* (the contact form) is called by the marketing site over the
+	#   Docker network (ENGINE_ORIGIN=http://engine:4000). Reaching it through
+	#   Caddy would skip that site's honeypot and rate limits.
+	@private path /internal/* /api/public/*
+	handle @private {
+		respond 404
+	}
 
 	# API + realtime WebSocket go straight to the engine (Fastify on :4000).
 	# We route them here rather than through the dashboard's Next rewrite because
@@ -33,5 +71,13 @@
 # in .env; otherwise the `web` container just idles.
 {$MARKETING_DOMAIN} {
 	encode zstd gzip
+	import security_headers
+	header Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
+
+	# REPORT-ONLY, as above. It allows the Meta Pixel (the connect.facebook.net
+	# script, plus www.facebook.com beacons and the noscript pixel), PostHog and
+	# the self-hosted MP4s.
+	header Content-Security-Policy-Report-Only "default-src 'self'; script-src 'self' 'unsafe-inline' https://connect.facebook.net https://us-assets.i.posthog.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https://us.i.posthog.com https://us-assets.i.posthog.com https://connect.facebook.net https://www.facebook.com; frame-src https://www.facebook.com; media-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+
 	reverse_proxy web:3001
 }

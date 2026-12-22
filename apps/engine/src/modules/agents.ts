@@ -150,7 +150,7 @@ export async function updateAgent(id: number, patch: Partial<AgentInput>): Promi
 // the default via resolveAgentForConversation.
 export async function deleteAgent(id: number): Promise<{ ok: boolean; error?: string }> {
   const agent = await getAgent(id);
-  if (!agent) return { ok: false, error: 'Agent not found' };
+  if (!agent) return { ok: false, error: 'Agente no encontrado' };
   if (agent.is_default) return { ok: false, error: 'No se puede eliminar el agente por defecto' };
   await none('DELETE FROM agents WHERE id = $1 AND business_id = $2', [id, currentBusinessId()]);
   return { ok: true };

@@ -246,7 +246,7 @@ export async function executeTool(name: string, input: any, ctx: ToolContext): P
       // has no way to say which products a charge is for.
       // Descriptions trimmed: enough to tell items apart, and this text is re-sent
       // on every later iteration of the turn.
-      return available.map((p) => `- #${p.id} ${p.name}: ${p.currency} ${p.price.toFixed(2)}${p.description ? ` — ${clip(p.description, 80)}` : ''}`).join('\n');
+      return available.map((p) => `- #${p.id} ${p.name}: ${p.currency === 'PEN' ? 'S/' : p.currency} ${p.price.toFixed(2)}${p.description ? ` — ${clip(p.description, 80)}` : ''}`).join('\n');
     }
     case 'search_knowledge': {
       const rows = await searchKnowledge(String(input.query ?? ''));

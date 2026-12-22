@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Check, ArrowRight, Smartphone, ShoppingBag, Receipt, Bell, X } from 'lucide-react';
+import { Check, ArrowRight, Smartphone, ShoppingBag, Receipt, Bell, Wallet, X } from 'lucide-react';
 import { api, getFlag, setFlag } from '@/lib/api';
 import { Card } from '@/components/ui/primitives';
 
@@ -18,13 +18,20 @@ export default function GettingStarted({ waConnected, signal = 0 }: { waConnecte
   const [hasProduct, setHasProduct] = useState(false);
   const [hasSale, setHasSale] = useState(false);
   const [hasReports, setHasReports] = useState(false);
+  const [hasPayee, setHasPayee] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const [celebrated, setCelebrated] = useState(false);
 
   const refresh = useCallback(() => {
     api<any[]>('/api/products').then((p) => setHasProduct(p.length > 0)).catch(() => {});
     api<any[]>('/api/sales').then((s) => setHasSale(s.length > 0)).catch(() => {});
-    api<Record<string, string>>('/api/settings').then((s) => setHasReports(Boolean(s.digest_hour))).catch(() => {});
+    api<Record<string, string>>('/api/settings').then((s) => {
+      // digest_enabled, not digest_hour: the hour is only stored when changed
+      // from its 21:00 default, so most owners who turned reports on never
+      // got this step ticked.
+      setHasReports(s.digest_enabled === '1');
+      setHasPayee(Boolean(s.payments_yape_name || s.payments_yape_phone || s.payments_plin_name || s.payments_plin_phone));
+    }).catch(() => {});
   }, []);
 
   useEffect(() => { setHidden(getFlag('getting_started_hidden')); setLoaded(true); }, []);
@@ -34,6 +41,10 @@ export default function GettingStarted({ waConnected, signal = 0 }: { waConnecte
     { id: 'connect', label: 'Conecta tu WhatsApp', href: '/connect', icon: Smartphone, done: waConnected },
     { id: 'product', label: 'Agrega un producto', href: '/catalog', icon: ShoppingBag, done: hasProduct },
     { id: 'sale', label: 'Registra tu primera venta', href: '/sales', icon: Receipt, done: hasSale },
+    // Without the shop's own Yape/Plin data every customer receipt fails the
+    // recipient check and waits for manual review — the headline feature
+    // looks broken until this is filled in.
+    { id: 'payments', label: 'Pon tus datos de Yape o Plin', href: '/settings?tab=pagos', icon: Wallet, done: hasPayee },
     { id: 'reports', label: 'Activa tus reportes', href: '/settings?tab=caja', icon: Bell, done: hasReports },
   ];
   const doneCount = items.filter((i) => i.done).length;

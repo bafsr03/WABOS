@@ -110,12 +110,15 @@ export default function Shell({ children, fill = false }: { children: React.Reac
     const replay = new URLSearchParams(window.location.search).get('tour') === '1';
     if (replay) { setTourOpen(true); return; }
     if (getFlag('onboarding_done')) return;
+    // Signup lands on /connect: let the owner scan the QR first instead of
+    // covering it with the tour. It starts on the next page they open.
+    if (pathname === '/connect') return;
     let cancelled = false;
     api<Record<string, string>>('/api/settings')
       .then((s) => { if (cancelled) return; if (s.onboarding_done === '1') setFlag('onboarding_done', true); else setTourOpen(true); })
       .catch(() => { if (!cancelled) setTourOpen(true); });
     return () => { cancelled = true; };
-  }, [ready]);
+  }, [ready, pathname]);
 
   const endTour = () => { setFlag('onboarding_done', true); setTourOpen(false); };
 
@@ -245,7 +248,8 @@ export default function Shell({ children, fill = false }: { children: React.Reac
         <main className={cn('aurora min-h-0 flex-1 overflow-y-auto overscroll-contain', !fill && 'pb-[var(--nav-clearance)]')}>{children}</main>
       </div>
 
-      <InstallPrompt />
+      {/* Not on /connect: the QR is the one thing that screen is for. */}
+      {pathname !== '/connect' && <InstallPrompt />}
 
 
       <Tour steps={TOUR_STEPS} open={tourOpen} onClose={endTour} onFinish={endTour} />

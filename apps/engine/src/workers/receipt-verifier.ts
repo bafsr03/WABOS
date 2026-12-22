@@ -229,23 +229,23 @@ export async function onReceiptJobDead(payload: { receiptId: number }) {
 // Manual review actions (called from the API).
 export async function approveReceipt(receiptId: number): Promise<{ ok: boolean; error?: string }> {
   const receipt = await getReceipt(receiptId);
-  if (!receipt) return { ok: false, error: 'Receipt not found' };
+  if (!receipt) return { ok: false, error: 'Comprobante no encontrado' };
   if (receipt.outcome === 'manual_verified' || receipt.outcome === 'auto_verified') return { ok: true };
   if (receipt.outcome !== 'review' && receipt.outcome !== 'pending') {
-    return { ok: false, error: `Receipt is ${receipt.outcome}` };
+    return { ok: false, error: 'Este comprobante ya fue revisado' };
   }
 
   const attached = receipt.charge_id ? await getCharge(receipt.charge_id) : undefined;
   const charge = attached && attached.status !== 'paid'
     ? attached
     : (await listPendingCharges(receipt.contact_id))[0] ?? null;
-  if (!charge) return { ok: false, error: 'No open charge to apply this receipt to' };
+  if (!charge) return { ok: false, error: 'Este cliente no tiene un cobro pendiente al que aplicar el comprobante. Crea el cobro primero.' };
 
   try {
     await setReceiptOutcome(receipt.id, 'manual_verified', [], charge.id, 'manual');
   } catch (err: any) {
     if (isOpnumViolation(err)) {
-      return { ok: false, error: 'Operation number already used by another verified receipt' };
+      return { ok: false, error: 'Ese N° de operación ya se usó en otro comprobante verificado' };
     }
     throw err;
   }
@@ -269,10 +269,10 @@ export async function approveReceipt(receiptId: number): Promise<{ ok: boolean; 
 
 export async function rejectReceipt(receiptId: number, reason?: string): Promise<{ ok: boolean; error?: string }> {
   const receipt = await getReceipt(receiptId);
-  if (!receipt) return { ok: false, error: 'Receipt not found' };
+  if (!receipt) return { ok: false, error: 'Comprobante no encontrado' };
   if (receipt.outcome === 'manual_rejected') return { ok: true };
   if (receipt.outcome !== 'review' && receipt.outcome !== 'pending') {
-    return { ok: false, error: `Receipt is ${receipt.outcome}` };
+    return { ok: false, error: 'Este comprobante ya fue revisado' };
   }
 
   await setReceiptOutcome(receipt.id, 'manual_rejected', reason ? [reason] : []);

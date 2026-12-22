@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState, useRef } from 'react';
+import Link from 'next/link';
 import { motion } from 'framer-motion';
 import { CheckCircle2, AlertTriangle, Smartphone, History, DownloadCloud, Square } from 'lucide-react';
 import Shell from '@/components/Shell';
@@ -140,6 +141,9 @@ export default function ConnectPage() {
                 </p>
               )}
               <div className="mt-6 flex flex-col items-center gap-2">
+                {/* The next step, so a freshly linked owner isn't left on a
+                    success screen with nowhere obvious to go. */}
+                <Link href="/"><Button>Continuar al resumen</Button></Link>
                 <Button variant="secondary" onClick={changeNumber}>Cambiar número</Button>
                 <button onClick={logout} className="text-xs text-subtle transition hover:text-danger">
                   Borrar todo y empezar de cero
@@ -162,6 +166,13 @@ export default function ConnectPage() {
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={status.qrDataUrl} alt="QR de WhatsApp" className="mx-auto mt-5 h-60 w-60 rounded-2xl border border-border bg-white p-2" />
               <p className="mt-2 text-xs text-subtle">El código se renueva automáticamente.</p>
+              {/* Most signups arrive from a phone ad, on the same phone that runs
+                  the shop's WhatsApp — which cannot scan its own screen. */}
+              <p className="mx-auto mt-4 max-w-sm rounded-xl bg-surface-2 p-3 text-left text-xs text-muted lg:hidden">
+                <b className="text-fg">¿Estás en el mismo celular de tu WhatsApp?</b> No se puede escanear la propia pantalla.
+                Abre <b className="text-fg">{window.location.host}</b> en una computadora, tablet u otro celular, inicia sesión
+                con tu correo y escanea el código desde ahí.
+              </p>
             </div>
           )}
 
@@ -169,7 +180,9 @@ export default function ConnectPage() {
             <div className="py-6">
               <div className="mx-auto grid h-14 w-14 place-items-center rounded-full bg-surface-2 text-subtle"><Smartphone size={24} /></div>
               <Spinner className="mx-auto mt-4 h-6 w-6" />
-              <p className="mt-3 text-sm text-muted">Estado: {status.status}… esperando conexión</p>
+              <p className="mt-3 text-sm text-muted">
+                {status.status === 'disconnected' ? 'Desconectado. Preparando un código nuevo…' : 'Conectando con WhatsApp…'}
+              </p>
             </div>
           )}
         </Card>

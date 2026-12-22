@@ -3,6 +3,7 @@ import cors from '@fastify/cors';
 import websocket from '@fastify/websocket';
 import QRCode from 'qrcode';
 import { z } from 'zod';
+import './zod-es.js'; // Spanish validation messages (side effect: sets zod's global error map)
 import { config } from '../config.js';
 import { logger } from '../logger.js';
 import { bus, type WabosEvent } from '../events.js';
@@ -48,7 +49,7 @@ import { getPaymentSettings } from '../modules/charges.js';
 import { featureFlags, getPlanTier, isFeatureEnabled, assertWithinLimit, getAiUsage } from '../modules/entitlements.js';
 import { isAdminUser, getAdminOverview } from '../modules/admin.js';
 import { createCheckoutSession, createPortalSession, handleWebhook, isBillingAvailable, changePlan, cancelSubscription, resumeSubscription, syncSubscriptionFromProvider } from '../modules/billing/index.js';
-import { startAgentTest, sendTestMessage, deleteTestConversation, sendTestReceipt, injectTestNotification, simulateOwnerReply } from '../modules/agent-testing.js';
+import { startAgentTest, sendTestMessage, deleteTestConversation, sendTestReceipt, injectTestNotification, simulateOwnerReply, NOT_A_TEST, AI_UNAVAILABLE, AI_FAILED } from '../modules/agent-testing.js';
 import {
   createStyleAnalysis, getStyleAnalysis, getLatestStyleAnalysis,
   hasActiveStyleAnalysis, applyStyleProfile,
@@ -165,7 +166,7 @@ export async function buildApi() {
       if (!uid) { reply.code(401).send({ error: 'Unauthorized' }); return; }
       const requested = req.headers['x-business-id'] ? Number(req.headers['x-business-id']) : undefined;
       const businessId = await resolveBusinessForUser(uid, requested);
-      if (!businessId) { reply.code(403).send({ error: 'No business access' }); return; }
+      if (!businessId) { reply.code(403).send({ error: 'No tienes acceso a este negocio' }); return; }
       (req as any).uid = uid;
       runWithBusiness(businessId, done);
     })().catch(done);
@@ -333,6 +334,13 @@ ${body.telefono ? `<tr><td><b>Teléfono</b></td><td>${esc(body.telefono)}</td></
   });
 
   // ---- billing (Merchant of Record) -----------------------------------------
+  // A provider outage or a bad key must not paste Lemon Squeezy's raw JSON into
+  // the owner's toast. The detail goes to the log; the owner gets a retry hint.
+  const billingFailed = (reply: any, err: unknown) => {
+    logger.error({ err }, 'billing provider call failed');
+    return reply.code(502).send({ error: 'No pudimos conectar con la plataforma de pagos. Intenta de nuevo en unos minutos; si sigue fallando, escríbenos.' });
+  };
+
   app.post('/api/billing/checkout', async (req, reply) => {
     const body = z.object({
       tier: z.enum(['basico', 'avanzado', 'pro']),
@@ -343,7 +351,7 @@ ${body.telefono ? `<tr><td><b>Teléfono</b></td><td>${esc(body.telefono)}</td></
     } catch (err: any) {
       if (err.code === 'BILLING_DISABLED') return reply.code(503).send({ error: err.message });
       if (err.code === 'BAD_PLAN') return reply.code(400).send({ error: err.message });
-      throw err;
+      return billingFailed(reply, err);
     }
   });
 
@@ -353,7 +361,7 @@ ${body.telefono ? `<tr><td><b>Teléfono</b></td><td>${esc(body.telefono)}</td></
     } catch (err: any) {
       if (err.code === 'BILLING_DISABLED') return reply.code(503).send({ error: err.message });
       if (err.code === 'NO_SUBSCRIPTION') return reply.code(409).send({ error: err.message });
-      throw err;
+      return billingFailed(reply, err);
     }
   });
 
@@ -372,7 +380,7 @@ ${body.telefono ? `<tr><td><b>Teléfono</b></td><td>${esc(body.telefono)}</td></
       if (err.code === 'BILLING_DISABLED') return reply.code(503).send({ error: err.message });
       if (err.code === 'NO_SUBSCRIPTION') return reply.code(409).send({ error: err.message });
       if (err.code === 'BAD_PLAN') return reply.code(400).send({ error: err.message });
-      throw err;
+      return billingFailed(reply, err);
     }
   });
 
@@ -383,7 +391,7 @@ ${body.telefono ? `<tr><td><b>Teléfono</b></td><td>${esc(body.telefono)}</td></
     } catch (err: any) {
       if (err.code === 'BILLING_DISABLED') return reply.code(503).send({ error: err.message });
       if (err.code === 'NO_SUBSCRIPTION') return reply.code(409).send({ error: err.message });
-      throw err;
+      return billingFailed(reply, err);
     }
   });
 
@@ -394,7 +402,7 @@ ${body.telefono ? `<tr><td><b>Teléfono</b></td><td>${esc(body.telefono)}</td></
     } catch (err: any) {
       if (err.code === 'BILLING_DISABLED') return reply.code(503).send({ error: err.message });
       if (err.code === 'NO_SUBSCRIPTION') return reply.code(409).send({ error: err.message });
-      throw err;
+      return billingFailed(reply, err);
     }
   });
 
@@ -406,7 +414,7 @@ ${body.telefono ? `<tr><td><b>Teléfono</b></td><td>${esc(body.telefono)}</td></
       return { ok: true, found: await syncSubscriptionFromProvider() };
     } catch (err: any) {
       if (err.code === 'BILLING_DISABLED') return reply.code(503).send({ error: err.message });
-      throw err;
+      return billingFailed(reply, err);
     }
   });
 
@@ -518,7 +526,7 @@ ${body.telefono ? `<tr><td><b>Teléfono</b></td><td>${esc(body.telefono)}</td></
   app.post('/api/conversations/:id/messages', async (req, reply) => {
     const id = Number((req.params as any).id);
     const body = z.object({ text: z.string().min(1) }).parse(req.body);
-    if (!(await getConversation(id))) return reply.code(404).send({ error: 'Conversation not found' });
+    if (!(await getConversation(id))) return reply.code(404).send({ error: 'Conversación no encontrada' });
     // A manual reply means a human is handling this thread now
     await setConversationMode(id, 'human');
     const ok = await sendText({ conversationId: id, text: body.text, humanized: false });
@@ -535,8 +543,8 @@ ${body.telefono ? `<tr><td><b>Teléfono</b></td><td>${esc(body.telefono)}</td></
   app.post('/api/conversations/:id/agent', async (req, reply) => {
     const id = Number((req.params as any).id);
     const body = z.object({ agentId: z.number().int() }).parse(req.body);
-    if (!(await getConversation(id))) return reply.code(404).send({ error: 'Conversation not found' });
-    if (!(await getAgent(body.agentId))) return reply.code(404).send({ error: 'Agent not found' });
+    if (!(await getConversation(id))) return reply.code(404).send({ error: 'Conversación no encontrada' });
+    if (!(await getAgent(body.agentId))) return reply.code(404).send({ error: 'Agente no encontrado' });
     await setConversationAgent(id, body.agentId);
     return { ok: true };
   });
@@ -574,7 +582,7 @@ ${body.telefono ? `<tr><td><b>Teléfono</b></td><td>${esc(body.telefono)}</td></
       enabled: z.boolean().optional(),
     }).parse(req.body);
     const updated = await updateAgent(id, body);
-    if (!updated) return reply.code(404).send({ error: 'Agent not found' });
+    if (!updated) return reply.code(404).send({ error: 'Agente no encontrado' });
     return updated;
   });
 
@@ -589,7 +597,7 @@ ${body.telefono ? `<tr><td><b>Teléfono</b></td><td>${esc(body.telefono)}</td></
   // dashboard can deep-link to /inbox?c=<id>.
   app.post('/api/agents/:id/test', async (req, reply) => {
     const agentId = Number((req.params as any).id);
-    if (!(await getAgent(agentId))) return reply.code(404).send({ error: 'Agent not found' });
+    if (!(await getAgent(agentId))) return reply.code(404).send({ error: 'Agente no encontrado' });
     return reply.code(201).send(await startAgentTest(agentId));
   });
 
@@ -599,7 +607,10 @@ ${body.telefono ? `<tr><td><b>Teléfono</b></td><td>${esc(body.telefono)}</td></
     const id = Number((req.params as any).id);
     const body = z.object({ text: z.string().min(1) }).parse(req.body);
     const result = await sendTestMessage(id, body.text);
-    if (!result.ok) return reply.code(result.error === 'Not a test conversation' ? 400 : 404).send({ error: result.error });
+    if (!result.ok) {
+      const code = result.error === NOT_A_TEST ? 400 : result.error === AI_UNAVAILABLE ? 503 : result.error === AI_FAILED ? 502 : 404;
+      return reply.code(code).send({ error: result.error });
+    }
     return { ok: true };
   });
 
@@ -622,7 +633,7 @@ ${body.telefono ? `<tr><td><b>Teléfono</b></td><td>${esc(body.telefono)}</td></
     if (buffer.length > 5 * 1024 * 1024) return reply.code(413).send({ error: 'La imagen supera los 5 MB.' });
 
     const result = await sendTestReceipt(id, { buffer, mime: body.mime });
-    if (!result.ok) return reply.code(result.error === 'Not a test conversation' ? 400 : 404).send({ error: result.error });
+    if (!result.ok) return reply.code(result.error === NOT_A_TEST ? 400 : 404).send({ error: result.error });
     return { ok: true, receiptId: result.receiptId };
   });
 
@@ -647,14 +658,14 @@ ${body.telefono ? `<tr><td><b>Teléfono</b></td><td>${esc(body.telefono)}</td></
     const id = Number((req.params as any).id);
     const body = z.object({ text: z.string().min(1) }).parse(req.body);
     const result = await simulateOwnerReply(id, body.text);
-    if (!result.ok) return reply.code(result.error === 'Not a test conversation' ? 400 : 404).send({ error: result.error });
+    if (!result.ok) return reply.code(result.error === NOT_A_TEST ? 400 : 404).send({ error: result.error });
     return { ok: true, paused: result.paused };
   });
 
   app.delete('/api/conversations/:id/test', async (req, reply) => {
     const id = Number((req.params as any).id);
     const result = await deleteTestConversation(id);
-    if (!result.ok) return reply.code(result.error === 'Not a test conversation' ? 400 : 404).send({ error: result.error });
+    if (!result.ok) return reply.code(result.error === NOT_A_TEST ? 400 : 404).send({ error: result.error });
     return { ok: true };
   });
 
@@ -795,7 +806,7 @@ ${body.telefono ? `<tr><td><b>Teléfono</b></td><td>${esc(body.telefono)}</td></
       imagePath: z.string().nullable().optional(),
     }).parse(req.body);
     const current = await one<any>('SELECT * FROM products WHERE id = $1 AND business_id = $2', [id, currentBusinessId()]);
-    if (!current) return { error: 'Not found' };
+    if (!current) return reply.code(404).send({ error: 'Producto no encontrado' });
     // Only a changed code is checked: a duplicate saved before this guard
     // existed must not block editing the rest of the product.
     if (body.sku !== undefined && (body.sku ?? '').trim() !== (current.sku ?? '').trim()) {
@@ -841,7 +852,7 @@ ${body.telefono ? `<tr><td><b>Teléfono</b></td><td>${esc(body.telefono)}</td></
       return reply.code(400).send({ error: 'Indica `delta` o `set`' });
     }
     const current = await one<any>('SELECT id FROM products WHERE id = $1 AND business_id = $2', [id, currentBusinessId()]);
-    if (!current) return reply.code(404).send({ error: 'Not found' });
+    if (!current) return reply.code(404).send({ error: 'Producto no encontrado' });
     await adjustStock({
       productId: id,
       ...(body.set !== undefined ? { setTo: body.set, kind: 'count' as const } : { qtyDelta: body.delta, kind: 'adjustment' as const }),
@@ -1028,12 +1039,12 @@ ${body.telefono ? `<tr><td><b>Teléfono</b></td><td>${esc(body.telefono)}</td></
   app.patch('/api/knowledge/collections/:id', async (req, reply) => {
     const body = z.object({ name: z.string().min(1).optional(), description: z.string().optional(), sort_order: z.number().int().optional() }).parse(req.body);
     const updated = await updateCollection(Number((req.params as any).id), body);
-    if (!updated) return reply.code(404).send({ error: 'Collection not found' });
+    if (!updated) return reply.code(404).send({ error: 'Colección no encontrada' });
     return updated;
   });
 
   app.delete('/api/knowledge/collections/:id', async (req, reply) => {
-    if (!(await deleteCollection(Number((req.params as any).id)))) return reply.code(404).send({ error: 'Collection not found' });
+    if (!(await deleteCollection(Number((req.params as any).id)))) return reply.code(404).send({ error: 'Colección no encontrada' });
     return { ok: true };
   });
 
@@ -1059,12 +1070,12 @@ ${body.telefono ? `<tr><td><b>Teléfono</b></td><td>${esc(body.telefono)}</td></
 
   app.patch('/api/knowledge/documents/:id', async (req, reply) => {
     const updated = await updateDocument(Number((req.params as any).id), documentBody.partial().parse(req.body));
-    if (!updated) return reply.code(404).send({ error: 'Document not found' });
+    if (!updated) return reply.code(404).send({ error: 'Documento no encontrado' });
     return updated;
   });
 
   app.delete('/api/knowledge/documents/:id', async (req, reply) => {
-    if (!(await deleteDocument(Number((req.params as any).id)))) return reply.code(404).send({ error: 'Document not found' });
+    if (!(await deleteDocument(Number((req.params as any).id)))) return reply.code(404).send({ error: 'Documento no encontrado' });
     return { ok: true };
   });
 
@@ -1100,7 +1111,7 @@ ${body.telefono ? `<tr><td><b>Teléfono</b></td><td>${esc(body.telefono)}</td></
 
   app.get('/api/style/:id', async (req, reply) => {
     const a = await getStyleAnalysis(Number((req.params as any).id));
-    if (!a) return reply.code(404).send({ error: 'Analysis not found' });
+    if (!a) return reply.code(404).send({ error: 'Análisis no encontrado' });
     return serializeAnalysis(a);
   });
 
@@ -1155,7 +1166,7 @@ ${body.telefono ? `<tr><td><b>Teléfono</b></td><td>${esc(body.telefono)}</td></
       tagId: z.number().nullable().optional(),
     }).parse(req.body);
     if ((await waState()).status !== 'connected') {
-      return reply.code(409).send({ error: 'WhatsApp is not connected' });
+      return reply.code(409).send({ error: 'Conecta tu WhatsApp en Conexión para enviar campañas.' });
     }
     try {
       return reply.code(201).send(await createBroadcast({ name: body.name, message: body.message, tagId: body.tagId ?? null }));
@@ -1181,7 +1192,7 @@ ${body.telefono ? `<tr><td><b>Teléfono</b></td><td>${esc(body.telefono)}</td></
       dueAt: z.number().int().nullable().optional(),
     }).parse(req.body);
     if (!(await one('SELECT id FROM contacts WHERE id = $1 AND business_id = $2', [body.contactId, currentBusinessId()]))) {
-      return reply.code(404).send({ error: 'Contact not found' });
+      return reply.code(404).send({ error: 'Contacto no encontrado' });
     }
     return reply.code(201).send(await createCharge({
       contactId: body.contactId,
@@ -1195,8 +1206,8 @@ ${body.telefono ? `<tr><td><b>Teléfono</b></td><td>${esc(body.telefono)}</td></
   app.post('/api/charges/:id/cancel', async (req, reply) => {
     const id = Number((req.params as any).id);
     const charge = await getCharge(id);
-    if (!charge) return reply.code(404).send({ error: 'Charge not found' });
-    if (charge.status === 'paid') return reply.code(409).send({ error: 'Charge is already paid' });
+    if (!charge) return reply.code(404).send({ error: 'Cobro no encontrado' });
+    if (charge.status === 'paid') return reply.code(409).send({ error: 'Ese cobro ya está pagado' });
     if (charge.status !== 'cancelled') await setChargeStatus(id, 'cancelled');
     return { ok: true };
   });
@@ -1229,9 +1240,9 @@ ${body.telefono ? `<tr><td><b>Teléfono</b></td><td>${esc(body.telefono)}</td></
 
   app.get('/api/media/:id', async (req, reply) => {
     const media = await getMedia(Number((req.params as any).id));
-    if (!media) return reply.code(404).send({ error: 'Media not found' });
+    if (!media) return reply.code(404).send({ error: 'Archivo no encontrado' });
     const absPath = mediaAbsolutePath(media);
-    if (!fs.existsSync(absPath)) return reply.code(404).send({ error: 'Media file missing' });
+    if (!fs.existsSync(absPath)) return reply.code(404).send({ error: 'Archivo no encontrado' });
     return reply.type(media.mime).send(fs.createReadStream(absPath));
   });
 
@@ -1519,7 +1530,7 @@ ${body.telefono ? `<tr><td><b>Teléfono</b></td><td>${esc(body.telefono)}</td></
   app.get('/api/push/vapid', async () => ({ enabled: isPushConfigured(), publicKey: vapidPublicKey() }));
 
   app.post('/api/push/subscribe', async (req, reply) => {
-    if (!isPushConfigured()) return reply.code(503).send({ error: 'Push not configured' });
+    if (!isPushConfigured()) return reply.code(503).send({ error: 'Las notificaciones no están configuradas' });
     const body = z.object({
       endpoint: z.string().url(),
       keys: z.object({ p256dh: z.string(), auth: z.string() }),
@@ -1601,7 +1612,8 @@ ${body.telefono ? `<tr><td><b>Teléfono</b></td><td>${esc(body.telefono)}</td></
 
   app.setErrorHandler((err, _req, reply) => {
     if (err instanceof z.ZodError) {
-      return reply.code(400).send({ error: err.errors.map((e) => e.message).join(', ') });
+      // Deduped: three empty fields shouldn't read "Completa…, Completa…, Completa…".
+      return reply.code(400).send({ error: [...new Set(err.errors.map((e) => e.message))].join(' · ') });
     }
     if ((err as any).code === 'PLAN_LIMIT') {
       return reply.code(402).send({ error: (err as Error).message });

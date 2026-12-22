@@ -63,8 +63,8 @@ export function startCollectionsScheduler(): void {
 // regardless of schedule. Only pending charges can be nudged. Assumes business context.
 export async function remindNow(chargeId: number): Promise<{ ok: boolean; error?: string }> {
   const charge = await getCharge(chargeId);
-  if (!charge) return { ok: false, error: 'Charge not found' };
-  if (charge.status !== 'pending') return { ok: false, error: `Charge is ${charge.status}` };
+  if (!charge) return { ok: false, error: 'Cobro no encontrado' };
+  if (charge.status !== 'pending') return { ok: false, error: 'Solo se puede recordar un cobro pendiente' };
   const settings = await getPaymentSettings();
   const conversation = await getOrCreateConversation(charge.contact_id);
   const ok = await sendText({
@@ -72,7 +72,7 @@ export async function remindNow(chargeId: number): Promise<{ ok: boolean; error?
     text: renderReminder(settings.reminderTemplate, charge),
     fromAi: true,
   });
-  if (!ok) return { ok: false, error: 'Could not send the reminder' };
+  if (!ok) return { ok: false, error: 'No se pudo enviar el recordatorio. Revisa que tu WhatsApp esté conectado.' };
   await markReminded(charge.id);
   return { ok: true };
 }

@@ -8,7 +8,8 @@ import { insertNotification } from './payment-notifications.js';
 import { storeMedia } from '../wa/media.js';
 import { enqueueJob, pokePoller } from '../jobs/queue.js';
 import { rekickPendingReceipts } from '../workers/receipt-verifier.js';
-import { runAiEmployee, type ReplyDeliverer } from '../ai/employee.js';
+import { runAiEmployee, isAiAvailable, type ReplyDeliverer } from '../ai/employee.js';
+import { logger } from '../logger.js';
 
 // Agent testing. A business can exercise an agent from the Inbox against a
 // flagged, non-deliverable "test contact" that never touches real WhatsApp,
@@ -21,6 +22,15 @@ import { runAiEmployee, type ReplyDeliverer } from '../ai/employee.js';
 const testDeliver: ReplyDeliverer = async (conversationId, text) => {
   await insertMessage({ conversationId, direction: 'out', text, fromAi: true });
 };
+
+// Returned when a bench action targets a real customer thread. The API maps
+// it to a 400 (vs 404 for a missing thread), so it is compared, not just shown.
+export const NOT_A_TEST = 'Esta conversación no es de prueba';
+
+// Without these the bench used to answer {ok:true} and then nothing ever came
+// back — an owner testing their agent saw silence and no reason for it.
+export const AI_UNAVAILABLE = 'La IA no está disponible en este momento, así que el agente no puede responder. (Falta configurar ANTHROPIC_API_KEY en el servidor.)';
+export const AI_FAILED = 'El agente no pudo responder ahora: falló la conexión con la IA. Intenta de nuevo en un momento.';
 
 // Synthetic jid so a test contact can never collide with a real WhatsApp jid and
 // is obviously non-deliverable. One per agent, per business.
@@ -60,19 +70,26 @@ export async function startAgentTest(agentId: number): Promise<{ conversationId:
 // insert into or reply on a real customer thread.
 export async function sendTestMessage(conversationId: number, text: string): Promise<{ ok: boolean; error?: string }> {
   const convo = await getConversation(conversationId);
-  if (!convo) return { ok: false, error: 'Conversation not found' };
-  if ((convo as any).is_test !== 1) return { ok: false, error: 'Not a test conversation' };
+  if (!convo) return { ok: false, error: 'Conversación no encontrada' };
+  if ((convo as any).is_test !== 1) return { ok: false, error: NOT_A_TEST };
 
+  // Stored first either way, so the owner sees what they typed above the error.
   await insertMessage({ conversationId, direction: 'in', text });
-  await runAiEmployee(conversationId, 0, testDeliver);
+  if (!isAiAvailable()) return { ok: false, error: AI_UNAVAILABLE };
+  try {
+    await runAiEmployee(conversationId, 0, testDeliver);
+  } catch (err) {
+    logger.error({ err, conversationId }, 'test agent reply failed');
+    return { ok: false, error: AI_FAILED };
+  }
   return { ok: true };
 }
 
 /** Shared guard: every bench action must refuse to touch a real customer. */
 async function requireTestConversation(conversationId: number) {
   const convo = await getConversation(conversationId);
-  if (!convo) return { error: 'Conversation not found' as const };
-  if ((convo as { is_test?: number }).is_test !== 1) return { error: 'Not a test conversation' as const };
+  if (!convo) return { error: 'Conversación no encontrada' as const };
+  if ((convo as { is_test?: number }).is_test !== 1) return { error: NOT_A_TEST };
   return { convo };
 }
 
@@ -96,7 +113,7 @@ export async function sendTestReceipt(
   if ('error' in guard) return { ok: false, error: guard.error };
 
   const message = await insertMessage({ conversationId, direction: 'in', type: 'image', text: '[imagen]' });
-  if (!message) return { ok: false, error: 'Could not store the test message' };
+  if (!message) return { ok: false, error: 'No se pudo guardar el mensaje de prueba' };
 
   const mediaId = await storeMedia(image.buffer, image.mime, message.id, image.mime === 'image/png' ? 'png' : 'jpg');
   const receipt = await createReceipt({
@@ -161,8 +178,8 @@ export async function simulateOwnerReply(
 // messages). Guarded to test conversations only.
 export async function deleteTestConversation(conversationId: number): Promise<{ ok: boolean; error?: string }> {
   const convo = await getConversation(conversationId);
-  if (!convo) return { ok: false, error: 'Conversation not found' };
-  if ((convo as any).is_test !== 1) return { ok: false, error: 'Not a test conversation' };
+  if (!convo) return { ok: false, error: 'Conversación no encontrada' };
+  if ((convo as any).is_test !== 1) return { ok: false, error: NOT_A_TEST };
 
   await none('DELETE FROM contacts WHERE id = $1 AND business_id = $2', [(convo as any).contact_id, currentBusinessId()]);
   return { ok: true };

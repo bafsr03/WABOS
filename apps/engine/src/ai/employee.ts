@@ -77,7 +77,9 @@ async function buildSystemPrompt(agent: Agent, s: Record<string, string>): Promi
   if (voiceBlock) parts.push(voiceBlock);
 
   if (products.length > 0) {
-    parts.push(`Catalog overview (use search_catalog for details):\n${products.map((p) => `- ${p.name} (${p.currency} ${p.price.toFixed(2)})`).join('\n')}`);
+    // Soles as "S/": the model copies the label it is given, and "PEN 3.50" is
+    // not how anyone in Peru writes a price.
+    parts.push(`Catalog overview (use search_catalog for details):\n${products.map((p) => `- ${p.name} (${p.currency === 'PEN' ? 'S/' : p.currency} ${p.price.toFixed(2)})`).join('\n')}`);
   }
   if (faqs.length > 0) {
     parts.push(`Frequently asked questions:\n${faqs.map((f) => `Q: ${f.question}\nA: ${f.answer}`).join('\n\n')}`);

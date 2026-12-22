@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import Link from 'next/link';
 import { motion } from 'framer-motion';
 import { Sparkles, Wand2, MessageSquareQuote, Tag, Check, Lock } from 'lucide-react';
 import Shell from '@/components/Shell';
@@ -108,7 +109,9 @@ export default function VoicePage() {
         />
 
         {!enabled ? (
-          <EmptyState icon={<Lock size={24} />} title="Función premium" desc="El análisis de estilo con IA está disponible en el plan Pro. Actualiza para desbloquearlo." tall />
+          <EmptyState icon={<Lock size={24} />} title="Función premium"
+            desc="El análisis de estilo con IA está disponible desde el plan Avanzado. Actualiza para desbloquearlo."
+            action={<Link href="/settings?tab=plan"><Button variant="secondary">Ver planes</Button></Link>} tall />
         ) : !aiAvailable ? (
           <EmptyState icon={<Sparkles size={24} />} title="IA no configurada" desc="Configura ANTHROPIC_API_KEY en el motor para usar esta función." tall />
         ) : !analysis ? (

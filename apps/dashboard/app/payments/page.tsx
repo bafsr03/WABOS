@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import Link from 'next/link';
 import { Plus, Check, X, Bell, ChevronDown, Wallet, ShieldCheck, BadgeCheck, UserCheck, ScanLine, MapPin } from 'lucide-react';
 import Shell from '@/components/Shell';
 import { api, fetchMediaUrl } from '@/lib/api';
@@ -57,6 +58,7 @@ export default function PaymentsPage() {
   const [reviews, setReviews] = useState<Receipt[]>([]);
   const [contacts, setContacts] = useState<Contact[]>([]);
   const [notifications, setNotifications] = useState<PaymentNotification[]>([]);
+  const [settings, setSettings] = useState<Record<string, string> | null>(null);
   const [showForm, setShowForm] = useState(false);
   const [showNotifs, setShowNotifs] = useState(false);
   const [form, setForm] = useState({ contactId: '', amount: '', concept: '' });
@@ -71,6 +73,7 @@ export default function PaymentsPage() {
     api<Receipt[]>('/api/receipts?outcome=review').then(setReviews).catch(() => {});
     api<Contact[]>('/api/contacts').then(setContacts).catch(() => {});
     api<PaymentNotification[]>('/api/payment-notifications').then(setNotifications).catch(() => {});
+    api<Record<string, string>>('/api/settings').then(setSettings).catch(() => {});
   }, [filter]);
 
   useEffect(() => {
@@ -79,6 +82,15 @@ export default function PaymentsPage() {
       if (['charge.updated', 'receipt.review_needed', 'payment.notification'].includes(event.type)) load();
     });
   }, [load]);
+
+  // Automatic confirmation needs two things a new shop hasn't set: whose Yape
+  // the money must reach, and a feed of the real payment alerts. Until both
+  // exist every receipt lands in review — say so here, where it's noticed.
+  const hasPayee = Boolean(settings && (settings.payments_yape_name || settings.payments_yape_phone
+    || settings.payments_plin_name || settings.payments_plin_phone));
+  const hasAlerts = Boolean(settings && (['email', 'webhook'].includes(settings.payments_ground_truth_source ?? '')
+    || settings.digest_owner_phone));
+  const setupMissing = settings !== null && (!hasPayee || !hasAlerts);
 
   const lastNotif = notifications[0]?.received_at;
   const lastNotifAgo = lastNotif ? Math.round((Date.now() / 1000 - lastNotif) / 60) : null;
@@ -119,6 +131,27 @@ export default function PaymentsPage() {
       <PageBody className="max-w-4xl p-6 lg:p-8">
         <PageHeader title="Cobros" subtitle="Crea cobros y WABOS valida los comprobantes Yape/Plin."
           actions={<Button onClick={() => setShowForm(true)}><Plus size={15} /> Nuevo cobro</Button>} />
+
+        {setupMissing && (
+          <Card className="mb-6 p-5">
+            <div className="flex items-start gap-3">
+              <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-brand/12 text-brand"><ShieldCheck size={18} /></span>
+              <div className="min-w-0 flex-1">
+                <p className="font-medium text-fg">Para que WABOS confirme los pagos solo</p>
+                <p className="mt-0.5 text-xs text-muted">Mientras falte algo, cada comprobante queda en revisión para que tú lo apruebes.</p>
+                <ul className="mt-3 space-y-1.5 text-sm">
+                  <li className={cn('flex items-center gap-2', hasPayee ? 'text-muted line-through' : 'text-fg')}>
+                    <Check size={14} className={hasPayee ? 'text-success' : 'text-subtle'} /> Tu nombre o número de Yape/Plin
+                  </li>
+                  <li className={cn('flex items-center gap-2', hasAlerts ? 'text-muted line-through' : 'text-fg')}>
+                    <Check size={14} className={hasAlerts ? 'text-success' : 'text-subtle'} /> De dónde llegan tus avisos reales de pago
+                  </li>
+                </ul>
+                <Link href="/settings?tab=pagos" className="mt-3 inline-block"><Button size="sm" variant="secondary">Configurar en Ajustes › Pagos</Button></Link>
+              </div>
+            </div>
+          </Card>
+        )}
 
         {/* Review queue */}
         {reviews.length > 0 && (
@@ -170,7 +203,7 @@ export default function PaymentsPage() {
           ) : charges.map((c) => {
             const overdue = c.status === 'pending' && c.due_at !== null && c.due_at < Date.now() / 1000;
             return (
-            <div key={c.id} className="flex items-center justify-between gap-3 border-b border-border px-5 py-3.5 last:border-0">
+            <div key={c.id} className="flex flex-col gap-2 border-b border-border px-5 py-3.5 last:border-0 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
               <div className="min-w-0">
                 <div className="truncate text-sm font-medium text-fg">{c.contact_name || c.contact_phone}
                   {c.concept && <span className="ml-2 text-xs font-normal text-subtle">{c.concept}</span>}</div>
@@ -195,7 +228,7 @@ export default function PaymentsPage() {
                   </div>
                 ) : null}
               </div>
-              <div className="flex shrink-0 items-center gap-2.5">
+              <div className="flex flex-wrap items-center gap-2.5 sm:shrink-0">
                 <span className="tabular text-sm font-semibold text-fg">{money(c.amount, c.currency)}</span>
                 {c.status === 'paid' && c.method && <MethodBadge method={c.method} />}
                 <Badge tone={overdue ? 'danger' : CHARGE_TONE[c.status] ?? 'neutral'}>{overdue ? 'Vencido' : CHARGE_LABEL[c.status] ?? c.status}</Badge>
@@ -223,7 +256,10 @@ export default function PaymentsPage() {
           {showNotifs && (
             <Card className="mt-2 overflow-hidden">
               {notifications.length === 0 ? (
-                <p className="p-5 text-sm text-muted">Aún no llegan notificaciones reales de Yape/Plin. Configúralas en Ajustes → Verificación bancaria.</p>
+                <p className="p-5 text-sm text-muted">
+                  Aún no llegan notificaciones reales de Yape/Plin.{' '}
+                  <Link href="/settings?tab=pagos" className="font-medium text-brand hover:underline">Configúralas en Ajustes › Pagos</Link>.
+                </p>
               ) : notifications.map((n) => (
                 <div key={n.id} className="flex items-center justify-between border-b border-border px-5 py-2.5 text-sm last:border-0">
                   <div>
@@ -247,6 +283,12 @@ export default function PaymentsPage() {
             <option value="">Cliente…</option>
             {contacts.map((c) => <option key={c.id} value={c.id}>{c.name || c.phone}</option>)}
           </Select>
+          {contacts.length === 0 && (
+            <p className="text-xs text-muted">
+              Aún no tienes clientes. Aparecen solos cuando te escriben por WhatsApp, o agrégalos en{' '}
+              <Link href="/contacts" className="font-medium text-brand hover:underline">Contactos</Link>.
+            </p>
+          )}
           <Input value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} placeholder="Monto (S/)" type="number" step="0.01" min="0.01" />
           <Input value={form.concept} onChange={(e) => setForm({ ...form, concept: e.target.value })} placeholder="Concepto, ej. Pedido #12" />
           {error && <p className="text-sm text-danger">{error}</p>}

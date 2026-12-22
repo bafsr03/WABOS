@@ -43,7 +43,7 @@ export async function createBroadcast(input: { name: string; message: string; ta
     ? await many<Contact>('SELECT c.* FROM contacts c JOIN contact_tags ct ON ct.contact_id = c.id WHERE c.business_id = $1 AND c.is_test = 0 AND ct.tag_id = $2', [businessId, input.tagId])
     : await many<Contact>('SELECT * FROM contacts WHERE business_id = $1 AND is_test = 0', [businessId]));
 
-  if (contacts.length === 0) throw new Error('No recipients match the selected segment');
+  if (contacts.length === 0) throw new Error('No hay contactos en ese segmento');
 
   const { id: broadcastId } = (await one<{ id: number }>(
     'INSERT INTO broadcasts (business_id, name, message, tag_id, total) VALUES ($1, $2, $3, $4, $5) RETURNING id',

@@ -56,6 +56,12 @@ export default function SettingsPage() {
     return TABS.some((x) => x.id === t) ? (t as TabId) : 'ia';
   });
   const toast = useToast();
+  // Facturas (Cuadra) is a B2B integration for a single partner; an ordinary
+  // shop has no use for it and would only be confused by it. The tab shows once
+  // the business has it configured, or when opened through the
+  // /settings?tab=facturas link used to set it up.
+  const [cuadraLink] = useState(() => typeof window !== 'undefined'
+    && new URLSearchParams(window.location.search).get('tab') === 'facturas');
 
   const load = useCallback(() => {
     api<Record<string, any>>('/api/settings').then((s) => {
@@ -104,6 +110,8 @@ export default function SettingsPage() {
   }
 
   const aiEnabled = settings.ai_enabled !== '0';
+  const showCuadra = cuadraLink || settings.cuadra_intake_enabled === '1' || Boolean(settings.cuadra_intake_url);
+  const visibleTabs = TABS.filter((t) => t.id !== 'facturas' || showCuadra);
 
   return (
     <Shell>
@@ -116,7 +124,7 @@ export default function SettingsPage() {
         {/* Segmented tabs */}
         <div className="-mx-1 overflow-x-auto px-1 pb-1">
           <div className="flex w-max items-center gap-1 rounded-xl border border-border bg-surface-2 p-1">
-            {TABS.map((t) => {
+            {visibleTabs.map((t) => {
               const Icon = t.icon;
               const active = tab === t.id;
               return (
@@ -175,15 +183,10 @@ export default function SettingsPage() {
           </p>
         </Card>
 
-        {/* Model */}
-        <Card className="p-5">
-          <div className="flex items-center gap-2"><Sparkles size={16} className="text-accent" /><span className="font-medium text-fg">Modelo del Empleado IA</span></div>
-          <p className="mt-1 text-xs text-muted"><b>Calidad</b> (Sonnet 5) da las mejores respuestas de venta. <b>Ahorro</b> (Haiku 4.5) cuesta ~3× menos. El caché de contexto (ya activo) baja aún más el costo.</p>
-          <Select className="mt-3" value={settings.ai_model || 'claude-sonnet-5'} onChange={(e) => saveOne('ai_model', e.target.value)}>
-            <option value="claude-sonnet-5">Calidad — Claude Sonnet 5</option>
-            <option value="claude-haiku-4-5">Ahorro — Claude Haiku 4.5</option>
-          </Select>
-        </Card>
+        {/* No model picker on purpose: replies pick their model per conversation
+            (a cheaper one by default, a stronger one once the customer shows buying
+            intent — see the engine's ai_model_default / ai_model_sales). The old
+            picker wrote a setting the reply path never read. */}
 
         {/* Voice DNA */}
         <Card className="flex items-center justify-between gap-3 p-5">
@@ -325,9 +328,9 @@ export default function SettingsPage() {
                   one is selected, including "Ninguna", so it gets its own note
                   rather than a fourth option that would look mutually exclusive. */}
               <p className="mt-2 text-xs text-subtle">
-                Además, y sin configurar nada: <b>reenvía la notificación de Yape/Plin al WhatsApp de tu negocio</b> y
-                queda registrada al instante. Solo funciona desde el número que pusiste en Resumen diario
-                {settings.digest_owner_phone ? '' : ' (aún sin configurar)'}.
+                Además, sin instalar nada: <b>reenvía la notificación de Yape/Plin al WhatsApp de tu negocio</b> y
+                queda registrada al instante. Solo se acepta desde tu número personal, el que pones en
+                Caja y reportes › Reporte diario{settings.digest_owner_phone ? '' : ' (aún sin configurar)'}.
               </p>
             </div>
 
@@ -437,7 +440,7 @@ export default function SettingsPage() {
         )}
 
         {/* ── Facturas (Cuadra intake) ── */}
-        {tab === 'facturas' && (
+        {tab === 'facturas' && showCuadra && (
         <div className="page-fill space-y-5 fade-up">
         <form onSubmit={save}>
           <SectionCard title="Recepción de facturas (Cuadra)"
@@ -533,6 +536,12 @@ const SELF_SERVE: { tier: CheckoutTier; monthly: number; annual: number; popular
 const CONTACT_URL = process.env.NEXT_PUBLIC_CONTACT_URL ?? 'mailto:hola@wabos.co';
 
 const MANAGEABLE = ['active', 'on_trial', 'past_due', 'cancelled', 'paused'];
+
+// Lemon Squeezy's subscription statuses, as the owner should read them.
+const SUB_LABEL: Record<string, string> = {
+  on_trial: 'En prueba', past_due: 'Pago pendiente', unpaid: 'Sin pagar', cancelled: 'Cancelada',
+  expired: 'Vencida', paused: 'Pausada',
+};
 
 /**
  * Appearance. No preview pane on purpose: the whole app repaints instantly, so
@@ -671,7 +680,7 @@ function PlanTab({ toast }: { toast: (msg: string, tone?: 'success' | 'info' | '
               <div className="flex items-center gap-2">
                 <span className="font-medium text-fg">Plan actual</span>
                 <Badge tone={tier === 'free' ? 'neutral' : 'brand'}>{meta.label}</Badge>
-                {sub && sub !== 'active' && <Badge tone="warn">{sub}</Badge>}
+                {sub && sub !== 'active' && <Badge tone="warn">{SUB_LABEL[sub] ?? sub}</Badge>}
               </div>
               <p className="mt-0.5 text-xs text-muted">
                 {cancelled && periodEnd ? `Se cancela el ${periodEnd} — reanuda para seguir.`

@@ -117,3 +117,37 @@ describe('CORS allow-list', () => {
     }
   });
 });
+
+describe('output hardening helpers', () => {
+  it('neutralises spreadsheet formulas in CSV cells but keeps numbers', async () => {
+    const { csvCell, csvUnescape } = await import('../security/index.js');
+    expect(csvCell('=HYPERLINK("http://evil","x")')).toBe(`"'=HYPERLINK(""http://evil"",""x"")"`);
+    expect(csvCell('+51 999')).toBe("'+51 999");
+    expect(csvCell('@SUM(A1)')).toBe("'@SUM(A1)");
+    expect(csvCell('-5')).toBe('-5');
+    expect(csvCell(12.5)).toBe('12.5');
+    expect(csvCell('Polo, rojo')).toBe('"Polo, rojo"');
+    expect(csvUnescape("'=1+1")).toBe('=1+1');
+    expect(csvUnescape("'normal")).toBe("'normal");
+  });
+
+  it('serves only media types that cannot run as a page', async () => {
+    const { safeMediaType } = await import('../security/index.js');
+    expect(safeMediaType('image/jpeg')).toEqual({ type: 'image/jpeg', inline: true });
+    expect(safeMediaType('audio/ogg; codecs=opus')).toEqual({ type: 'audio/ogg; codecs=opus', inline: true });
+    expect(safeMediaType('text/html')).toEqual({ type: 'application/octet-stream', inline: false });
+    expect(safeMediaType('image/svg+xml')).toEqual({ type: 'application/octet-stream', inline: false });
+    expect(safeMediaType(null).inline).toBe(false);
+  });
+});
+
+describe('anonymous body size', () => {
+  it('refuses a multi-megabyte body on a public route', async () => {
+    const res = await app.inject({
+      method: 'POST', url: '/api/auth/login',
+      headers: { 'content-type': 'application/json' },
+      payload: JSON.stringify({ email: 'a@b.co', password: 'x'.repeat(2 * 1024 * 1024) }),
+    });
+    expect(res.statusCode).toBe(413);
+  });
+});

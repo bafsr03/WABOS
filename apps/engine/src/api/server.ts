@@ -69,7 +69,7 @@ import { getKardex, getRestockInsights, setMinStock } from '../modules/kardex.js
 import { suggestSku, findSkuOwner, type SkuProduct } from '../modules/sku.js';
 import { DocumentError, getDocumentProfile, saveDocumentProfile, getSaleDocument, saveSaleDocument, profileInput, documentInput } from '../modules/documents.js';
 import { isStorageConfigured, uploadProductImage } from '../modules/storage.js';
-import { safeEqual, clientIp } from '../security/index.js';
+import { safeEqual, clientIp, csvCell, safeMediaType } from '../security/index.js';
 import { RateLimiter, TOO_MANY } from '../security/rate-limit.js';
 import { role } from '../roles.js';
 import fs from 'node:fs';
@@ -155,6 +155,12 @@ export async function buildApi() {
   // 12 MB body limit: a 5 MB product image base64-encodes to ~6.7 MB, plus CSV
   // imports. Default is 1 MB, which those would exceed.
   const app = Fastify({ logger: false, bodyLimit: 12 * 1024 * 1024 });
+  // ...but only for signed-in callers. Anonymous routes (login, webhooks, the
+  // contact form) take small JSON, and a 12 MB body anyone can send is a cheap
+  // way to tie up the parser. Must be added before any route is registered.
+  app.addHook('onRoute', (opts) => {
+    if (PUBLIC_API_ROUTES.has(opts.url) && opts.bodyLimit === undefined) opts.bodyLimit = 256 * 1024;
+  });
   // Production locks the origin to the dashboard URL; dev leaves it permissive.
   await app.register(cors, { origin: corsOrigin() });
   await app.register(websocket);
@@ -980,11 +986,7 @@ ${body.telefono ? `<tr><td><b>Teléfono</b></td><td>${esc(body.telefono)}</td></
     const rows = await many<any>(
       'SELECT sku, name, description, category, price, cost, currency, stock, track_stock, active FROM products WHERE business_id = $1 ORDER BY created_at DESC',
       [currentBusinessId()]);
-    const esc = (v: any) => {
-      const s = v === null || v === undefined ? '' : String(v);
-      return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-    };
-    const csv = [PRODUCT_CSV_COLUMNS.join(','), ...rows.map((r) => PRODUCT_CSV_COLUMNS.map((c) => esc(r[c])).join(','))].join('\n');
+    const csv = [PRODUCT_CSV_COLUMNS.join(','), ...rows.map((r) => PRODUCT_CSV_COLUMNS.map((c) => csvCell(r[c])).join(','))].join('\n');
     return reply.header('Content-Type', 'text/csv; charset=utf-8')
       .header('Content-Disposition', 'attachment; filename="inventario.csv"').send(csv);
   });
@@ -1352,7 +1354,10 @@ ${body.telefono ? `<tr><td><b>Teléfono</b></td><td>${esc(body.telefono)}</td></
     if (!media) return reply.code(404).send({ error: 'Media not found' });
     const absPath = mediaAbsolutePath(media);
     if (!fs.existsSync(absPath)) return reply.code(404).send({ error: 'Media file missing' });
-    return reply.type(media.mime).send(fs.createReadStream(absPath));
+    const { type, inline } = safeMediaType(media.mime);
+    reply.header('X-Content-Type-Options', 'nosniff');
+    if (!inline) reply.header('Content-Disposition', 'attachment');
+    return reply.type(type).send(fs.createReadStream(absPath));
   });
 
   app.get('/api/payment-notifications', async () => listNotifications(50));
@@ -1639,11 +1644,7 @@ ${body.telefono ? `<tr><td><b>Teléfono</b></td><td>${esc(body.telefono)}</td></
     const { table } = z.object({ table: z.enum(EXPORT_TABLES) }).parse(req.query ?? {});
     const rows = await many(`SELECT * FROM ${table} WHERE business_id = $1 ORDER BY id`, [currentBusinessId()]);
     const cols = rows.length ? Object.keys(rows[0]) : [];
-    const esc = (v: any) => {
-      const s = v === null || v === undefined ? '' : typeof v === 'object' ? JSON.stringify(v) : String(v);
-      return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-    };
-    const csv = [cols.join(','), ...rows.map((r: any) => cols.map((c) => esc(r[c])).join(','))].join('\n');
+    const csv = [cols.join(','), ...rows.map((r: any) => cols.map((c) => csvCell(r[c])).join(','))].join('\n');
     return reply.header('Content-Type', 'text/csv; charset=utf-8')
       .header('Content-Disposition', `attachment; filename="${table}.csv"`).send(csv);
   });

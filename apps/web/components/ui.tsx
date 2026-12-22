@@ -18,11 +18,12 @@ const BTN_SIZE: Record<Size, string> = {
   xl: 'px-7 py-3.5 text-base',
 };
 const BTN_VARIANT: Record<Variant, string> = {
-  // On dark, hover goes lighter (--brand-strong is inverted vs the dashboard).
-  primary: 'bg-brand text-white hover:bg-brand-strong hover:shadow-[var(--shadow-glow)]',
-  secondary: 'border border-border bg-surface text-fg hover:border-border-strong hover:bg-surface-2',
+  // The films' primary is a solid indigo pill; secondary is the white card.
+  primary: 'bg-brand text-white font-semibold shadow-[0_1px_2px_rgba(20,16,60,.12),0_8px_20px_-10px_rgba(91,75,255,.7)] hover:bg-brand-strong',
+  secondary: 'border border-border bg-surface text-fg font-semibold shadow-[var(--shadow-card)] hover:border-border-strong',
   ghost: 'text-fg hover:bg-surface-2',
-  wa: 'bg-wa text-[#04120a] font-semibold hover:brightness-110',
+  // Dark text on WhatsApp green: white on #25d366 fails contrast.
+  wa: 'bg-wa text-[#052e16] font-semibold hover:brightness-95',
 };
 
 export function btnClass(variant: Variant = 'primary', size: Size = 'md', className?: string) {
@@ -48,15 +49,26 @@ export function Button({
 /* ---------------- Badge / pill ---------------- */
 export function Pill({ className, children }: { className?: string; children: React.ReactNode }) {
   return (
-    <span className={cn('inline-flex items-center gap-2 rounded-full border border-border bg-white/[0.04] px-3 py-1 text-xs font-medium text-muted backdrop-blur', className)}>
+    <span className={cn('inline-flex items-center gap-2 rounded-full border border-border bg-surface px-3 py-1 text-xs font-medium text-muted', className)}>
       {children}
     </span>
   );
 }
 
-/* ---------------- Eyebrow ---------------- */
-export function Eyebrow({ children }: { children: React.ReactNode }) {
-  return <span className="text-sm font-semibold uppercase tracking-wider text-brand-glow">{children}</span>;
+/* ---------------- Eyebrow ----------------
+   The films' small-caps label ("EMPLEADO IA", "COBROS VERIFICADOS"). */
+export function Eyebrow({ children, className }: { children: React.ReactNode; className?: string }) {
+  return <span className={cn('text-xs font-bold uppercase tracking-[0.14em] text-brand', className)}>{children}</span>;
+}
+
+/* ---------------- Backdrop ----------------
+   The films' drifting light. Hero and end card only. */
+export function Backdrop({ className }: { className?: string }) {
+  return (
+    <div aria-hidden className={cn('backdrop pointer-events-none -z-10', className)}>
+      <i /><i /><i />
+    </div>
+  );
 }
 
 /* ---------------- SectionHeading ---------------- */
@@ -71,8 +83,8 @@ export function SectionHeading({
     <div className={cn(center && 'mx-auto text-center', 'max-w-2xl', className)}>
       {eyebrow && <div className="mb-3"><Eyebrow>{eyebrow}</Eyebrow></div>}
       <Tag className={cn(
-        'text-balance font-semibold tracking-tight text-fg',
-        as === 'h1' ? 'text-4xl sm:text-5xl lg:text-6xl' : 'text-3xl sm:text-4xl',
+        'text-balance font-extrabold text-fg',
+        as === 'h1' ? 'text-4xl leading-[1.04] sm:text-5xl lg:text-6xl' : 'text-3xl leading-[1.08] sm:text-[2.6rem]',
       )}>{title}</Tag>
       {subtitle && <p className="mt-4 text-pretty text-lg leading-relaxed text-muted">{subtitle}</p>}
     </div>

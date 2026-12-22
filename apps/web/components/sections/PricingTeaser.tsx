@@ -35,7 +35,7 @@ export function PricingTeaser() {
               key={p.id}
               className={cn(
                 'flex-1 rounded-2xl border px-5 py-4 text-center',
-                p.popular ? 'glow-border border-transparent bg-surface' : 'border-border bg-surface',
+                p.popular ? 'border-transparent bg-surface ring-2 ring-brand' : 'border-border bg-surface',
               )}
             >
               <div className="text-xs font-medium text-muted">{p.name}</div>

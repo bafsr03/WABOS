@@ -11,10 +11,10 @@ export default function Footer() {
           <div className="max-w-xs">
             <Logo />
             <p className="mt-4 text-sm leading-relaxed text-muted">
-              El sistema operativo de tu negocio dentro de WhatsApp. Vende, responde y cobra sin salir del chat.
+              Vende, cobra y cuadra tu caja en WhatsApp. Con el mismo número que ya usas.
             </p>
             <div className="mt-5">
-              <Button href={REGISTER_URL} external size="sm">Empezar</Button>
+              <Button href={REGISTER_URL} size="sm">Empieza gratis</Button>
             </div>
             <a
               href={`mailto:${SUPPORT_EMAIL}`}

@@ -13,7 +13,7 @@ export function InboxMock({ className }: { className?: string }) {
     <div className={`overflow-hidden rounded-2xl border border-border bg-surface shadow-[var(--shadow-lg)] ${className ?? ''}`}>
       <div className="flex items-center justify-between border-b border-border bg-surface-2 px-4 py-3">
         <span className="text-xs font-medium text-muted">Inbox</span>
-        <span className="rounded-full bg-brand/15 px-2 py-0.5 text-[10px] font-medium text-brand-glow">3 sin leer</span>
+        <span className="rounded-full bg-brand/15 px-2 py-0.5 text-[10px] font-medium text-brand">3 sin leer</span>
       </div>
       <div className="divide-y divide-border">
         {THREADS.map((t) => (
@@ -38,7 +38,7 @@ export function InboxMock({ className }: { className?: string }) {
             <span
               className={
                 t.mode === 'ia'
-                  ? 'inline-flex shrink-0 items-center gap-1 rounded-full bg-brand/15 px-2 py-0.5 text-[10px] font-medium text-brand-glow'
+                  ? 'inline-flex shrink-0 items-center gap-1 rounded-full bg-brand/15 px-2 py-0.5 text-[10px] font-medium text-brand'
                   : 'inline-flex shrink-0 items-center gap-1 rounded-full bg-surface-3 px-2 py-0.5 text-[10px] font-medium text-muted'
               }
             >

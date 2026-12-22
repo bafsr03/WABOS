@@ -17,6 +17,10 @@ export interface Faq { q: string; a: string }
 
 export const HOME_FAQS: Faq[] = [
   {
+    q: 'WhatsApp ya trae una IA gratis. ¿Para qué necesito WABOS?',
+    a: 'La IA que trae WhatsApp Business sirve para contestar preguntas, y está bien para eso. WABOS empieza donde termina la conversación: revisa cada captura de pago contra la notificación real antes de darla por buena, registra la venta, descuenta el stock y te deja la caja cuadrada al cierre del día. Contestar es la parte fácil; lo que te cuesta plata es lo que pasa después.',
+  },
+  {
     q: '¿Tengo que cambiar de número o crear una cuenta de WhatsApp Business?',
     a: 'No. WABOS se vincula al número que ya usas, tal como está. Da igual si tienes WhatsApp normal o WhatsApp Business: se conecta como un dispositivo más, igual que cuando abres WhatsApp Web en la computadora. Tus clientes te siguen escribiendo al mismo número de siempre y no notan nada distinto.',
   },

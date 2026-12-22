@@ -51,11 +51,11 @@ export default function Nav() {
     <header
       className={cn(
         'sticky top-0 z-50 border-b transition-colors duration-300',
-        scrolled ? 'border-border bg-bg/70 backdrop-blur-xl' : 'border-transparent bg-transparent',
+        scrolled ? 'border-border bg-bg/80 backdrop-blur-xl' : 'border-transparent bg-transparent',
       )}
     >
       <nav className="mx-auto flex h-16 w-full max-w-6xl items-center gap-6 px-5 sm:px-6 lg:px-8">
-        <Link href="/" className="shrink-0 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]">
+        <Link href="/" aria-label="WABOS, inicio" className="shrink-0 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]">
           <Logo />
         </Link>
 
@@ -75,7 +75,7 @@ export default function Nav() {
                 {active && (
                   <motion.span
                     layoutId="nav-pill"
-                    className="absolute inset-0 -z-10 rounded-lg bg-white/[0.06]"
+                    className="absolute inset-0 -z-10 rounded-lg bg-surface-3/70"
                     transition={{ type: 'spring', stiffness: 400, damping: 32 }}
                   />
                 )}
@@ -86,8 +86,8 @@ export default function Nav() {
         </div>
 
         <div className="ml-auto hidden items-center gap-2 md:flex">
-          <Button href={LOGIN_URL} external variant="ghost" size="sm">Iniciar sesión</Button>
-          <Button href={REGISTER_URL} external size="sm">Empezar</Button>
+          <Button href={LOGIN_URL} variant="ghost" size="sm">Iniciar sesión</Button>
+          <Button href={REGISTER_URL} size="sm">Empieza gratis</Button>
         </div>
 
         <button
@@ -114,8 +114,8 @@ export default function Nav() {
               Contacto
             </Link>
             <div className="mt-2 flex flex-col gap-2">
-              <Button href={LOGIN_URL} external variant="secondary" size="md">Iniciar sesión</Button>
-              <Button href={REGISTER_URL} external size="md">Empezar</Button>
+              <Button href={LOGIN_URL} variant="secondary" size="md">Iniciar sesión</Button>
+              <Button href={REGISTER_URL} size="md">Empieza gratis</Button>
             </div>
           </div>
         </div>

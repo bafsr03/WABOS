@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { Target, Heart, Sparkles, ShieldCheck, Users, Cpu, Database, Lock } from 'lucide-react';
 import { buildMetadata, graph, breadcrumbSchema } from '@/lib/seo';
 import { JsonLd } from '@/components/seo/JsonLd';
-import { Container, SectionHeading, Button, Pill } from '@/components/ui';
+import { Container, SectionHeading, Button, Pill, Backdrop } from '@/components/ui';
 import { Reveal } from '@/components/Reveal';
 import { FeatureRow, DividedList, CTASection } from '@/components/sections';
 
@@ -36,9 +36,8 @@ export default function AboutPage() {
         { name: 'Nosotros', path: '/about' },
       ]))} />
 
-      <section className="relative overflow-hidden">
-        <div aria-hidden className="hero-glow pointer-events-none absolute inset-0 -z-10" />
-        <div aria-hidden className="grid-bg pointer-events-none absolute inset-0 -z-10" />
+      <section className="relative isolate overflow-hidden">
+        <Backdrop />
         <Container className="py-20 lg:py-24">
           <Reveal>
             <Pill><span className="h-1.5 w-1.5 rounded-full bg-brand" /> Nosotros</Pill>
@@ -67,7 +66,7 @@ export default function AboutPage() {
           </Reveal>
           <Reveal delay={0.1}>
             <div className="h-full rounded-2xl border border-border bg-brand/[0.07] p-8">
-              <Heart size={24} className="text-brand-glow" />
+              <Heart size={24} className="text-brand" />
               <h2 className="mt-5 text-xl font-semibold text-fg">Por qué existimos</h2>
               <p className="mt-3 leading-relaxed text-muted">
                 Empezó viendo a dueños de minimarket contestando mensajes a las once de la noche y
@@ -110,7 +109,7 @@ export default function AboutPage() {
               </div>
               <p className="mt-4 text-sm text-subtle">
                 También puedes leer nuestra{' '}
-                <Link href="/legal/privacidad" className="text-brand-glow hover:underline">política de privacidad</Link>.
+                <Link href="/legal/privacidad" className="text-brand hover:underline">política de privacidad</Link>.
               </p>
             </div>
           </Reveal>
@@ -119,7 +118,7 @@ export default function AboutPage() {
 
       {/* Each page gets its own closing line — the default belongs to /. */}
       <CTASection
-        title="Pruébalo con tus propios clientes"
+        lines={['Pruébalo con tus', 'propios clientes.']}
         subtitle="La mejor forma de saber si te sirve es conectarlo un día y ver qué pasa con tus conversaciones reales."
       />
     </>

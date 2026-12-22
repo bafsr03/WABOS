@@ -5,7 +5,7 @@ import {
 } from 'lucide-react';
 import { buildMetadata, graph, breadcrumbSchema } from '@/lib/seo';
 import { JsonLd } from '@/components/seo/JsonLd';
-import { Container, SectionHeading, Button, Pill } from '@/components/ui';
+import { Container, SectionHeading, Button, Pill, Backdrop } from '@/components/ui';
 import { Reveal } from '@/components/Reveal';
 import { DashboardMock, InboxMock, Panel } from '@/components/mocks';
 import { FeatureSpotlight, FeatureRow, DividedList, CTASection } from '@/components/sections';
@@ -58,9 +58,8 @@ export default function FeaturesPage() {
         { name: 'Producto', path: '/features' },
       ]))} />
 
-      <section className="relative overflow-hidden">
-        <div aria-hidden className="hero-glow pointer-events-none absolute inset-0 -z-10" />
-        <div aria-hidden className="grid-bg pointer-events-none absolute inset-0 -z-10" />
+      <section className="relative isolate overflow-hidden">
+        <Backdrop />
         <Container className="py-20 lg:py-24">
           <Reveal>
             <Pill><span className="h-1.5 w-1.5 rounded-full bg-brand" /> El producto</Pill>
@@ -204,12 +203,12 @@ export default function FeaturesPage() {
           <FeatureRow items={SECONDARY} />
         </div>
         <div className="mt-12 flex justify-center">
-          <Button href={REGISTER_URL} external size="xl">Probar WABOS</Button>
+          <Button href={REGISTER_URL} size="xl">Probar WABOS</Button>
         </div>
       </Container>
 
       <CTASection
-        title="La lista completa está bien, pero verlo funcionando es mejor"
+        lines={['Verlo funcionando', 'es mejor que la lista.']}
         subtitle="Conéctalo a tu número y mira cómo responde a tus clientes de verdad. Sin tarjeta."
       />
     </>

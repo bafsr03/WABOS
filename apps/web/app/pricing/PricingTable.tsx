@@ -79,7 +79,7 @@ function PlanCard({ plan, annual }: { plan: Plan; annual: boolean }) {
       className={cn(
         'relative flex flex-col rounded-2xl border p-7',
         plan.popular
-          ? 'glow-border border-transparent bg-surface shadow-[var(--shadow-glow)]'
+          ? 'border-transparent bg-surface shadow-[var(--shadow-float)] ring-2 ring-brand'
           : 'border-border bg-surface shadow-[var(--shadow-card)]',
       )}
     >
@@ -100,7 +100,7 @@ function PlanCard({ plan, annual }: { plan: Plan; annual: boolean }) {
         {annual ? `S/${annualTotal(plan.monthly)} al año · IGV incluido` : 'IGV incluido · sin permanencia'}
       </p>
 
-      <Button href={REGISTER_URL} external size="lg" variant={plan.popular ? 'primary' : 'secondary'} className="mt-6 w-full">
+      <Button href={REGISTER_URL} size="lg" variant={plan.popular ? 'primary' : 'secondary'} className="mt-6 w-full">
         {plan.cta} <ArrowRight size={15} />
       </Button>
 

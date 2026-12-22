@@ -1,12 +1,13 @@
 import type { Metadata } from 'next';
 import { Suspense } from 'react';
-import { Inter, Bricolage_Grotesque } from 'next/font/google';
+import { Inter } from 'next/font/google';
 import './globals.css';
 import Nav from '@/components/Nav';
 import Footer from '@/components/Footer';
 import { MotionProvider } from '@/components/motion/MotionProvider';
 import { JsonLd } from '@/components/seo/JsonLd';
 import { Analytics } from '@/components/Analytics';
+import { MetaPixel } from '@/components/MetaPixel';
 import { SITE_URL } from '@/lib/site';
 import { graph, organizationSchema, websiteSchema } from '@/lib/seo';
 
@@ -16,16 +17,9 @@ const inter = Inter({
   display: 'swap',
 });
 
-// Display face for headings only — body stays on Inter.
-const display = Bricolage_Grotesque({
-  subsets: ['latin'],
-  variable: '--font-display-src',
-  display: 'swap',
-});
-
-const title = 'WABOS — Convierte tu WhatsApp en tu empleado más inteligente';
+const title = 'WABOS — Vende, cobra y cuadra tu caja en WhatsApp';
 const description =
-  'WABOS es el sistema operativo de tu negocio dentro de WhatsApp: inbox en tiempo real, un Empleado IA que responde a tus clientes, verificación de comprobantes Yape y Plin, punto de venta y analítica con ganancia real.';
+  'Tu tienda en WhatsApp: un empleado IA que contesta con tu catálogo, cada captura de Yape o Plin comparada con la notificación real del pago, y la caja y el stock cuadrados al cierre del día. Con el mismo número que ya usas.';
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
@@ -53,13 +47,14 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="es" className={`${inter.variable} ${display.variable}`} suppressHydrationWarning>
+    <html lang="es" className={inter.variable} suppressHydrationWarning>
       <head>
         <JsonLd data={graph(organizationSchema(), websiteSchema())} />
+        <MetaPixel />
         {/* Reveal wrappers ship with opacity:0 and are animated in on scroll.
             Without JS that content would never appear, so pin it visible. */}
         <noscript>
-          <style>{'[data-reveal]{opacity:1 !important;transform:none !important;filter:none !important}'}</style>
+          <style>{'[data-reveal],.rise-word,.hero-in,.hero-lift{opacity:1 !important;transform:none !important;filter:none !important;animation:none !important}'}</style>
         </noscript>
       </head>
       <body className="min-h-screen bg-bg text-fg antialiased">

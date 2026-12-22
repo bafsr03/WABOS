@@ -1,64 +1,58 @@
 @import "tailwindcss";
 
 /* ---------------------------------------------------------------------------
-   WABOS marketing — DARK theme.
+   WABOS marketing — LIGHT theme, taken from the films.
 
-   Token NAMES are deliberately identical to apps/dashboard/app/globals.css
-   (bg / bg-tint / surface / surface-2 / surface-3 / border / border-strong /
-   fg / fg-muted / fg-subtle / brand / brand-strong / brand-glow / wa / …) so
-   markup and utility classes port between the two apps unchanged.
+   The launch ads (content/motion/anuncio-wabos-v4) are drawn in the product's
+   own tokens: off-white canvas, white cards, near-black Inter 800 headlines
+   with the last line in Electric Indigo, success green for "verificado". A
+   visitor who taps the Facebook ad should land on the page they just watched,
+   so this file uses the SAME values as apps/dashboard/app/globals.css (light).
 
-   The VALUES intentionally diverge: the dashboard is a light product UI, the
-   marketing site is a dark brand surface built from the logo (near-black navy
-   tile + Electric Indigo W). Adding a token here means adding the same NAME
-   there (any value) — never copy values across.
+   Token NAMES match the dashboard so markup ports unchanged. If you add a
+   token here, add the same name there.
 --------------------------------------------------------------------------- */
 :root {
-  /* Base — navy-tinted blacks, not neutral greys (matches the logo tile). */
-  --bg: #05060d;
-  /* Alternating bands are how the page keeps its rhythm, so this needs a step
-     the eye can actually see against --bg — at #080a14 it was imperceptible. */
-  --bg-tint: #0b0f1c;
-  --surface: #0c0e1a;
-  --surface-2: #121523;
-  --surface-3: #1a1e30;
-  --border: rgba(255, 255, 255, 0.08);
-  --border-strong: rgba(255, 255, 255, 0.15);
+  --bg: #f7f7f8;
+  --bg-tint: #f0f0f3;
+  --surface: #ffffff;
+  --surface-2: #f4f4f6;
+  --surface-3: #ececef;
+  --border: #e6e6ea;
+  --border-strong: #d6d6dd;
 
-  /* Text — three steps, all AA or better on --surface. */
-  --fg: #f4f5fa;
-  --fg-muted: #a2a8bd;
-  --fg-subtle: #6d7490;
+  /* Text. --fg-subtle is for non-essential small print only: it is below AA
+     for body text on --bg. */
+  --fg: #0b0b0f;
+  --fg-muted: #5f5f68;
+  --fg-subtle: #8c8c95;
 
-  /* Brand. NOTE: on dark, hover goes LIGHTER — --brand-strong is inverted
-     relative to the dashboard's light theme (where it is darker than --brand). */
+  /* Brand. On light, hover goes DARKER (same as the dashboard). */
   --brand: #5b4bff;
-  --brand-strong: #6f61ff;
+  --brand-strong: #4a3ae0;
   --brand-deep: #3f31c9;
-  --brand-glow: #8a7dff;
+  --brand-glow: #6d5bff;
+  --brand-soft: #ecebff;
   --accent: #5b4bff;
 
-  /* WhatsApp — the focal accent. The chat-mock values live here rather than
-     inline so the mocks restyle with the theme. */
+  /* WhatsApp — only for the "write to us on WhatsApp" affordance. */
   --wa: #25d366;
   --wa-deep: #075e54;
   --wa-bubble: #dcf8c6;
-  --wa-wallpaper: #e6ddd4;
+  --wa-wallpaper: #efeae2;
 
-  /* Status — brightened so they read on a dark canvas. */
-  --success: #34d399;
-  --warn: #fbbf24;
-  --danger: #f87171;
-  --info: #60a5fa;
+  --success: #16a34a;
+  --success-soft: #e8f7ee;
+  --warn: #d97706;
+  --danger: #dc2626;
+  --info: #2563eb;
 
-  --ring: color-mix(in oklab, var(--brand) 60%, transparent);
+  --ring: color-mix(in oklab, var(--brand) 45%, transparent);
 
-  /* Elevation on dark is an inner top highlight + deep ambient shadow —
-     a light-theme drop shadow is invisible here. */
-  --shadow-card: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 1px 2px rgba(0, 0, 0, 0.5), 0 8px 24px -16px rgba(0, 0, 0, 0.8);
-  --shadow-lg: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 24px 60px -24px rgba(0, 0, 0, 0.9), 0 0 0 1px rgba(255, 255, 255, 0.04);
-  --shadow-glow: 0 0 0 1px color-mix(in oklab, var(--brand) 35%, transparent),
-                 0 8px 40px -8px color-mix(in oklab, var(--brand) 45%, transparent);
+  /* Elevation: the films' cards float on a soft, indigo-tinted shadow. */
+  --shadow-card: 0 1px 2px rgba(11, 11, 15, 0.04), 0 1px 3px rgba(11, 11, 15, 0.05);
+  --shadow-lg: 0 1px 2px rgba(20, 16, 60, 0.04), 0 24px 60px -24px rgba(20, 16, 60, 0.22);
+  --shadow-float: 0 2px 6px rgba(20, 16, 60, 0.05), 0 30px 80px -30px rgba(20, 16, 60, 0.30);
 }
 
 @theme inline {
@@ -76,25 +70,27 @@
   --color-brand-strong: var(--brand-strong);
   --color-brand-deep: var(--brand-deep);
   --color-brand-glow: var(--brand-glow);
+  --color-brand-soft: var(--brand-soft);
   --color-accent: var(--accent);
   --color-wa: var(--wa);
   --color-wa-deep: var(--wa-deep);
   --color-wa-bubble: var(--wa-bubble);
   --color-wa-wallpaper: var(--wa-wallpaper);
   --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
   --color-warn: var(--warn);
   --color-danger: var(--danger);
   --color-info: var(--info);
 
   --font-sans: var(--font-inter), -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-  --font-display: var(--font-display-src), var(--font-inter), -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-display: var(--font-inter), -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
 
   --radius-xl: 0.75rem;
   --radius-2xl: 1rem;
 }
 
 * { border-color: var(--border); }
-html { color-scheme: dark; scroll-behavior: smooth; }
+html { color-scheme: light; scroll-behavior: smooth; }
 body {
   background: var(--bg);
   color: var(--fg);
@@ -102,102 +98,83 @@ body {
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
 }
-::selection { background: color-mix(in oklab, var(--brand) 35%, transparent); color: var(--fg); }
+::selection { background: color-mix(in oklab, var(--brand) 22%, transparent); color: var(--fg); }
 
-* { scrollbar-width: thin; scrollbar-color: var(--border-strong) transparent; }
-*::-webkit-scrollbar { width: 10px; height: 10px; }
-*::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 999px; border: 3px solid transparent; background-clip: content-box; }
-
-h1, h2, h3, h4, .font-display { font-family: var(--font-display); letter-spacing: -0.03em; }
+/* Headlines are the films' type: Inter at 800, set tight. */
+h1, h2, h3, h4, .font-display { font-family: var(--font-display); letter-spacing: -0.035em; }
+h1, h2 { font-weight: 800; }
 .tabular { font-variant-numeric: tabular-nums; font-feature-settings: 'tnum' 1; }
 
-/* Headline gradient — light text falling into brand glow. (On the old light
-   theme this ran --fg → --brand; that reads as dark-on-dark here.) */
-.text-gradient {
-  background: linear-gradient(100deg, var(--fg) 25%, var(--brand-glow) 115%);
-  -webkit-background-clip: text; background-clip: text; color: transparent;
+/* ---------------------------------------------------------------------------
+   The one atmosphere on the site: the films' backdrop() — three soft blobs
+   (indigo, lavender, a breath of green) drifting slowly on the off-white
+   canvas. Hero and end card only. Decorative: consumers set aria-hidden and
+   pointer-events-none. Animates transform only.
+--------------------------------------------------------------------------- */
+.backdrop { position: absolute; inset: 0; overflow: hidden; }
+.backdrop > i { position: absolute; border-radius: 50%; will-change: transform; }
+.backdrop > i:nth-child(1) {
+  width: 64rem; height: 64rem; top: -30rem; right: -18rem;
+  background: radial-gradient(closest-side, rgb(91 75 255 / 0.13), transparent);
+  animation: drift-a 26s ease-in-out infinite alternate;
 }
+.backdrop > i:nth-child(2) {
+  width: 58rem; height: 58rem; bottom: -30rem; left: -20rem;
+  background: radial-gradient(closest-side, rgb(155 141 255 / 0.12), transparent);
+  animation: drift-b 31s ease-in-out infinite alternate;
+}
+.backdrop > i:nth-child(3) {
+  width: 46rem; height: 46rem; bottom: -24rem; right: 12%;
+  background: radial-gradient(closest-side, rgb(37 211 102 / 0.07), transparent);
+  animation: drift-c 35s ease-in-out infinite alternate;
+}
+@keyframes drift-a { to { transform: translate3d(-7rem, 5rem, 0); } }
+@keyframes drift-b { to { transform: translate3d(6rem, -3rem, 0); } }
+@keyframes drift-c { to { transform: translate3d(-8rem, -2rem, 0); } }
 
 /* ---------------------------------------------------------------------------
-   Atmosphere. All decorative — every consumer must set aria-hidden and
-   pointer-events-none. Animate transform/opacity only.
+   The films' headline move: each word rises out of a mask, 70 ms apart, on an
+   ease-out-quart (motion.js `rise()`: o(t) = 1 - (1 - t)^4 over 0.7 s).
+   Pure CSS so the hero headline never waits on hydration. Off-screen
+   headlines start paused (.rise-wait) and RiseHeadline un-pauses them in view.
 --------------------------------------------------------------------------- */
-.hero-glow {
-  background:
-    radial-gradient(60% 50% at 50% -10%, color-mix(in oklab, var(--brand) 28%, transparent), transparent 70%),
-    radial-gradient(40% 40% at 85% 20%, color-mix(in oklab, var(--wa) 8%, transparent), transparent 70%);
+.rise-line { display: block; overflow: hidden; padding-bottom: 0.1em; margin-bottom: -0.1em; }
+.rise-word {
+  display: inline-block;
+  transform: translateY(125%);
+  animation: rise 0.8s cubic-bezier(0.25, 1, 0.5, 1) forwards;
+  animation-delay: calc(var(--d, 0s) + var(--i, 0) * 70ms);
 }
-.grid-bg {
-  background-image:
-    linear-gradient(to right, color-mix(in oklab, var(--fg) 6%, transparent) 1px, transparent 1px),
-    linear-gradient(to bottom, color-mix(in oklab, var(--fg) 6%, transparent) 1px, transparent 1px);
-  background-size: 56px 56px;
-  -webkit-mask-image: radial-gradient(70% 60% at 50% 0%, #000 40%, transparent 100%);
-  mask-image: radial-gradient(70% 60% at 50% 0%, #000 40%, transparent 100%);
-}
+.rise-wait .rise-word { animation-play-state: paused; }
+@keyframes rise { to { transform: none; } }
 
-/* Slow drifting colour field. Capped at 3 blobs site-wide for perf. */
-.aurora { position: absolute; inset: 0; overflow: hidden; }
-.aurora::before,
-.aurora::after,
-.aurora > i {
-  content: ''; position: absolute; border-radius: 50%;
-  filter: blur(80px); opacity: 0.5; will-change: transform;
-}
-.aurora::before {
-  width: 40rem; height: 40rem; top: -14rem; left: -10rem;
-  background: radial-gradient(circle, var(--brand) 0%, transparent 70%);
-  animation: aurora-a 34s ease-in-out infinite alternate;
-}
-.aurora::after {
-  width: 32rem; height: 32rem; top: -6rem; right: -8rem;
-  background: radial-gradient(circle, var(--brand-deep) 0%, transparent 70%);
-  animation: aurora-b 42s ease-in-out infinite alternate;
-}
-.aurora > i {
-  width: 26rem; height: 26rem; bottom: -12rem; left: 40%;
-  background: radial-gradient(circle, var(--wa) 0%, transparent 70%);
-  opacity: 0.16;
-  animation: aurora-c 38s ease-in-out infinite alternate;
-}
-@keyframes aurora-a { to { transform: translate3d(6rem, 3rem, 0) scale(1.15); } }
-@keyframes aurora-b { to { transform: translate3d(-5rem, 4rem, 0) scale(1.2); } }
-@keyframes aurora-c { to { transform: translate3d(-4rem, -3rem, 0) scale(1.1); } }
+/* Hero entrance, CSS-only so it never waits on hydration. `.hero-in` fades and
+   lifts; the film's wrapper uses `.hero-lift` (transform only) because the
+   poster is the page's LCP element and must be painted from the first frame. */
+.hero-in { opacity: 0; transform: translateY(12px); animation: hero-in 0.8s cubic-bezier(0.25, 1, 0.5, 1) forwards; animation-delay: var(--d, 0s); }
+.hero-lift { transform: translateY(28px); animation: hero-in 1s cubic-bezier(0.25, 1, 0.5, 1) forwards; animation-delay: var(--d, 0s); }
+@keyframes hero-in { to { opacity: 1; transform: none; } }
 
-/* Film grain over the big gradients — kills banding. Inline SVG, no asset. */
-.noise::after {
-  content: ''; position: absolute; inset: 0; pointer-events: none;
-  opacity: 0.035; mix-blend-mode: overlay;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3'/%3E%3C/filter%3E%3Crect width='120' height='120' filter='url(%23n)'/%3E%3C/svg%3E");
-}
-
-/* Gradient hairline border (for the ★ pricing card, hero mock frame). */
-.glow-border { position: relative; }
-.glow-border::before {
-  content: ''; position: absolute; inset: 0; border-radius: inherit; padding: 1px;
-  background: linear-gradient(140deg, color-mix(in oklab, var(--brand) 70%, transparent), transparent 45%, color-mix(in oklab, var(--brand-glow) 45%, transparent));
-  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-  -webkit-mask-composite: xor; mask-composite: exclude;
-  pointer-events: none;
-}
-
-/* Cursor-tracked sheen. --mx/--my are written by SpotlightCard. */
-.spotlight { position: relative; }
-.spotlight::before {
-  content: ''; position: absolute; inset: 0; border-radius: inherit; opacity: 0;
-  transition: opacity 0.25s; pointer-events: none;
-  background: radial-gradient(240px circle at var(--mx, 50%) var(--my, 50%), rgba(255, 255, 255, 0.055), transparent 70%);
-}
-@media (pointer: fine) {
-  .spotlight:hover::before { opacity: 1; }
-}
-
-/* The card chrome repeated ~14× across sections/pages. */
+/* Card chrome — the films' white card on a soft shadow. */
 .card {
   border-radius: var(--radius-2xl);
   border: 1px solid var(--border);
   background: var(--surface);
   box-shadow: var(--shadow-card);
+}
+
+/* A phone, drawn the way the films draw it: near-black bezel, plain screen. */
+.phone {
+  position: relative;
+  border-radius: 2.6rem;
+  padding: 0.55rem;
+  background: #111114;
+  box-shadow: var(--shadow-float), inset 0 0 0 1.5px #2a2a30;
+}
+.phone > .screen {
+  position: relative; overflow: hidden;
+  border-radius: 2.1rem;
+  background: var(--surface);
 }
 
 @keyframes pulse-ring {
@@ -207,15 +184,18 @@ h1, h2, h3, h4, .font-display { font-family: var(--font-display); letter-spacing
 }
 .pulse-ring { animation: pulse-ring 2.4s ease-out infinite; }
 
+@keyframes spin { to { transform: rotate(360deg); } }
+.spin { animation: spin 0.9s linear infinite; }
+
 /* Long-form legal copy (no typography plugin in this app). */
-.prose-dark h2 { margin: 2.25rem 0 0.75rem; font-size: 1.25rem; font-weight: 600; color: var(--fg); }
-.prose-dark h3 { margin: 1.5rem 0 0.5rem; font-size: 1rem; font-weight: 600; color: var(--fg); }
-.prose-dark p, .prose-dark li { color: var(--fg-muted); line-height: 1.75; font-size: 0.9375rem; }
-.prose-dark p { margin: 0.75rem 0; }
-.prose-dark ul { margin: 0.75rem 0; padding-left: 1.25rem; list-style: disc; }
-.prose-dark li { margin: 0.375rem 0; }
-.prose-dark a { color: var(--brand-glow); text-decoration: underline; text-underline-offset: 2px; }
-.prose-dark strong { color: var(--fg); font-weight: 600; }
+.prose h2 { margin: 2.25rem 0 0.75rem; font-size: 1.25rem; font-weight: 700; color: var(--fg); letter-spacing: -0.02em; }
+.prose h3 { margin: 1.5rem 0 0.5rem; font-size: 1rem; font-weight: 600; color: var(--fg); letter-spacing: -0.01em; }
+.prose p, .prose li { color: var(--fg-muted); line-height: 1.75; font-size: 0.9375rem; }
+.prose p { margin: 0.75rem 0; }
+.prose ul { margin: 0.75rem 0; padding-left: 1.25rem; list-style: disc; }
+.prose li { margin: 0.375rem 0; }
+.prose a { color: var(--brand); text-decoration: underline; text-underline-offset: 2px; }
+.prose strong { color: var(--fg); font-weight: 600; }
 
 /* Belt-and-braces with framer-motion's MotionConfig reducedMotion="user". */
 @media (prefers-reduced-motion: reduce) {
@@ -228,7 +208,7 @@ h1, h2, h3, h4, .font-display { font-family: var(--font-display); letter-spacing
   /* Scroll-reveal wrappers start at opacity:0 and are animated in by JS. If the
      animation is suppressed, that content would be stranded invisible — so pin
      it visible. !important is required: framer-motion writes inline styles. */
-  [data-reveal] {
+  [data-reveal], .rise-word, .hero-in, .hero-lift {
     opacity: 1 !important;
     transform: none !important;
     filter: none !important;

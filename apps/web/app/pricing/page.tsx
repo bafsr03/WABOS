@@ -3,7 +3,7 @@ import { buildMetadata, graph, pricingProductSchema, faqSchema, breadcrumbSchema
 import { JsonLd } from '@/components/seo/JsonLd';
 import { PRICING_FAQS } from '@/lib/faqs';
 import { PLANS, COMPARE_LIMITS, COMPARE_GATED, INCLUDED_EVERYWHERE } from '@/lib/plans';
-import { Container, SectionHeading, Pill } from '@/components/ui';
+import { Container, SectionHeading, Pill, Backdrop } from '@/components/ui';
 import { Reveal } from '@/components/Reveal';
 import { FAQ, CTASection } from '@/components/sections';
 import { PricingTable } from './PricingTable';
@@ -23,9 +23,8 @@ export default function PricingPage() {
         breadcrumbSchema([{ name: 'Inicio', path: '/' }, { name: 'Precios', path: '/pricing' }]),
       )} />
 
-      <section className="relative overflow-hidden">
-        <div aria-hidden className="hero-glow pointer-events-none absolute inset-0 -z-10" />
-        <div aria-hidden className="grid-bg pointer-events-none absolute inset-0 -z-10" />
+      <section className="relative isolate overflow-hidden">
+        <Backdrop />
         <Container className="py-20 lg:py-24">
           <Reveal>
             <div className="text-center">
@@ -130,7 +129,7 @@ export default function PricingPage() {
 
       <FAQ items={PRICING_FAQS} title="Preguntas sobre precios" />
       <CTASection
-        title="Empieza con el plan que te queda"
+        lines={['Empieza con el plan', 'que te queda.']}
         subtitle="Pruébalo sin tarjeta. Subes o bajas de plan cuando lo necesites, con el cobro prorrateado."
       />
     </>

@@ -14,9 +14,9 @@ export function DashboardMock({ className }: { className?: string }) {
       {/* Browser chrome */}
       <div className="flex items-center gap-2 border-b border-border bg-surface-2 px-4 py-3">
         <span className="flex gap-1.5">
-          <span className="h-2.5 w-2.5 rounded-full bg-white/15" />
-          <span className="h-2.5 w-2.5 rounded-full bg-white/15" />
-          <span className="h-2.5 w-2.5 rounded-full bg-white/15" />
+          <span className="h-2.5 w-2.5 rounded-full bg-border-strong" />
+          <span className="h-2.5 w-2.5 rounded-full bg-border-strong" />
+          <span className="h-2.5 w-2.5 rounded-full bg-border-strong" />
         </span>
         <span className="ml-2 text-xs font-medium text-muted">WABOS · Resumen</span>
         <span className="ml-auto inline-flex items-center gap-1.5 rounded-full bg-wa/10 px-2 py-0.5 text-[10px] font-medium text-wa">

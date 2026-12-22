@@ -82,7 +82,7 @@ export function ContactForm() {
           Normalmente contestamos el mismo día hábil.
         </p>
         <div className="mt-7">
-          <Button href={REGISTER_URL} external size="lg" variant="secondary">
+          <Button href={REGISTER_URL} size="lg" variant="secondary">
             Mientras tanto, prueba WABOS
           </Button>
         </div>
@@ -151,7 +151,7 @@ export function ContactForm() {
                 {status === 'rate'
                   ? 'Recibimos varios mensajes tuyos hace poco. Espera unos minutos antes de volver a intentar.'
                   : <>No pudimos enviar tu mensaje. Escríbenos directamente a{' '}
-                      <a href={`mailto:${SUPPORT_EMAIL}`} className="text-brand-glow hover:underline">{SUPPORT_EMAIL}</a>.</>}
+                      <a href={`mailto:${SUPPORT_EMAIL}`} className="text-brand hover:underline">{SUPPORT_EMAIL}</a>.</>}
               </p>
             </div>
           </motion.div>
@@ -170,7 +170,7 @@ export function ContactForm() {
       <noscript>
         <p className="mt-5 text-sm text-muted">
           Necesitas JavaScript para usar el formulario. Escríbenos a{' '}
-          <a href={`mailto:${SUPPORT_EMAIL}`} className="text-brand-glow underline">{SUPPORT_EMAIL}</a>.
+          <a href={`mailto:${SUPPORT_EMAIL}`} className="text-brand underline">{SUPPORT_EMAIL}</a>.
         </p>
       </noscript>
     </form>

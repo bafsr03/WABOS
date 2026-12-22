@@ -18,7 +18,7 @@ export function FeatureSpotlight({
             <ul className="mt-6 space-y-3">
               {bullets.map((b) => (
                 <li key={b} className="flex items-start gap-3 text-sm">
-                  <span className="mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full bg-brand/15 text-brand-glow">
+                  <span className="mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full bg-brand-soft text-brand">
                     <Check size={13} />
                   </span>
                   <span className="text-muted">{b}</span>
@@ -28,7 +28,6 @@ export function FeatureSpotlight({
           </Reveal>
           <Reveal delay={0.1} blur className={cn(reverse && 'lg:order-1')}>
             <div className="relative">
-              <div aria-hidden className="pointer-events-none absolute -inset-8 -z-10 rounded-[2rem] bg-brand/10 blur-3xl" />
               {media}
             </div>
           </Reveal>

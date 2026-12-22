@@ -2,7 +2,7 @@ import { Mail, Clock, MessageSquare } from 'lucide-react';
 import { buildMetadata, graph, breadcrumbSchema } from '@/lib/seo';
 import { JsonLd } from '@/components/seo/JsonLd';
 import { SUPPORT_EMAIL } from '@/lib/site';
-import { Container, SectionHeading, Pill } from '@/components/ui';
+import { Container, SectionHeading, Pill, Backdrop } from '@/components/ui';
 import { Reveal } from '@/components/Reveal';
 import { ContactForm } from '@/components/forms/ContactForm';
 
@@ -27,9 +27,8 @@ export default function ContactoPage() {
         breadcrumbSchema([{ name: 'Inicio', path: '/' }, { name: 'Contacto', path: '/contacto' }]),
       )} />
 
-      <section className="relative overflow-hidden">
-        <div aria-hidden className="hero-glow pointer-events-none absolute inset-0 -z-10" />
-        <div aria-hidden className="grid-bg pointer-events-none absolute inset-0 -z-10" />
+      <section className="relative isolate overflow-hidden">
+        <Backdrop />
 
         <Container className="py-20 lg:py-24">
           <Reveal>

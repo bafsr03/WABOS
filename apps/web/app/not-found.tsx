@@ -1,12 +1,11 @@
-import { Container, Button } from '@/components/ui';
+import { Container, Button, Backdrop } from '@/components/ui';
 
 export default function NotFound() {
   return (
-    <section className="relative overflow-hidden">
-      <div aria-hidden className="hero-glow pointer-events-none absolute inset-0 -z-10" />
-      <div aria-hidden className="grid-bg pointer-events-none absolute inset-0 -z-10" />
+    <section className="relative isolate overflow-hidden">
+      <Backdrop />
       <Container className="py-28 text-center lg:py-36">
-        <div className="text-gradient text-7xl font-semibold tracking-tight sm:text-8xl">404</div>
+        <div className="text-brand text-7xl font-semibold tracking-tight sm:text-8xl">404</div>
         <h1 className="mt-6 text-balance text-3xl font-semibold tracking-tight text-fg sm:text-4xl">
           Esta página se fue de la conversación
         </h1>

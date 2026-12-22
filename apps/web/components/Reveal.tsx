@@ -1,6 +1,11 @@
 'use client';
 
-import { motion, useReducedMotion, type HTMLMotionProps } from 'framer-motion';
+import { motion, type HTMLMotionProps } from 'framer-motion';
+
+// No useReducedMotion() branch here on purpose: rendering a plain <div> when
+// it's on would differ from the server HTML and break hydration. Reduced
+// motion is handled by MotionConfig (transforms) and the [data-reveal] CSS
+// override in globals.css (opacity).
 
 const EASE = [0.22, 1, 0.36, 1] as const;
 
@@ -9,9 +14,6 @@ export function Reveal({
 }: {
   children: React.ReactNode; delay?: number; y?: number; blur?: boolean; className?: string;
 } & HTMLMotionProps<'div'>) {
-  const reduced = useReducedMotion();
-  if (reduced) return <div className={className}>{children}</div>;
-
   return (
     <motion.div
       // data-reveal is the hook for the CSS safety nets in globals.css: it
@@ -36,9 +38,6 @@ export function Reveal({
 export function RevealStagger({
   children, className, stagger = 0.06,
 }: { children: React.ReactNode; className?: string; stagger?: number }) {
-  const reduced = useReducedMotion();
-  if (reduced) return <div className={className}>{children}</div>;
-
   return (
     <motion.div
       initial="hidden"
@@ -53,9 +52,6 @@ export function RevealStagger({
 }
 
 export function RevealItem({ children, className, y = 16 }: { children: React.ReactNode; className?: string; y?: number }) {
-  const reduced = useReducedMotion();
-  if (reduced) return <div className={className}>{children}</div>;
-
   return (
     <motion.div
       data-reveal

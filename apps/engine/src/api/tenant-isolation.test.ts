@@ -20,6 +20,7 @@ let app: FastifyInstance;
 let tokenA = '';
 let headersA: Record<string, string> = {};
 let bizB = 0;
+let headersB: Record<string, string> = {};
 const b = {
   contactId: 0, conversationId: 0, messageId: 0, mediaId: 0,
   chargeId: 0, receiptId: 0, broadcastId: 0, tagId: 0, productId: 0,
@@ -49,6 +50,7 @@ beforeAll(async () => {
   headersA = { authorization: `Bearer ${tokenA}` };
   const regB = await register('dueno-b@example.com', 'Tienda B');
   bizB = regB.business.id;
+  headersB = { authorization: `Bearer ${regB.token}` };
 
   const { config } = await import('../config.js');
   const store = await import('../modules/store.js');
@@ -94,12 +96,27 @@ afterAll(async () => {
   fs.rmSync(dataDir, { recursive: true, force: true });
 });
 
+// Control: the same requests succeed for the owner, so the 404s below are
+// isolation, not a broken fixture.
+describe('tenant isolation control (B on its own ids)', () => {
+  it('B reads its own messages, charges, receipts, media and broadcast', async () => {
+    const msgs = await app.inject({ method: 'GET', url: `/api/conversations/${b.conversationId}/messages`, headers: headersB });
+    expect(msgs.statusCode).toBe(200);
+    expect(msgs.body).toContain('mensaje privado de B');
+    expect((await app.inject({ method: 'GET', url: '/api/charges', headers: headersB })).json()).toHaveLength(1);
+    expect((await app.inject({ method: 'GET', url: '/api/receipts', headers: headersB })).json()).toHaveLength(1);
+    const media = await app.inject({ method: 'GET', url: `/api/media/${b.mediaId}`, headers: headersB });
+    expect(media.statusCode).toBe(200);
+    expect(media.body).toBe('B-PRIVATE-BYTES');
+    expect((await app.inject({ method: 'GET', url: `/api/broadcasts/${b.broadcastId}`, headers: headersB })).statusCode).toBe(200);
+  });
+});
+
 describe('tenant isolation (A acting on B ids)', () => {
   it('does not return another tenant\'s messages', async () => {
     const res = await app.inject({ method: 'GET', url: `/api/conversations/${b.conversationId}/messages`, headers: headersA });
-    const body = res.json();
-    expect(body.conversation ?? null).toBeNull();
-    expect(JSON.stringify(body)).not.toContain('mensaje privado de B');
+    expect(res.statusCode).toBe(404);
+    expect(res.body).not.toContain('mensaje privado de B');
   });
 
   it('lists only the caller\'s charges and receipts', async () => {
@@ -119,13 +136,13 @@ describe('tenant isolation (A acting on B ids)', () => {
 
   it('cannot approve, reject, cancel or remind another tenant\'s payment', async () => {
     const approve = await app.inject({ method: 'POST', url: `/api/receipts/${b.receiptId}/approve`, headers: headersA });
-    expect(approve.statusCode).toBe(409);
+    expect(approve.statusCode).toBe(404);
     const reject = await app.inject({ method: 'POST', url: `/api/receipts/${b.receiptId}/reject`, headers: headersA, payload: {} });
-    expect(reject.statusCode).toBe(409);
+    expect(reject.statusCode).toBe(404);
     const cancel = await app.inject({ method: 'POST', url: `/api/charges/${b.chargeId}/cancel`, headers: headersA });
     expect(cancel.statusCode).toBe(404);
     const remind = await app.inject({ method: 'POST', url: `/api/charges/${b.chargeId}/remind`, headers: headersA });
-    expect(remind.statusCode).toBe(409);
+    expect(remind.statusCode).toBe(404);
 
     const receipt = await db.one<{ outcome: string }>('SELECT outcome FROM receipts WHERE id = $1', [b.receiptId]);
     expect(receipt?.outcome).toBe('review');
@@ -136,22 +153,26 @@ describe('tenant isolation (A acting on B ids)', () => {
 
   it('does not reveal another tenant\'s broadcast recipients', async () => {
     const res = await app.inject({ method: 'GET', url: `/api/broadcasts/${b.broadcastId}`, headers: headersA });
-    expect([200, 404]).toContain(res.statusCode);
+    expect(res.statusCode).toBe(404);
     expect(res.body).not.toContain('51911111111');
     expect(res.body).not.toContain('Cliente de B');
   });
 
   it('cannot change another tenant\'s conversation mode or unread count', async () => {
-    await app.inject({ method: 'POST', url: `/api/conversations/${b.conversationId}/mode`, headers: headersA, payload: { mode: 'human' } });
-    await app.inject({ method: 'POST', url: `/api/conversations/${b.conversationId}/read`, headers: headersA });
+    const mode = await app.inject({ method: 'POST', url: `/api/conversations/${b.conversationId}/mode`, headers: headersA, payload: { mode: 'human' } });
+    expect(mode.statusCode).toBe(404);
+    const read = await app.inject({ method: 'POST', url: `/api/conversations/${b.conversationId}/read`, headers: headersA });
+    expect(read.statusCode).toBe(404);
     const convo = await db.one<{ mode: string; unread_count: number }>('SELECT mode, unread_count FROM conversations WHERE id = $1', [b.conversationId]);
     expect(convo?.mode).toBe('ai');
     expect(convo?.unread_count).toBe(1);
   });
 
   it('cannot tag or untag another tenant\'s contact', async () => {
-    await app.inject({ method: 'POST', url: `/api/contacts/${b.contactId}/tags`, headers: headersA, payload: { tag: 'intruso' } });
-    await app.inject({ method: 'DELETE', url: `/api/contacts/${b.contactId}/tags/${b.tagId}`, headers: headersA });
+    const tag = await app.inject({ method: 'POST', url: `/api/contacts/${b.contactId}/tags`, headers: headersA, payload: { tag: 'intruso' } });
+    expect(tag.statusCode).toBe(404);
+    const untag = await app.inject({ method: 'DELETE', url: `/api/contacts/${b.contactId}/tags/${b.tagId}`, headers: headersA });
+    expect(untag.statusCode).toBe(404);
     const links = await db.many<{ tag_id: number }>('SELECT tag_id FROM contact_tags WHERE contact_id = $1', [b.contactId]);
     expect(links.map((l) => l.tag_id)).toEqual([b.tagId]);
   });

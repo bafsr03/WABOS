@@ -25,6 +25,15 @@ import { unregisterNativePush } from '@/lib/native';
 interface NavItem { href: string; label: string; icon: LucideIcon }
 const NAV: { group: string; items: NavItem[] }[] = [
   { group: '', items: [{ href: '/', label: 'Resumen', icon: LayoutDashboard }] },
+  { group: 'Caja', items: [
+    { href: '/sales', label: 'Punto de venta', icon: Receipt },
+    { href: '/cashflow', label: 'Caja', icon: Coins },
+  ] },
+  { group: 'Cobros', items: [
+    { href: '/payments', label: 'Cobros', icon: Wallet },
+    { href: '/broadcasts', label: 'Campañas', icon: Megaphone },
+    { href: '/analytics', label: 'Analítica', icon: BarChart3 },
+  ] },
   { group: 'Operación', items: [
     { href: '/inbox', label: 'Inbox', icon: MessageCircle },
     { href: '/contacts', label: 'Contactos', icon: Users },
@@ -32,15 +41,6 @@ const NAV: { group: string; items: NavItem[] }[] = [
     { href: '/knowledge', label: 'Conocimiento', icon: BookOpen },
     { href: '/agents', label: 'Agentes IA', icon: Bot },
     { href: '/voice', label: 'ADN de voz', icon: Sparkles },
-  ] },
-  { group: 'Caja', items: [
-    { href: '/sales', label: 'Punto de venta', icon: Receipt },
-    { href: '/cashflow', label: 'Caja', icon: Coins },
-  ] },
-  { group: 'Ingresos', items: [
-    { href: '/payments', label: 'Cobros', icon: Wallet },
-    { href: '/broadcasts', label: 'Campañas', icon: Megaphone },
-    { href: '/analytics', label: 'Analítica', icon: BarChart3 },
   ] },
   { group: 'Sistema', items: [
     { href: '/connect', label: 'Conexión', icon: Smartphone },

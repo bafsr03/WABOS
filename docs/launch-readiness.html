@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WABOS — ¿Listo para lanzar?</title>
+<style>
+:root{--wa:#25d366;--wa-dark:#128c7e;--ink:#0f172a;--muted:#64748b;--line:#e2e8f0;--bg:#f8fafc;--card:#fff}
+*{box-sizing:border-box}
+body{margin:0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:var(--ink);background:var(--bg);line-height:1.7}
+a{color:var(--wa-dark)}
+.topbar{position:sticky;top:0;z-index:20;background:#0f172a;color:#fff;display:flex;align-items:center;gap:18px;padding:10px 20px;flex-wrap:wrap}
+.topbar .brand{font-weight:800;font-size:17px}.topbar .brand span{color:var(--wa)}
+.topbar a{color:#cbd5e1;font-size:13.5px;text-decoration:none}.topbar a:hover,.topbar a.active{color:#fff}
+.hero{background:linear-gradient(135deg,#0f172a,#b45309);color:#fff;padding:44px 24px}
+.hero .wrap{max-width:1000px;margin:0 auto}.hero h1{margin:0;font-size:32px}.hero p{margin:10px 0 0;color:#fde68a;max-width:760px}
+.layout{max-width:1000px;margin:0 auto;display:grid;grid-template-columns:230px 1fr;gap:36px;padding:32px 24px}
+nav.toc{position:sticky;top:64px;align-self:start;font-size:13.5px;max-height:calc(100vh - 90px);overflow:auto}
+nav.toc a{display:block;color:var(--muted);text-decoration:none;padding:4px 0 4px 10px;border-left:2px solid transparent}nav.toc a:hover{color:var(--ink)}
+main{min-width:0}
+main h2{font-size:23px;margin:38px 0 10px;padding-top:8px;border-top:1px solid var(--line)}main h2:first-child{border-top:0;margin-top:0}
+main h3{font-size:17px;margin:22px 0 6px}
+p,li{font-size:15px}
+code{background:#eef2f7;padding:2px 6px;border-radius:5px;font-size:13px;font-family:ui-monospace,Menlo,monospace}
+table{border-collapse:collapse;width:100%;margin:14px 0;font-size:14px}
+th,td{border:1px solid var(--line);padding:9px 12px;text-align:left;vertical-align:top}th{background:#f1f5f9}
+.callout{border-left:4px solid var(--wa);background:#f0fdf4;padding:12px 16px;border-radius:8px;margin:16px 0;font-size:14.5px}
+.callout.warn{border-color:#f59e0b;background:#fffbeb}
+.callout.gold{border-color:#b45309;background:#fffbeb}
+footer{border-top:1px solid var(--line);padding:26px 24px;text-align:center;color:var(--muted);font-size:13px;max-width:1000px;margin:0 auto}
+@media(max-width:840px){.layout{grid-template-columns:1fr}nav.toc{display:none}}
+@media print{.topbar,nav.toc{display:none}.layout{display:block}}
+</style>
+<style>
+.hero{background:linear-gradient(135deg,#0f172a,#4338ca)}
+.hero p{color:#c7d2fe}
+.callout.brand{border-color:#5b4bff;background:#f5f3ff}
+.callout.stop{border-color:#dc2626;background:#fef2f2}
+.verdict{display:flex;gap:14px;align-items:flex-start;border:1px solid var(--line);border-radius:14px;background:var(--card);padding:18px 20px;margin:16px 0}
+.verdict .big{font-size:22px;font-weight:800;white-space:nowrap;border-radius:10px;padding:4px 12px}
+.big.no{background:#fee2e2;color:#b91c1c}.big.go{background:#dcfce7;color:#15803d}
+.v{display:inline-block;font-size:11.5px;font-weight:700;border-radius:999px;padding:1px 8px;white-space:nowrap}
+.v.t{background:#dcfce7;color:#15803d}.v.s{background:#e0e7ff;color:#4338ca}.v.m{background:#fef3c7;color:#b45309}.v.f{background:#fee2e2;color:#b91c1c}
+.sev{display:inline-block;font-size:11.5px;font-weight:700;border-radius:6px;padding:1px 7px;white-space:nowrap}
+.sev.b{background:#dc2626;color:#fff}.sev.h{background:#f97316;color:#fff}.sev.md{background:#facc15;color:#422006}.sev.l{background:#e2e8f0;color:#334155}
+td code{font-size:12px}
+.ok li{margin:4px 0}
+@media(max-width:840px){table{display:block;overflow-x:auto}.verdict{flex-direction:column}code{word-break:break-all}}
+</style>
+</head>
+<body>
+<div class="topbar">
+  <span class="brand">WAB<span>OS</span></span>
+  <a href="index.html">Inicio</a><a href="user-manual.html">Usuario</a><a href="owner-manual.html">Propietario</a>
+  <a href="developer-manual.html">Desarrollador</a><a href="salesman-manual.html">Vendedor</a><a href="pricing.html">Precios</a>
+  <a href="gtm-strategy.html">Estrategia</a><a href="launch-readiness.html" class="active">Lanzamiento</a><a href="v2-roadmap.html">v2</a>
+</div>
+<div class="hero"><div class="wrap">
+  <h1>🧪 ¿Listo para lanzar?</h1>
+  <p>Revisión de calidad antes de abrir WABOS al público con anuncios en Facebook. Probamos la app como lo haría un emprendedor nuevo: registrarse, conectar, vender, cobrar, cuadrar la caja. Esto es lo que funciona, lo que arreglamos y lo que falta. 22 de diciembre de 2026 · rama <code>launch/qa</code>.</p>
+</div></div>
+<div class="layout">
+<nav class="toc">
+  <a href="#veredicto">1. Veredicto</a>
+  <a href="#funciona">2. Lo que funciona</a>
+  <a href="#arreglos">3. Lo que arreglamos</a>
+  <a href="#promesas">4. ¿Es verdad lo que prometemos?</a>
+  <a href="#falta">5. Lo que falta</a>
+  <a href="#seguridad">6. Entregado a seguridad</a>
+  <a href="#landing">7. Textos de la web y anuncios</a>
+  <a href="#dueno">8. Lo que tienes que hacer tú</a>
+  <a href="#como">9. Cómo se probó</a>
+</nav>
+<main>
+
+<h2 id="veredicto">1. Veredicto</h2>
+<div class="verdict"><span class="big no">NO-GO hoy</span><div>
+<p style="margin:0"><b>Hay una falla que impide lanzar:</b> cualquier cuenta con sesión iniciada puede ver los cobros, comprobantes y mensajes de <i>otros</i> negocios. Está en producción ahora mismo. Con un solo cliente no se nota; con anuncios trayendo decenas de tiendas, es una fuga de datos de clientes. Se entregó al agente de seguridad (sección 6).</p>
+</div></div>
+<div class="verdict"><span class="big go">GO</span><div>
+<p style="margin:0">en cuanto se cumplan estas <b>cuatro condiciones</b>:</p>
+<ol style="margin:6px 0 0">
+<li>La fuga entre negocios (B1) está arreglada, con prueba automática, y desplegada.</li>
+<li>Los arreglos de esta revisión (sección 3) están en <code>main</code> y desplegados.</li>
+<li>Los textos del anuncio y de la web dicen solo lo que la app hace (sección 7).</li>
+<li>El correo (SMTP) está configurado en producción, para que «Olvidé mi contraseña» funcione.</li>
+</ol>
+<p style="margin:8px 0 0">Antes de <b>subir</b> el presupuesto más allá de una prueba chica, haz también H1 (vincular WhatsApp sin un segundo aparato) y H2 (saber qué anuncio trajo a cada tienda).</p>
+</div></div>
+
+<h2 id="funciona">2. Lo que funciona (probado de verdad)</h2>
+<ul class="ok">
+<li><b>Registro e ingreso:</b> crear cuenta sin tarjeta, entrar, salir, contraseña incorrecta, correo repetido, «Olvidé mi contraseña» con enlace de un solo uso, cambiar contraseña. Todo en español.</li>
+<li><b>Origen del registro:</b> si alguien entra por <code>/register?utm_source=facebook&amp;utm_campaign=…</code>, el negocio queda marcado con ese origen y aparece en <code>/admin</code>.</li>
+<li><b>Conexión:</b> después de registrarse, la persona llega a Conexión y ve un QR real de WhatsApp.</li>
+<li><b>Productos:</b> crear, editar, código SKU consecutivo por categoría (BDS001 → BDS002), aviso si el código ya existe, plantilla CSV, importar y exportar. El límite de 20 productos del plan gratis se respeta, también al importar, y fila por fila.</li>
+<li><b>Venta en caja → stock → kardex:</b> abrir caja con S/ 100, vender 2 Inca Kola en efectivo (stock 12 → 10, queda en el kardex como «Venta #1») y 3 galletas por Yape, registrar un gasto de S/ 5, cerrar contando S/ 102: <b>«Cuadrado», diferencia S/ 0.00</b>. Las galletas aparecen en «Por reponer».</li>
+<li><b>Nota de venta:</b> desde el historial se emite la NV01-00000001 con los datos del negocio, y se puede compartir como imagen o PDF.</li>
+<li><b>Cobro verificado con la notificación real</b> (con la IA encendida): cobro de S/ 7, aviso real de Yape por S/ 7 con N° de operación, y el cliente manda su captura → <b>«verificado automáticamente»</b>, el cobro pasa a pagado, se registra la venta y el cliente recibe «¡Pago de S/ 7.00 confirmado! ✅». Una captura de S/ 45 sin aviso real que la respalde <b>no</b> se aprueba: queda en revisión.</li>
+<li><b>Empleado IA:</b> respondió con el producto y el precio correcto en unos 5 segundos y, cuando le preguntaron cuántas unidades quedaban, dijo que no tenía el dato exacto y pasó el chat a una persona. No inventó.</li>
+<li><b>Planes:</b> los precios S/ 29 / 69 / 139 / 379 coinciden en la app, en la web y en <code>docs/pricing.html</code>. Los límites de cada plan se cumplen.</li>
+<li><b>/admin:</b> entra el correo administrador (sin importar mayúsculas); cualquier otro recibe «Acceso restringido» (403).</li>
+<li><b>Celular:</b> las 23 pantallas a 320, 375 y 430 px de ancho, con una tienda vacía y con una tienda con datos: nada se sale de la pantalla, no hay «NaN», «undefined» ni textos en inglés.</li>
+<li><b>Pruebas automáticas:</b> <code>pnpm typecheck</code> ✓, <code>pnpm --filter @wabos/engine test</code> ✓ (34 archivos, 321 pruebas), <code>pnpm build</code> ✓ (engine, dashboard y web).</li>
+</ul>
+
+<h2 id="arreglos">3. Lo que arreglamos</h2>
+<table>
+<tr><th>Commit</th><th>Qué cambia para el dueño de la tienda</th></tr>
+<tr><td><code>0cafeee</code></td><td>Los errores salen en español. Antes aparecían cosas como «Invalid email», «String must contain at least 1 character(s)», «WhatsApp is not connected», «(20 products)» o el JSON crudo de Lemon Squeezy cuando fallaba el pago del plan. Editar un producto que no existe ahora responde «Producto no encontrado».</td></tr>
+<tr><td><code>f849ded</code></td><td>Probar un agente sin IA disponible respondía «ok» y luego no pasaba nada. Ahora dice por qué no contesta.</td></tr>
+<tr><td><code>1fe09e7</code></td><td>La pestaña «Facturas (Cuadra)» ya no aparece a las tiendas normales. Solo la ven quienes la tienen configurada, o quien entra con el enlace <code>/settings?tab=facturas</code>.</td></tr>
+<tr><td><code>08b17bf</code></td><td>Se quitó el selector «Modelo del Empleado IA», que no hacía nada: las respuestas nunca lo leían. El estado de la suscripción sale en español («En prueba», «Pago pendiente»…). El texto de Pagos ahora dice dónde se pone tu número personal: <i>Caja y reportes › Reporte diario</i>, no un «Resumen diario» que no existe.</td></tr>
+<tr><td><code>4a66f4f</code></td><td>Conexión: el tutorial y el aviso de «Instalar app» ya no tapan el QR. En el celular aparece una nota: tu WhatsApp no puede escanear su propia pantalla, así que abre la app en otro aparato. Los estados de espera están en español, y al conectar aparece «Continuar al resumen».</td></tr>
+<tr><td><code>93c2c74</code></td><td>Cobros: una tarjeta muestra qué falta para que WABOS confirme pagos solo (tus datos de Yape/Plin y de dónde llegan tus avisos), con enlace a Ajustes › Pagos. «Primeros pasos» suma «Pon tus datos de Yape o Plin». «Activa tus reportes» ya se marca al activarlos (antes casi nunca se marcaba). Al crear un cobro sin clientes, la app explica de dónde salen. En 320 px, «Cancelar» ya no se corta.</td></tr>
+<tr><td><code>30393eb</code></td><td>Productos: cada fila muestra siempre el precio, y en el celular también el stock. Antes, si el producto tenía descripción, el precio desaparecía. ADN de voz decía «plan Pro»; es desde <b>Avanzado</b>, y ahora tiene el botón «Ver planes».</td></tr>
+<tr><td><code>06f7688</code></td><td>La IA escribía «Inca Kola a <b>PEN</b> 3.50». Ahora escribe «S/ 3.50».</td></tr>
+</table>
+
+<h2 id="promesas">4. ¿Es verdad lo que prometemos?</h2>
+<p>Las etiquetas significan: <span class="v t">VERDADERO</span>; <span class="v s">CON CONFIGURACIÓN</span>, que es cierto solo si el dueño configura algo antes; <span class="v m">ENGAÑOSO</span>; y <span class="v f">FALSO</span>.</p>
+<table>
+<tr><th>Lo que decimos</th><th>Veredicto</th><th>Por qué (evidencia)</th><th>Cómo decirlo honestamente</th></tr>
+<tr><td>«Sin tarjeta»</td><td><span class="v t">VERDADERO</span></td><td>El registro y el plan gratis no piden tarjeta. <b>Ojo:</b> la prueba de 7 días de Básico sí pide tarjeta, porque se paga por Lemon Squeezy.</td><td>Mantener. Si anuncias la prueba: «7 días gratis; pide tarjeta, cancelas cuando quieras».</td></tr>
+<tr><td>«Sin apps para tus clientes»</td><td><span class="v t">VERDADERO</span></td><td>Todo pasa por el WhatsApp de la tienda.</td><td>Mantener.</td></tr>
+<tr><td>«Listo en una tarde» / «Conecta en minutos»</td><td><span class="v s">CON CONFIGURACIÓN</span></td><td>Conectar requiere escanear el QR desde <b>otro</b> aparato. No hay vinculación por código. Para verificar pagos falta configurar Yape/Plin y una fuente de avisos.</td><td>«Conecta tu WhatsApp en minutos desde tu computadora».</td></tr>
+<tr><td>«Responde en segundos»</td><td><span class="v t">VERDADERO</span></td><td>Espera 4 s a que el cliente termine de escribir (<code>wa/inbound.ts:19</code>). En la prueba, la respuesta llegó en unos 5 s.</td><td>Mantener.</td></tr>
+<tr><td>Anuncio v2: «respondió en 3 s»</td><td><span class="v f">FALSO</span></td><td>El mínimo son 4 s de espera más lo que tarda el modelo.</td><td>«respondió en segundos».</td></tr>
+<tr><td>«Contesta con tu catálogo, de día y de noche»</td><td><span class="v t">VERDADERO</span></td><td>Mientras el WhatsApp siga vinculado y no se llegue al tope de mensajes IA del plan.</td><td>Mantener.</td></tr>
+<tr><td>«No inventa, y sabe cuándo llamarte»</td><td><span class="v s">CON CONFIGURACIÓN</span></td><td>Es una regla de su instrucción, más una herramienta para pasarte el chat. En la prueba lo cumplió. Es un buen comportamiento, no una garantía.</td><td>«Si no sabe algo, te pasa el chat».</td></tr>
+<tr><td>Anuncios v4 y v2: «Sí, quedan 12 en talla M» / «Talla M · quedan 12»</td><td><span class="v m">ENGAÑOSO</span></td><td>La IA solo sabe si hay o no hay stock (<code>ai/tools.ts:183</code>), no cuántas unidades. Tampoco existen tallas como variantes. En la prueba dijo «no tengo el dato exacto».</td><td>«¡Hola Andrea! Sí, la talla M está disponible.»</td></tr>
+<tr><td>«Verificado con la notificación real» / «Cada captura se compara con la notificación real del pago»</td><td><span class="v s">CON CONFIGURACIÓN</span></td><td>Probado de punta a punta (sección 2). Necesita tres cosas: (1) tu nombre o número de Yape/Plin en Ajustes › Pagos (<code>modules/verification.ts:111</code>); (2) un cobro pendiente para ese cliente; (3) que los avisos reales lleguen a WABOS, sea reenviándolos desde tu número personal, por correo o con MacroDroid. Viene <b>apagado</b> (<code>modules/charges.ts:113</code>). Sin eso, cada captura queda en revisión manual.</td><td>Mantener en el anuncio, pero en la web: «Conecta tus avisos de Yape y WABOS compara cada captura con el pago real».</td></tr>
+<tr><td>«Caja cuadrada · diferencia S/ 0.00»</td><td><span class="v t">VERDADERO</span></td><td>Probado: esperado S/ 102, contado S/ 102, «Cuadrado».</td><td>Mantener.</td></tr>
+<tr><td>«Polera Oversize · stock 12 → 10»</td><td><span class="v t">VERDADERO</span></td><td>Probado en caja. Las ventas por WhatsApp solo descuentan stock si el cobro lleva productos.</td><td>Mantener.</td></tr>
+<tr><td>Precios S/ 29 / 69 / 139 / 379</td><td><span class="v t">VERDADERO</span></td><td>Iguales en la app, en <code>apps/web/lib/plans.ts</code> y en <code>docs/pricing.html</code>.</td><td>Mantener.</td></tr>
+<tr><td>Pro: «Un segundo número…» (<code>apps/web/lib/plans.ts:72</code>)</td><td><span class="v f">FALSO hoy</span></td><td>El plan no conecta dos números. El límite <code>numbers: 2</code> es solo informativo. Un segundo negocio se crea en plan gratis y no hereda Pro.</td><td>Quitarlo, o darlo a mano (subir el 2.º negocio a Pro desde admin) y decir «a pedido».</td></tr>
+<tr><td>«…con IGV donde corresponde» (<code>TrustBand.tsx:22</code>)</td><td><span class="v m">ENGAÑOSO</span></td><td>Los reportes no calculan IGV y la nota de venta no es un comprobante SUNAT.</td><td>«Precios y reportes en soles».</td></tr>
+<tr><td>«20 mensajes de la conversación que lee» (<code>ProofPanel.tsx:19</code>)</td><td><span class="v f">FALSO</span></td><td>Lee los últimos <b>12</b> (<code>ai/employee.ts:161</code>).</td><td>Cambiar a 12.</td></tr>
+</table>
+
+<h2 id="falta">5. Lo que falta, por gravedad</h2>
+<table>
+<tr><th style="width:90px">Gravedad</th><th>Problema</th><th>Siguiente paso</th></tr>
+<tr><td><span class="sev b">BLOQUEA</span></td><td><b>B1 · Un negocio puede ver y tocar datos de otro.</b> Con cualquier cuenta: lista de cobros y de comprobantes de <i>todos</i> los negocios (nombre y teléfono de sus clientes, montos), mensajes de cualquier conversación por número, y además cancelar cobros y aprobar o rechazar comprobantes ajenos. Lo reprodujimos con una tienda recién creada. Está en <code>origin/main</code>, o sea, en producción.</td><td>Agente de seguridad: filtrar por negocio en <code>listCharges</code>, <code>listReceipts</code>, <code>getCharge</code>, <code>getReceipt</code>, <code>getMedia</code>, <code>getBroadcast</code> y <code>listMessages</code>, con prueba automática entre dos negocios. Desplegar antes del primer anuncio.</td></tr>
+<tr><td><span class="sev h">ALTA</span></td><td><b>H1 · Quien se registra desde el celular no puede vincular.</b> WhatsApp solo se vincula escaneando el QR, y el teléfono no puede escanear su propia pantalla. La mayoría del tráfico de Facebook llega desde el celular. Ya lo explicamos en pantalla (<code>4a66f4f</code>), pero sigue siendo un muro.</td><td>Agregar «Vincular con número de teléfono» (código de 8 letras de WhatsApp; Baileys lo trae con <code>requestPairingCode</code>), unas horas de trabajo. Mientras tanto, el anuncio o la página de registro deben decir «ten a mano una computadora».</td></tr>
+<tr><td><span class="sev h">ALTA</span></td><td><b>H2 · No sabrás qué anuncio trae a cada tienda.</b> El botón «Crear cuenta» de wabos.co va a <code>app.wabos.co/register</code> sin los <code>utm_…</code> (<code>apps/web/lib/site.ts:4</code>). La app sí los guarda, pero solo si llegan en el enlace.</td><td>Hacer que la web nueva pase los <code>utm_…</code> al enlace de registro, o que el anuncio enlace directo a <code>app.wabos.co/register?utm_source=facebook&amp;utm_campaign=…</code>.</td></tr>
+<tr><td><span class="sev h">ALTA</span></td><td><b>H3 · Textos de anuncio y de la web que no se cumplen.</b> Ver sección 4: «quedan 12», «3 s», segundo número en Pro, IGV y «20 mensajes».</td><td>Corregir antes de exportar el anuncio final y antes de publicar la web nueva (sección 7).</td></tr>
+<tr><td><span class="sev h">ALTA</span></td><td><b>H4 · Sin SMTP, «Olvidé mi contraseña» no llega.</b> Sin correo configurado, el enlace solo queda en el registro del servidor.</td><td>Confirmar el SMTP en producción y probar un reset real.</td></tr>
+<tr><td><span class="sev md">MEDIA</span></td><td><b>M1 · Comisión de tarjeta 0.35 %.</b> El valor por defecto (<code>modules/sales.ts:22</code>) probablemente debía ser 3.5 %. Infla la «ganancia neta» de quien cobra con POS.</td><td>Confirmar el número y cambiarlo, o dejar que cada tienda lo ajuste.</td></tr>
+<tr><td><span class="sev md">MEDIA</span></td><td><b>M2 · La verificación de pagos depende de que cada tienda la configure.</b> Ahora se ve qué falta (<code>93c2c74</code>), pero el camino de MacroDroid sigue siendo técnico.</td><td>Hacer la configuración por videollamada con los primeros clientes y empezar por «reenviar el aviso por WhatsApp», que no requiere instalar nada.</td></tr>
+<tr><td><span class="sev md">MEDIA</span></td><td><b>M3 · No se pudo probar el pago del plan.</b> La clave local de Lemon Squeezy da 401, así que no se verificaron ni el enlace de pago ni la prueba de 7 días. La prueba no se menciona en ningún lado de la app ni de la web.</td><td>Hacer una compra en modo prueba en producción y decidir si se anuncia la prueba (y que pide tarjeta).</td></tr>
+<tr><td><span class="sev md">MEDIA</span></td><td><b>M4 · Las fotos de producto necesitan R2.</b> Sin R2, subir una foto da «El almacenamiento de imágenes no está configurado».</td><td>Confirmar que R2 está configurado en producción.</td></tr>
+<tr><td><span class="sev l">BAJA</span></td><td><code>docs/yape-bridge.html</code> nombra pantallas viejas («Ajustes → Resumen diario», «Verificación de pagos»).</td><td>Cambiar por «Caja y reportes › Reporte diario» y «Ajustes › Pagos».</td></tr>
+<tr><td><span class="sev l">BAJA</span></td><td><code>docs/pricing.html:162</code> promete un excedente de «S/25 por 1,000 mensajes» con auto-recarga, que no existe. Hoy la IA simplemente se detiene, como dice la misma página justo arriba.</td><td>Borrar esa línea o marcarla «futuro».</td></tr>
+<tr><td><span class="sev l">BAJA</span></td><td>Si falta la clave de IA, Ajustes muestra «Sin ANTHROPIC_API_KEY…», un texto técnico. En producción la clave está, así que no se ve.</td><td>Cambiar a «La IA no está disponible ahora».</td></tr>
+<tr><td><span class="sev l">BAJA</span></td><td>El embudo de <code>/admin</code> cuenta el negocio interno n.º 1. En Inicio, a 320 px, «S/ 10.60» se parte en dos líneas.</td><td>Excluir el negocio 1 del embudo. Achicar la cifra en pantallas angostas.</td></tr>
+</table>
+
+<h2 id="seguridad">6. Entregado al agente de seguridad (no lo tocamos)</h2>
+<div class="callout stop"><b>Prioridad 1: B1.</b> Es una fuga entre negocios: los listados de cobros y comprobantes no filtran por negocio, y tampoco las acciones por número (cancelar cobro, aprobar o rechazar comprobante, mensajes de una conversación, archivos). Está en <code>apps/engine/src/modules/charges.ts</code> (líneas 223–238, 303–329 y 389), <code>modules/store.ts:115</code> y <code>modules/broadcasts.ts:16</code>.</div>
+<ul>
+<li>El manejador global de errores 500 devuelve el mensaje interno tal cual al navegador.</li>
+<li>El token heredado <code>DASHBOARD_TOKEN</code> entra como el negocio 1.</li>
+<li>Las sesiones (JWT de 30 días) siguen válidas después de cambiar o restablecer la contraseña.</li>
+<li>El inicio con Google no verifica el <i>nonce</i> en el servidor.</li>
+<li>Si el aviso del banco no trae N° de operación, se empareja solo por monto y hora. El control de nombre del remitente lo atenúa.</li>
+<li>El secreto del webhook de avisos es un ajuste por negocio.</li>
+<li><code>/api/public/contact</code> queda abierto si falta <code>CONTACT_SECRET</code>.</li>
+</ul>
+
+<h2 id="landing">7. Textos de la web y de los anuncios que deben cambiar</h2>
+<table>
+<tr><th>Dónde</th><th>Hoy dice</th><th>Debe decir</th></tr>
+<tr><td>Anuncio v4 (<code>brief.json</code> → <code>aiReply</code>)</td><td>«¡Hola Andrea! Sí, quedan 12 en talla M.»</td><td>«¡Hola Andrea! Sí, la talla M está disponible.»</td></tr>
+<tr><td>Anuncio v2 (<code>variant</code>, <code>aiLabel</code>)</td><td>«Talla M · quedan 12» · «respondió en 3 s»</td><td>«Talla M · disponible» · «respondió en segundos»</td></tr>
+<tr><td>Web · ProofPanel</td><td>«20 mensajes de la conversación que lee»</td><td>12</td></tr>
+<tr><td>Web · TrustBand</td><td>«…con IGV donde corresponde»</td><td>«Precios y reportes en soles»</td></tr>
+<tr><td>Web · plan Pro</td><td>«Un segundo número…»</td><td>Quitar, o «Segundo número a pedido»</td></tr>
+<tr><td>Web · «Listo en una tarde» / CTA</td><td>No menciona el QR</td><td>Agregar «Necesitas una computadora o un segundo celular para vincular», hasta que exista H1</td></tr>
+<tr><td>Web · botón de registro</td><td>Pierde los <code>utm_…</code></td><td>Pasarlos a <code>app.wabos.co/register</code></td></tr>
+<tr><td>Web · si se anuncia la prueba de Básico</td><td>—</td><td>«7 días gratis · pide tarjeta · cancelas cuando quieras»</td></tr>
+</table>
+
+<h2 id="dueno">8. Lo que tienes que hacer tú</h2>
+<ol>
+<li>Asegurarte de que B1 quede arreglado y desplegado antes de prender cualquier anuncio.</li>
+<li>Desplegar la rama <code>launch/qa</code> junto con la de seguridad.</li>
+<li>Configurar SMTP en producción y probar «Olvidé mi contraseña» con un correo tuyo.</li>
+<li>Poner <code>NEXT_PUBLIC_DEMO_WA_PHONE</code> en la web: sin él, el botón de demo por WhatsApp no aparece.</li>
+<li>Lemon Squeezy: revisar que Básico tenga la prueba de 7 días, hacer una compra en modo prueba, y decidir si se anuncia.</li>
+<li>Decidir qué hacer con el «segundo número» de Pro.</li>
+<li>Confirmar la comisión de tarjeta (0.35 % o 3.5 %).</li>
+<li>Usar enlaces de anuncio con <code>utm_source=facebook&amp;utm_campaign=…</code> que lleguen al registro.</li>
+<li>Con cada cliente nuevo: ayudarle a poner su Yape/Plin y a reenviar sus avisos. Es lo que hace real el «verificado».</li>
+<li>Desarrollo local: la clave de Lemon Squeezy de <code>apps/engine/.env</code> está vencida (401).</li>
+</ol>
+
+<h2 id="como">9. Cómo se probó</h2>
+<p>Usamos una base de datos aparte (<code>wabos_qa</code>), el motor y el panel corriendo en local, y un navegador automático con pantallas de 320, 375, 390 y 430 px. Creamos tres tiendas: una vacía, una con datos y una registrada desde un enlace de Facebook. Hicimos un puñado de llamadas reales a la IA. Los comprobantes de Yape eran imágenes sintéticas que solo se enviaron al banco de pruebas local. No se mandó ningún WhatsApp, correo ni pago real, ni se tocó producción.</p>
+<p><b>Lo que no se pudo probar en local:</b> escanear el QR con un teléfono real, el inicio con Google (solo se revisó el código), el pago real del plan y las notificaciones push.</p>
+
+</main>
+</div>
+<footer>WABOS · ¿Listo para lanzar? · Primero que ningún negocio vea los datos de otro; después, que cada promesa del anuncio se cumpla en la app.</footer>
+</body>
+</html>

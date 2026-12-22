@@ -82,6 +82,9 @@ import fs from 'node:fs';
 --------------------------------------------------------------------------- */
 const CONTACT_TO = 'support@wabos.co';
 
+/** The dashboard's «Generar» button makes 32 hex characters. */
+const MIN_WEBHOOK_SECRET = 24;
+
 const esc = (s: string) =>
   s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
@@ -1174,8 +1177,16 @@ ${body.telefono ? `<tr><td><b>Teléfono</b></td><td>${esc(body.telefono)}</td></
   // ---- settings -------------------------------------------------------------------
   app.get('/api/settings', async () => ({ ...(await getAllSettings()), _aiAvailable: isAiAvailable() }));
 
-  app.put('/api/settings', async (req) => {
+  app.put('/api/settings', async (req, reply) => {
     const body = z.record(z.string()).parse(req.body);
+    // The payment webhook finds its tenant by this secret alone, across every
+    // business, so a short one is guessable. Checked only when it changes, so
+    // an older short secret never blocks saving unrelated settings.
+    const secret = body.payments_webhook_secret;
+    if (secret !== undefined && secret !== '' && secret !== (await getSetting('payments_webhook_secret', ''))
+        && secret.trim().length < MIN_WEBHOOK_SECRET) {
+      return reply.code(400).send({ error: `El secreto del webhook debe tener al menos ${MIN_WEBHOOK_SECRET} caracteres. Usa «Generar».` });
+    }
     for (const [key, value] of Object.entries(body)) {
       if (key.startsWith('_')) continue;
       await setSetting(key, value);

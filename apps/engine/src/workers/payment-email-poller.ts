@@ -26,9 +26,50 @@ async function emailConfig(): Promise<EmailIngestConfig> {
   };
 }
 
-function isAllowed(from: string): boolean {
-  const f = from.toLowerCase();
-  return SENDER_ALLOWLIST.some((d) => f.includes(d));
+/** Domain of an address, lowercased, without a trailing dot. */
+function domainOf(address: string): string {
+  const at = address.lastIndexOf('@');
+  return at < 0 ? '' : address.slice(at + 1).trim().toLowerCase().replace(/\.$/, '');
+}
+
+/**
+ * The From address belongs to an allow-listed domain (or a subdomain of one).
+ * This used to be a substring test, so `yape.com.pe.attacker.net` — a domain
+ * anyone can register, with valid DKIM of its own — counted as Yape.
+ */
+export function isAllowedSender(address: string): boolean {
+  const domain = domainOf(address);
+  return !!domain && SENDER_ALLOWLIST.some((d) => domain === d || domain.endsWith(`.${d}`));
+}
+
+/**
+ * Did the receiving mail server authenticate the From domain?
+ *
+ * A From header is free text: without this, anyone who knows the shop's
+ * inbox could email a fake "Recibiste S/ 50" from @yape.com.pe and it would
+ * become ground truth for a fake screenshot. Reads only the TOPMOST
+ * Authentication-Results (added by the shop's own provider — lower ones can be
+ * planted by the sender). 'unknown' = the provider adds no such header.
+ */
+export function senderAuthVerdict(topAuthResults: string | null | undefined, fromAddress: string): 'pass' | 'fail' | 'unknown' {
+  if (!topAuthResults) return 'unknown';
+  const ar = topAuthResults.toLowerCase();
+  const from = domainOf(fromAddress);
+  if (/\bdmarc=(fail|permerror|temperror)/.test(ar)) return 'fail';
+  if (/\bdmarc=pass\b/.test(ar)) return 'pass';
+  // No DMARC verdict: accept only a passing DKIM signature by the From domain.
+  const aligned = [...ar.matchAll(/\bdkim=pass\b[^;]*?header\.[di]=@?([a-z0-9.-]+)/g)]
+    .map((m) => m[1].replace(/\.$/, ''))
+    .some((d) => d === from || from.endsWith(`.${d}`));
+  return aligned ? 'pass' : 'fail';
+}
+
+/** First Authentication-Results header as mailparser exposes it (string or list). */
+function topAuthenticationResults(headers: Map<string, unknown> | undefined): string | null {
+  const v = headers?.get('authentication-results');
+  if (!v) return null;
+  const first = Array.isArray(v) ? v[0] : v;
+  return typeof first === 'string' ? first : null;
 }
 
 // One IMAP sweep: fetch UNSEEN mail, parse payment alerts into the ledger, mark seen.
@@ -49,7 +90,11 @@ export async function pollPaymentEmails(): Promise<void> {
         try {
           const parsed = await simpleParser(msg.source as Buffer);
           const from = parsed.from?.value?.[0]?.address ?? '';
-          if (!isAllowed(from)) continue;
+          if (!isAllowedSender(from)) continue;
+          if (senderAuthVerdict(topAuthenticationResults(parsed.headers as Map<string, unknown>), from) === 'fail') {
+            logger.warn({ fromDomain: from.split('@')[1] ?? '' }, 'payment email failed sender authentication — ignored');
+            continue;
+          }
           const info = parseNotificationEmail({
             from,
             subject: parsed.subject ?? '',
@@ -135,7 +180,8 @@ export async function testImapConnection(): Promise<ImapTestResult> {
         if (++scanned > 25) break;
         const parsed = await simpleParser(msg.source as Buffer);
         const from = parsed.from?.value?.[0]?.address ?? '';
-        if (!isAllowed(from)) continue;
+        if (!isAllowedSender(from)) continue;
+        if (senderAuthVerdict(topAuthenticationResults(parsed.headers as Map<string, unknown>), from) === 'fail') continue;
         const info = parseNotificationEmail({ from, subject: parsed.subject ?? '', text: parsed.text ?? '' });
         if (!info) continue;
         lastMatch = {

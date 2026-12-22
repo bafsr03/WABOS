@@ -92,3 +92,19 @@ describe('payment webhook secret guessing', () => {
     expect((await send('guess-final')).statusCode).toBe(429);
   });
 });
+
+describe('payment webhook secret strength', () => {
+  it('refuses to save a short secret, accepts a generated one', async () => {
+    const login = await app.inject({
+      method: 'POST', url: '/api/auth/register',
+      payload: { email: 'otro@example.com', password: 'clave-correcta-2', business_name: 'Otra' },
+    });
+    const auth = { authorization: `Bearer ${login.json().token}` };
+    const weak = await app.inject({ method: 'PUT', url: '/api/settings', headers: auth, payload: { payments_webhook_secret: '1234' } });
+    expect(weak.statusCode).toBe(400);
+    const strong = await app.inject({
+      method: 'PUT', url: '/api/settings', headers: auth, payload: { payments_webhook_secret: 'a1b2c3d4e5f60718293a4b5c6d7e8f90' },
+    });
+    expect(strong.statusCode).toBe(200);
+  });
+});

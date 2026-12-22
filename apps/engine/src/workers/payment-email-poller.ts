@@ -6,6 +6,7 @@ import { runWithBusiness } from '../context.js';
 import { insertNotification } from '../modules/payment-notifications.js';
 import { parseNotificationEmail } from '../modules/notification-parse.js';
 import { rekickPendingReceipts } from './receipt-verifier.js';
+import { assertPublicHost, EgressBlockedError } from '../security/egress.js';
 
 // Senders we trust as payment-notification sources.
 const SENDER_ALLOWLIST = ['yape.com.pe', 'viabcp.com', 'interbank.pe', 'bbva.pe', 'bbva.com', 'scotiabank.com.pe'];
@@ -76,6 +77,7 @@ function topAuthenticationResults(headers: Map<string, unknown> | undefined): st
 export async function pollPaymentEmails(): Promise<void> {
   const cfg = await emailConfig();
   if (!cfg.enabled || !cfg.host || !cfg.user || !cfg.pass) return;
+  await assertPublicHost(cfg.host); // the host is tenant-typed: no internal network
 
   const client = new ImapFlow({
     host: cfg.host, port: cfg.port, secure: true,
@@ -155,6 +157,15 @@ export async function testImapConnection(): Promise<ImapTestResult> {
   const cfg = await emailConfig();
   if (!cfg.enabled) return { ok: false, message: 'La fuente de verdad no está en "Correo (IMAP)".' };
   if (!cfg.host || !cfg.user || !cfg.pass) return { ok: false, message: 'Faltan datos: servidor, usuario o contraseña.' };
+  // The host is tenant-typed, and the error text below is shown to them: an
+  // internal address would turn this button into a port scanner.
+  try { await assertPublicHost(cfg.host); } catch (err) {
+    if (err instanceof EgressBlockedError) return { ok: false, message: err.message };
+    throw err;
+  }
+  if (![993, 143, 465, 587, 995].includes(cfg.port) && process.env.NODE_ENV === 'production') {
+    return { ok: false, message: 'Usa el puerto IMAP de tu proveedor (normalmente 993).' };
+  }
 
   const client = new ImapFlow({
     host: cfg.host, port: cfg.port, secure: true,

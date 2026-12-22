@@ -1,5 +1,6 @@
 import { createHash, createHmac, randomBytes } from 'node:crypto';
 import { getAllSettings } from '../db/index.js';
+import { assertPublicUrl, EgressBlockedError } from '../security/egress.js';
 
 // Cuadra intake: this business's WhatsApp number is a mailbox for a Cuadra
 // (accounts-payable) tenant. Invoice PDFs, SUNAT XML and photos sent by
@@ -136,8 +137,15 @@ export async function forwardToCuadra(
     input.file,
   );
   const timestamp = now();
+  // The URL is typed by the shop owner: never let it reach the private network.
+  // A blocked URL is permanent (retrying won't change it) and says why.
+  try { await assertPublicUrl(s.url); } catch (err) {
+    if (err instanceof EgressBlockedError) throw new PermanentIntakeError(err.message);
+    throw err;
+  }
   const res = await fetchImpl(s.url, {
     method: 'POST',
+    redirect: 'manual', // a redirect could point the signed upload somewhere internal
     headers: {
       'content-type': contentType,
       'x-cuadra-key': s.keyId,

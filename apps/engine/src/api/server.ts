@@ -700,7 +700,7 @@ ${body.telefono ? `<tr><td><b>Teléfono</b></td><td>${esc(body.telefono)}</td></
       SELECT c.*, (
         SELECT COALESCE(json_agg(json_build_object('id', t.id, 'name', t.name)), '[]'::json)
         FROM contact_tags ct JOIN tags t ON t.id = ct.tag_id
-        WHERE ct.contact_id = c.id
+        WHERE ct.contact_id = c.id AND t.business_id = c.business_id
       ) AS tags,
       (SELECT id FROM conversations WHERE contact_id = c.id) AS conversation_id
       FROM contacts c WHERE c.business_id = $1 AND c.is_test = 0 ORDER BY c.created_at DESC
@@ -734,11 +734,14 @@ ${body.telefono ? `<tr><td><b>Teléfono</b></td><td>${esc(body.telefono)}</td></
 
   app.get('/api/tags', async () => many('SELECT * FROM tags WHERE business_id = $1 ORDER BY name', [currentBusinessId()]));
 
-  app.post('/api/contacts/:id/tags', async (req) => {
+  app.post('/api/contacts/:id/tags', async (req, reply) => {
     const contactId = Number((req.params as any).id);
     const body = z.object({ tag: z.string().min(1) }).parse(req.body);
     const tag = body.tag.trim().toLowerCase();
     const businessId = currentBusinessId();
+    if (!(await one('SELECT 1 FROM contacts WHERE id = $1 AND business_id = $2', [contactId, businessId]))) {
+      return reply.code(404).send({ error: 'Contact not found' });
+    }
     await none('INSERT INTO tags (business_id, name) VALUES ($1, $2) ON CONFLICT (business_id, lower(name)) DO NOTHING', [businessId, tag]);
     const tagRow = (await one<{ id: number }>('SELECT id FROM tags WHERE business_id = $1 AND lower(name) = lower($2)', [businessId, tag]))!;
     await none('INSERT INTO contact_tags (contact_id, tag_id) VALUES ($1, $2) ON CONFLICT DO NOTHING', [contactId, tagRow.id]);
@@ -747,7 +750,10 @@ ${body.telefono ? `<tr><td><b>Teléfono</b></td><td>${esc(body.telefono)}</td></
 
   app.delete('/api/contacts/:id/tags/:tagId', async (req) => {
     const { id, tagId } = req.params as any;
-    await none('DELETE FROM contact_tags WHERE contact_id = $1 AND tag_id = $2', [Number(id), Number(tagId)]);
+    await none(
+      `DELETE FROM contact_tags WHERE contact_id = $1 AND tag_id = $2
+         AND contact_id IN (SELECT id FROM contacts WHERE business_id = $3)`,
+      [Number(id), Number(tagId), currentBusinessId()]);
     return { ok: true };
   });
 
@@ -1177,7 +1183,11 @@ ${body.telefono ? `<tr><td><b>Teléfono</b></td><td>${esc(body.telefono)}</td></
   // ---- broadcasts -------------------------------------------------------------------
   app.get('/api/broadcasts', async () => listBroadcasts());
 
-  app.get('/api/broadcasts/:id', async (req) => getBroadcast(Number((req.params as any).id)));
+  app.get('/api/broadcasts/:id', async (req, reply) => {
+    const broadcast = await getBroadcast(Number((req.params as any).id));
+    if (!broadcast) return reply.code(404).send({ error: 'Broadcast not found' });
+    return broadcast;
+  });
 
   app.post('/api/broadcasts', async (req, reply) => {
     const body = z.object({
@@ -1381,8 +1391,13 @@ ${body.telefono ? `<tr><td><b>Teléfono</b></td><td>${esc(body.telefono)}</td></
       note: z.string().optional(),
       contactId: z.number().int().nullable().optional(),
     }).parse(req.body);
-    const sale = await createSale({ ...body, channel: 'pos' });
-    return reply.code(201).send(sale);
+    try {
+      const sale = await createSale({ ...body, channel: 'pos' });
+      return reply.code(201).send(sale);
+    } catch (err: any) {
+      if (err?.code === 'BAD_REFERENCE') return reply.code(400).send({ error: err.message });
+      throw err;
+    }
   });
 
   // The register's camera: a photo of one product → which catalog item it is.
@@ -1515,7 +1530,12 @@ ${body.telefono ? `<tr><td><b>Teléfono</b></td><td>${esc(body.telefono)}</td></
     if (!b) return { configured: !!config.backupDir, latest: null };
     return { configured: !!config.backupDir, latest: { size_bytes: b.size_bytes, total_rows: b.total_rows, status: b.status, created_at: b.created_at } };
   });
-  app.post('/api/backups/run', async (_req, reply) => reply.send(await runBackup()));
+  // Running one snapshots EVERY tenant's tables, so it is an operator action:
+  // admin-only, like the rest of the cross-tenant console.
+  app.post('/api/backups/run', async (req, reply) => {
+    if (!(await isAdminUser((req as any).uid))) return reply.code(403).send({ error: 'Acceso restringido' });
+    return reply.send(await runBackup());
+  });
 
   // Per-business data export (self-serve). JSON bundle of the tenant's own rows.
   const EXPORT_TABLES = ['products', 'contacts', 'sales', 'cash_movements', 'charges',

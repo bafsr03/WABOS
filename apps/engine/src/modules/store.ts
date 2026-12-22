@@ -38,12 +38,16 @@ export async function upsertContactByJid(jid: string, name?: string): Promise<Co
 }
 
 export async function getOrCreateConversation(contactId: number): Promise<Conversation> {
-  const existing = await one<Conversation>('SELECT * FROM conversations WHERE contact_id = $1', [contactId]);
+  const businessId = currentBusinessId();
+  const existing = await one<Conversation>('SELECT * FROM conversations WHERE contact_id = $1 AND business_id = $2', [contactId, businessId]);
   if (existing) return existing;
-  return (await one<Conversation>(
-    'INSERT INTO conversations (business_id, contact_id) VALUES ($1, $2) RETURNING *',
-    [currentBusinessId(), contactId],
-  ))!;
+  // Only for one of this tenant's own contacts.
+  const created = await one<Conversation>(
+    'INSERT INTO conversations (business_id, contact_id) SELECT business_id, id FROM contacts WHERE id = $1 AND business_id = $2 RETURNING *',
+    [contactId, businessId],
+  );
+  if (!created) throw Object.assign(new Error('Contact not found'), { code: 'CONTACT_NOT_FOUND' });
+  return created;
 }
 
 export async function getConversation(id: number): Promise<(Conversation & Contact & { contact_id: number }) | undefined> {
@@ -113,10 +117,13 @@ export async function listConversations() {
 }
 
 export async function listMessages(conversationId: number, limit = 100): Promise<Message[]> {
+  // messages carry no business_id: scope through the conversation, or any
+  // tenant could read any thread by walking conversation ids.
   const rows = await many<Message>(`
-    SELECT * FROM messages WHERE conversation_id = $1
-    ORDER BY timestamp DESC, id DESC LIMIT $2
-  `, [conversationId, limit]);
+    SELECT m.* FROM messages m JOIN conversations c ON c.id = m.conversation_id
+    WHERE m.conversation_id = $1 AND c.business_id = $3
+    ORDER BY m.timestamp DESC, m.id DESC LIMIT $2
+  `, [conversationId, limit, currentBusinessId()]);
   return rows.reverse();
 }
 
@@ -128,7 +135,7 @@ export async function listMessages(conversationId: number, limit = 100): Promise
  * changes it again — only the automatic owner-typed pause resumes on its own.
  */
 export async function setConversationMode(id: number, mode: 'ai' | 'human') {
-  await none('UPDATE conversations SET mode = $1, ai_paused_at = NULL WHERE id = $2', [mode, id]);
+  await none('UPDATE conversations SET mode = $1, ai_paused_at = NULL WHERE id = $2 AND business_id = $3', [mode, id, currentBusinessId()]);
   bus.emitEvent({ type: 'conversation.updated', conversation: await getConversation(id) });
 }
 
@@ -176,6 +183,6 @@ export async function wasSentByAiRecently(conversationId: number, text: string, 
 }
 
 export async function markConversationRead(id: number) {
-  await none('UPDATE conversations SET unread_count = 0 WHERE id = $1', [id]);
+  await none('UPDATE conversations SET unread_count = 0 WHERE id = $1 AND business_id = $2', [id, currentBusinessId()]);
   bus.emitEvent({ type: 'conversation.updated', conversation: await getConversation(id) });
 }

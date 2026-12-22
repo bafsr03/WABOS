@@ -68,6 +68,8 @@ import { getKardex, getRestockInsights, setMinStock } from '../modules/kardex.js
 import { suggestSku, findSkuOwner, type SkuProduct } from '../modules/sku.js';
 import { DocumentError, getDocumentProfile, saveDocumentProfile, getSaleDocument, saveSaleDocument, profileInput, documentInput } from '../modules/documents.js';
 import { isStorageConfigured, uploadProductImage } from '../modules/storage.js';
+import { safeEqual } from '../security/index.js';
+import { role } from '../roles.js';
 import fs from 'node:fs';
 
 /* ---------------------------------------------------------------------------
@@ -105,6 +107,30 @@ function contactRateLimited(ip: string): boolean {
   return false;
 }
 
+/**
+ * The only /api routes reachable without a session. Exact route patterns —
+ * anything not listed here requires a valid bearer token.
+ *   - auth entry points (register/login/google/forgot/reset),
+ *   - webhooks, which authenticate with their own secret or signature,
+ *   - the marketing contact form (tenant-less, rate-limited on its own).
+ */
+const PUBLIC_API_ROUTES = new Set([
+  '/api/auth/register',
+  '/api/auth/login',
+  '/api/auth/google',
+  '/api/auth/forgot',
+  '/api/auth/reset',
+  '/api/webhooks/payment',
+  '/api/webhooks/billing',
+  '/api/public/contact',
+]);
+
+/** Path part of a raw URL, percent-decoded (best effort) — only used for 404s. */
+function decodedPath(url: string): string {
+  const path = url.split('?')[0];
+  try { return decodeURIComponent(path); } catch { return path; }
+}
+
 // Builds the fully-wired Fastify instance WITHOUT binding a port, so tests can
 // drive it via app.inject(). startApi() below is the production entrypoint.
 export async function buildApi() {
@@ -116,9 +142,11 @@ export async function buildApi() {
   await app.register(websocket);
 
   // The whatsapp backend exposes an internal, key-gated surface (send + session
-  // control) that the store backend calls over the Docker network. No-op traffic
-  // in ROLE=all (the store code takes the local path instead).
-  if (runsWhatsapp) registerInternalRoutes(app);
+  // control) that the store backend calls over the Docker network. Only the
+  // split whatsapp role needs it: in ROLE=all the store code takes the local
+  // path, so mounting it there would only add an unused way to send WhatsApp
+  // messages from any tenant's number.
+  if (role === 'whatsapp') registerInternalRoutes(app);
 
   // Parse JSON as usual but keep the raw bytes on the request — the billing
   // webhook needs the exact payload to verify its signature.
@@ -137,24 +165,26 @@ export async function buildApi() {
   // calling Fastify's `done` INSIDE runWithBusiness makes the whole downstream
   // request (all route handlers) inherit the AsyncLocalStorage context. (enterWith
   // from an async hook does NOT propagate to the handler.)
+  //
+  // The decision is made on the MATCHED ROUTE PATTERN, never on the raw URL.
+  // The router percent-decodes paths, so `/%61pi/products` runs the
+  // `/api/products` handler while `req.url` does not start with `/api/` — a
+  // raw-URL prefix check skipped authentication for it entirely (and the
+  // handler then ran as the default business). Unmatched URLs have no route
+  // pattern; under /api they still answer 401 to anonymous callers (so the
+  // route list can't be probed), then Fastify's 404 once authenticated.
   app.addHook('onRequest', (req, reply, done) => {
-    const url = req.url;
-    if (!url.startsWith('/api/')) return done();
-    // Webhooks authenticate with their own per-business secret; register/login
-    // are the unauthenticated entry points.
-    if (url.startsWith('/api/webhooks/')) return done();
-    // /api/public/* is the deliberately unauthenticated namespace (marketing
-    // contact form). Handlers there are tenant-less and rate-limited on their own.
-    if (url.startsWith('/api/public/')) return done();
-    if (url.startsWith('/api/auth/register') || url.startsWith('/api/auth/login') || url.startsWith('/api/auth/google')
-        || url.startsWith('/api/auth/forgot') || url.startsWith('/api/auth/reset')) return done();
+    const route = req.routeOptions?.url ?? (decodedPath(req.url).startsWith('/api/') ? '/api/*unmatched' : '');
+    if (!route.startsWith('/api/')) return done(); // /ws and /internal/* authenticate themselves
+    if (PUBLIC_API_ROUTES.has(route)) return done();
 
     const header = req.headers.authorization ?? '';
-    const token = header.startsWith('Bearer ') ? header.slice(7) : '';
+    const token = header.startsWith('Bearer ') ? header.slice(7).trim() : '';
 
     // Legacy bypass: the static dashboard token maps to the original business
-    // (STAND 120), so its existing session keeps working post-cutover.
-    if (token && token === config.dashboardToken) {
+    // (STAND 120), so its existing session keeps working post-cutover. An unset
+    // DASHBOARD_TOKEN disables it (safeEqual never matches an empty secret).
+    if (safeEqual(token, config.dashboardToken)) {
       return runWithBusiness(DEFAULT_BUSINESS_ID, done);
     }
 
@@ -413,7 +443,8 @@ ${body.telefono ? `<tr><td><b>Teléfono</b></td><td>${esc(body.telefono)}</td></
     // Resolve the socket's business: legacy token → STAND 120, else a user JWT
     // scoped to the requested workspace (membership enforced) or their first one.
     let businessId: number | null = null;
-    if (token === config.dashboardToken) businessId = DEFAULT_BUSINESS_ID;
+    // safeEqual: an empty ?token= must never match an unset DASHBOARD_TOKEN.
+    if (safeEqual(token, config.dashboardToken)) businessId = DEFAULT_BUSINESS_ID;
     else {
       const uid = token ? await verifyToken(token) : null;
       if (uid) businessId = await resolveBusinessForUser(uid, requested);

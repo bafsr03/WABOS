@@ -56,6 +56,12 @@ export default function SettingsPage() {
     return TABS.some((x) => x.id === t) ? (t as TabId) : 'ia';
   });
   const toast = useToast();
+  // Facturas (Cuadra) is a B2B integration for a single partner; an ordinary
+  // shop has no use for it and would only be confused by it. The tab shows once
+  // the business has it configured, or when opened through the
+  // /settings?tab=facturas link used to set it up.
+  const [cuadraLink] = useState(() => typeof window !== 'undefined'
+    && new URLSearchParams(window.location.search).get('tab') === 'facturas');
 
   const load = useCallback(() => {
     api<Record<string, any>>('/api/settings').then((s) => {
@@ -104,6 +110,8 @@ export default function SettingsPage() {
   }
 
   const aiEnabled = settings.ai_enabled !== '0';
+  const showCuadra = cuadraLink || settings.cuadra_intake_enabled === '1' || Boolean(settings.cuadra_intake_url);
+  const visibleTabs = TABS.filter((t) => t.id !== 'facturas' || showCuadra);
 
   return (
     <Shell>
@@ -116,7 +124,7 @@ export default function SettingsPage() {
         {/* Segmented tabs */}
         <div className="-mx-1 overflow-x-auto px-1 pb-1">
           <div className="flex w-max items-center gap-1 rounded-xl border border-border bg-surface-2 p-1">
-            {TABS.map((t) => {
+            {visibleTabs.map((t) => {
               const Icon = t.icon;
               const active = tab === t.id;
               return (
@@ -437,7 +445,7 @@ export default function SettingsPage() {
         )}
 
         {/* ── Facturas (Cuadra intake) ── */}
-        {tab === 'facturas' && (
+        {tab === 'facturas' && showCuadra && (
         <div className="page-fill space-y-5 fade-up">
         <form onSubmit={save}>
           <SectionCard title="Recepción de facturas (Cuadra)"

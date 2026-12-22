@@ -64,6 +64,15 @@ describe('search_catalog stock filter', () => {
     const out = await tools.executeTool('search_catalog', { query: 'polo' }, ctx);
     expect(out).toContain(`#${p.id} Polo rojo`);
   });
+
+  // The model repeats the label it is given; customers in Peru read "S/", not "PEN".
+  it('labels soles as S/', async () => {
+    await db.none(`INSERT INTO products (business_id, name, price, active, currency) VALUES (1, 'Gorra negra', 25, 1, 'PEN')`);
+    const ctx = await ctxFor('51999000005@s.whatsapp.net');
+    const out = await tools.executeTool('search_catalog', { query: 'gorra' }, ctx);
+    expect(out).toContain('Gorra negra: S/ 25.00');
+    expect(out).not.toContain('PEN');
+  });
 });
 
 describe('search_catalog matching', () => {

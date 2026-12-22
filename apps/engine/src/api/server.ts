@@ -49,7 +49,7 @@ import { getPaymentSettings } from '../modules/charges.js';
 import { featureFlags, getPlanTier, isFeatureEnabled, assertWithinLimit, getAiUsage } from '../modules/entitlements.js';
 import { isAdminUser, getAdminOverview } from '../modules/admin.js';
 import { createCheckoutSession, createPortalSession, handleWebhook, isBillingAvailable, changePlan, cancelSubscription, resumeSubscription, syncSubscriptionFromProvider } from '../modules/billing/index.js';
-import { startAgentTest, sendTestMessage, deleteTestConversation, sendTestReceipt, injectTestNotification, simulateOwnerReply, NOT_A_TEST } from '../modules/agent-testing.js';
+import { startAgentTest, sendTestMessage, deleteTestConversation, sendTestReceipt, injectTestNotification, simulateOwnerReply, NOT_A_TEST, AI_UNAVAILABLE, AI_FAILED } from '../modules/agent-testing.js';
 import {
   createStyleAnalysis, getStyleAnalysis, getLatestStyleAnalysis,
   hasActiveStyleAnalysis, applyStyleProfile,
@@ -607,7 +607,10 @@ ${body.telefono ? `<tr><td><b>Teléfono</b></td><td>${esc(body.telefono)}</td></
     const id = Number((req.params as any).id);
     const body = z.object({ text: z.string().min(1) }).parse(req.body);
     const result = await sendTestMessage(id, body.text);
-    if (!result.ok) return reply.code(result.error === NOT_A_TEST ? 400 : 404).send({ error: result.error });
+    if (!result.ok) {
+      const code = result.error === NOT_A_TEST ? 400 : result.error === AI_UNAVAILABLE ? 503 : result.error === AI_FAILED ? 502 : 404;
+      return reply.code(code).send({ error: result.error });
+    }
     return { ok: true };
   });
 

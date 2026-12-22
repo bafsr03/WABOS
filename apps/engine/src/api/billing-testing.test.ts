@@ -108,9 +108,11 @@ describe('agent testing', () => {
     const contacts = (await app.inject({ method: 'GET', url: '/api/contacts', headers: legacy })).json();
     expect(contacts.some((c: any) => c.jid?.endsWith('@wabos.test'))).toBe(false);
 
-    // Sending a test message inserts the inbound turn (AI is unavailable in tests).
+    // Sending a test message inserts the inbound turn. AI is unavailable in tests,
+    // so instead of a silent {ok:true} the owner gets told why nobody answers.
     const sent = await app.inject({ method: 'POST', url: `/api/conversations/${conversationId}/test-messages`, headers: legacy, payload: { text: 'Hola, ¿tienen stock?' } });
-    expect(sent.statusCode).toBe(200);
+    expect(sent.statusCode).toBe(503);
+    expect(sent.json().error).toMatch(/IA no está disponible/);
     const msgs = (await app.inject({ method: 'GET', url: `/api/conversations/${conversationId}/messages`, headers: legacy })).json();
     expect(msgs.messages.some((m: any) => m.direction === 'in' && m.text.includes('stock'))).toBe(true);
 

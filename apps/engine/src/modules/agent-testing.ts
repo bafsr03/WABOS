@@ -8,7 +8,8 @@ import { insertNotification } from './payment-notifications.js';
 import { storeMedia } from '../wa/media.js';
 import { enqueueJob, pokePoller } from '../jobs/queue.js';
 import { rekickPendingReceipts } from '../workers/receipt-verifier.js';
-import { runAiEmployee, type ReplyDeliverer } from '../ai/employee.js';
+import { runAiEmployee, isAiAvailable, type ReplyDeliverer } from '../ai/employee.js';
+import { logger } from '../logger.js';
 
 // Agent testing. A business can exercise an agent from the Inbox against a
 // flagged, non-deliverable "test contact" that never touches real WhatsApp,
@@ -25,6 +26,11 @@ const testDeliver: ReplyDeliverer = async (conversationId, text) => {
 // Returned when a bench action targets a real customer thread. The API maps
 // it to a 400 (vs 404 for a missing thread), so it is compared, not just shown.
 export const NOT_A_TEST = 'Esta conversación no es de prueba';
+
+// Without these the bench used to answer {ok:true} and then nothing ever came
+// back — an owner testing their agent saw silence and no reason for it.
+export const AI_UNAVAILABLE = 'La IA no está disponible en este momento, así que el agente no puede responder. (Falta configurar ANTHROPIC_API_KEY en el servidor.)';
+export const AI_FAILED = 'El agente no pudo responder ahora: falló la conexión con la IA. Intenta de nuevo en un momento.';
 
 // Synthetic jid so a test contact can never collide with a real WhatsApp jid and
 // is obviously non-deliverable. One per agent, per business.
@@ -67,8 +73,15 @@ export async function sendTestMessage(conversationId: number, text: string): Pro
   if (!convo) return { ok: false, error: 'Conversación no encontrada' };
   if ((convo as any).is_test !== 1) return { ok: false, error: NOT_A_TEST };
 
+  // Stored first either way, so the owner sees what they typed above the error.
   await insertMessage({ conversationId, direction: 'in', text });
-  await runAiEmployee(conversationId, 0, testDeliver);
+  if (!isAiAvailable()) return { ok: false, error: AI_UNAVAILABLE };
+  try {
+    await runAiEmployee(conversationId, 0, testDeliver);
+  } catch (err) {
+    logger.error({ err, conversationId }, 'test agent reply failed');
+    return { ok: false, error: AI_FAILED };
+  }
   return { ok: true };
 }
 

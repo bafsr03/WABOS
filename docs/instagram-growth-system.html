@@ -1,0 +1,665 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WABOS &mdash; Sistema de Instagram</title>
+<style>
+:root{--wa:#25d366;--wa-dark:#128c7e;--ink:#0f172a;--muted:#64748b;--line:#e2e8f0;--bg:#f8fafc;--card:#fff}
+*{box-sizing:border-box}
+body{margin:0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:var(--ink);background:var(--bg);line-height:1.7}
+a{color:var(--wa-dark)}
+.topbar{position:sticky;top:0;z-index:20;background:#0f172a;color:#fff;display:flex;align-items:center;gap:18px;padding:10px 20px;flex-wrap:wrap}
+.topbar .brand{font-weight:800;font-size:17px}.topbar .brand span{color:var(--wa)}
+.topbar a{color:#cbd5e1;font-size:13.5px;text-decoration:none}.topbar a:hover,.topbar a.active{color:#fff}
+.hero{background:linear-gradient(135deg,#0f172a,#b45309);color:#fff;padding:44px 24px}
+.hero .wrap{max-width:1000px;margin:0 auto}.hero h1{margin:0;font-size:32px}.hero p{margin:10px 0 0;color:#fde68a;max-width:760px}
+.layout{max-width:1000px;margin:0 auto;display:grid;grid-template-columns:230px 1fr;gap:36px;padding:32px 24px}
+nav.toc{position:sticky;top:64px;align-self:start;font-size:13.5px;max-height:calc(100vh - 90px);overflow:auto}
+nav.toc a{display:block;color:var(--muted);text-decoration:none;padding:4px 0 4px 10px;border-left:2px solid transparent}nav.toc a:hover{color:var(--ink)}
+main{min-width:0}
+main h2{font-size:23px;margin:38px 0 10px;padding-top:8px;border-top:1px solid var(--line)}main h2:first-child{border-top:0;margin-top:0}
+main h3{font-size:17px;margin:22px 0 6px}
+p,li{font-size:15px}
+code{background:#eef2f7;padding:2px 6px;border-radius:5px;font-size:13px;font-family:ui-monospace,Menlo,monospace}
+table{border-collapse:collapse;width:100%;margin:14px 0;font-size:14px}
+th,td{border:1px solid var(--line);padding:9px 12px;text-align:left;vertical-align:top}th{background:#f1f5f9}
+.callout{border-left:4px solid var(--wa);background:#f0fdf4;padding:12px 16px;border-radius:8px;margin:16px 0;font-size:14.5px}
+.callout.warn{border-color:#f59e0b;background:#fffbeb}
+.callout.gold{border-color:#b45309;background:#fffbeb}
+.chat{background:#e5ddd5;border-radius:14px;padding:14px;margin:14px 0;max-width:460px}
+.b{max-width:80%;padding:8px 12px;border-radius:12px;margin:6px 0;font-size:14px;line-height:1.5;box-shadow:0 1px 1px rgba(0,0,0,.08)}
+.b.in{background:#fff}
+.b.out{background:#dcf8c6;margin-left:auto}
+.obj{border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin:12px 0;background:var(--card)}
+.obj .q{font-weight:700;color:#b45309}
+.obj .a{margin-top:4px}
+footer{border-top:1px solid var(--line);padding:26px 24px;text-align:center;color:var(--muted);font-size:13px;max-width:1000px;margin:0 auto}
+@media(max-width:840px){.layout{grid-template-columns:1fr}nav.toc{display:none}}
+@media print{.topbar,nav.toc{display:none}.layout{display:block}}
+</style>
+<style>
+.hero{background:linear-gradient(135deg,#0f172a,#4338ca)}
+.hero p{color:#c7d2fe}
+.callout.brand{border-color:#5b4bff;background:#f5f3ff}
+.step{border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin:12px 0;background:var(--card)}
+.step .n{display:inline-block;background:#4338ca;color:#fff;font-weight:700;font-size:12px;border-radius:999px;padding:2px 9px;margin-right:8px}
+.no li{margin:6px 0}
+.kpi{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin:16px 0}
+.kpi div{border:1px solid var(--line);border-radius:12px;padding:12px 14px;background:var(--card)}
+.kpi b{display:block;font-size:22px;color:#4338ca}
+.kpi span{font-size:13px;color:var(--muted)}
+.done{color:#15803d;font-weight:700}
+.hero{background:linear-gradient(135deg,#0f172a,#7c3aed)}
+.hero p{color:#e9d5ff}
+.pill{display:inline-block;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;padding:2px 8px;border-radius:999px;background:#ede9fe;color:#6d28d9;margin-right:6px}
+.pill.p1{background:#fee2e2;color:#b91c1c}.pill.p2{background:#dcfce7;color:#15803d}
+.pill.p3{background:#fef3c7;color:#b45309}.pill.p4{background:#e0f2fe;color:#0369a1}
+.pill.p5{background:#f3e8ff;color:#7c3aed}
+table.tight td,table.tight th{padding:6px 9px;font-size:13.5px}
+table.tight td:first-child{color:var(--muted);font-variant-numeric:tabular-nums;width:38px}
+.cols{columns:2;column-gap:28px}
+.cols ol{margin:0;padding-left:22px}
+.cols li{break-inside:avoid;margin:4px 0;font-size:14px}
+@media(max-width:700px){.cols{columns:1}}
+.hooks h3{margin-top:20px}
+.scroll{overflow-x:auto}
+.beat{font-variant-numeric:tabular-nums;color:var(--muted);white-space:nowrap}
+.agent{border:1px solid var(--line);border-radius:12px;padding:12px 16px;margin:10px 0;background:var(--card)}
+.agent code{background:#ede9fe;color:#5b21b6;font-weight:600}
+</style>
+</head>
+<body>
+<div class="topbar">
+  <span class="brand">WAB<span>OS</span></span>
+  <a href="index.html">Inicio</a><a href="user-manual.html">Usuario</a><a href="owner-manual.html">Propietario</a>
+  <a href="developer-manual.html">Desarrollador</a><a href="salesman-manual.html">Vendedor</a><a href="pricing.html">Precios</a>
+  <a href="gtm-strategy.html">Estrategia</a><a href="instagram-growth-system.html" class="active">Instagram</a><a href="v2-roadmap.html">v2</a>
+</div>
+<div class="hero"><div class="wrap">
+  <h1>📱 El sistema de Instagram</h1>
+  <p>Los siete prompts de crecimiento, rellenados con lo real de WABOS y ejecutados de verdad: estrategia, 100 ideas, 100 ganchos, 5 Reels guionados plano a plano, la m&aacute;quina de distribuci&oacute;n, el motor de remezcla y el tablero semanal. M&aacute;s cinco agentes que lo mantienen vivo.</p>
+</div></div>
+<div class="layout">
+<nav class="toc">
+  <a href="#blancos">1. Los blancos, llenos</a>
+  <a href="#estrategia">2. La estrategia</a>
+  <a href="#pilares">3. Pilares y formatos</a>
+  <a href="#cadencia">4. Cadencia y psicolog&iacute;a</a>
+  <a href="#ideas">5. Las 100 ideas</a>
+  <a href="#ganchos">6. Los 100 ganchos</a>
+  <a href="#reels">7. Los 5 Reels</a>
+  <a href="#distribucion">8. Distribuci&oacute;n</a>
+  <a href="#remix">9. Motor de remezcla</a>
+  <a href="#mando">10. Centro de mando</a>
+  <a href="#agentes">11. Los agentes</a>
+  <a href="#tuyo">12. Lo que haces t&uacute;</a>
+</nav>
+<main>
+
+<div class="callout brand"><b>Esto no es una estrategia nueva.</b> Es la <b>Fase 2</b> de <a href="gtm-strategy.html">la estrategia de crecimiento</a> &mdash; contenido &mdash; ejecutada en detalle, m&aacute;s el motor de prospecci&oacute;n de la Fase 1: los DMs salen de la misma cuenta. El gancho, el posicionamiento y los dos rubros ya estaban decididos ah&iacute;; aqu&iacute; se ejecutan, no se vuelven a discutir.</div>
+
+<h2 id="blancos">1. Los espacios en blanco, llenos</h2>
+<p>El pack de prompts pide ocho variables a ciegas. Estas son, con su origen. Viven en <code>content/instagram/brief.md</code> y ning&uacute;n agente inventa un valor que est&eacute; ah&iacute;.</p>
+
+<table>
+<tr><th style="width:150px">Variable</th><th>Valor</th></tr>
+<tr><td><code>[NICHE]</code></td><td>Software de WhatsApp para micronegocios peruanos que venden por chat y cobran por Yape/Plin. Categor&iacute;a honesta: <b>empleado de IA para WhatsApp</b>, no &laquo;CRM&raquo; ni &laquo;chatbot&raquo;.</td></tr>
+<tr><td><code>[TARGET&nbsp;AUDIENCE]</code></td><td>Due&ntilde;o/a de un negocio de 1&ndash;5 personas en Per&uacute;. Vende por WhatsApp e Instagram, cobra por Yape, <b>contesta &eacute;l mismo</b> incluso a las 11 de la noche, factura S/3,000&ndash;S/40,000 al mes. Ya perdi&oacute; una venta por contestar tarde. No compra software: compra dejar de estar amarrado al celular.</td></tr>
+<tr><td><code>[CURRENT&nbsp;ACCOUNT]</code></td><td><b>@wabos</b>, nueva, cero seguidores, <b>faceless</b>. <b>STAND 120</b> aporta la prueba real (capturas, pedidos, caja) y repostea. La cuenta personal del fundador queda como palanca futura, no se abre hoy.</td></tr>
+<tr><td><code>[OFFER]</code></td><td>Empleado IA que contesta 24/7 con tu cat&aacute;logo, verifica los Yapes contra la notificaci&oacute;n real de tu celular, y lleva caja, inventario y punto de venta. <b>S/29 &middot; S/69 &middot; S/139</b>, plan gratis sin tarjeta. Oferta fundadora (primeros 20): 3 meses gratis y luego 50% de por vida.</td></tr>
+<tr><td><code>[GOAL]</code></td><td><b>No son seguidores.</b> 25 negocios pagando y S/2,200 de MRR al d&iacute;a 90, con Instagram como el canal que llena el n&uacute;mero demo. Que <code>bySource['instagram']</code> sea la fuente #1 de registros.</td></tr>
+<tr><td><code>[NUMBER]</code></td><td><b>5 piezas por semana</b> grabadas en una sola tanda de ~2 h: 3 Reels + 1 carrusel + 1 remix del ganador. M&aacute;s 2&ndash;4 Historias diarias.</td></tr>
+<tr><td><code>[CONTENT&nbsp;IDEA]</code></td><td>La siguiente fila con estado <code>idea</code> en <code>ideas.md</code>.</td></tr>
+<tr><td><code>[POST&nbsp;+&nbsp;METRICS]</code></td><td>La fila ganadora de la semana en <code>metrics.csv</code>.</td></tr>
+</table>
+
+<div class="callout warn"><b>Precios verificados contra el c&oacute;digo.</b> Los n&uacute;meros de <code>[OFFER]</code> salen de <code>apps/web/lib/plans.ts</code>, que es la &uacute;nica fuente de verdad de lo que se anuncia. Si cambian ah&iacute;, cambian aqu&iacute;.</div>
+
+<h2 id="estrategia">2. La estrategia</h2>
+
+<h3>Posicionamiento</h3>
+<p>La frase paraguas no se toca: <b>tu empleado m&aacute;s inteligente</b>, comparado contra <i>contratar a una persona</i> (S/1,500 al mes), nunca contra otro software. Ese marco es la raz&oacute;n por la que S/69 suena barato.</p>
+<p>Pero no se entra por ah&iacute;. Se entra por un filo:</p>
+
+<table>
+<tr><th style="width:280px">Pieza</th><th>Funci&oacute;n</th></tr>
+<tr><td>&laquo;Que no te metan un Yape falso&raquo;</td><td><b>Detiene el scroll.</b> Es p&eacute;rdida, no ganancia. Es peruano hasta la m&eacute;dula. Ning&uacute;n competidor extranjero lo puede copiar.</td></tr>
+<tr><td>&laquo;Tu empleado m&aacute;s inteligente&raquo;</td><td><b>Cierra la venta.</b> Se revela en la demo, en el perfil y en el DM &mdash; no en el gancho.</td></tr>
+</table>
+
+<p>Por qu&eacute; no se entra por &laquo;todo en uno&raquo;: inbox + IA + POS + caja + inventario + campa&ntilde;as + anal&iacute;tica, dicho por una marca desconocida, se lee como humo. Se entra por un filo y el resto se descubre.</p>
+
+<div class="callout brand"><b>En una l&iacute;nea:</b> para el peruano que vende por WhatsApp y cobra por Yape, WABOS es el empleado que contesta al toque y revisa cada pago &mdash; por menos de lo que cuesta un d&iacute;a de sueldo.</div>
+
+<h3>La tesis faceless</h3>
+<p>No tener cara suele costar conversi&oacute;n. Aqu&iacute; no, y la raz&oacute;n es concreta: <b>el producto es el mejor b-roll que existe</b>. Una conversaci&oacute;n real de WhatsApp donde la IA contesta en tres segundos a las 3 de la ma&ntilde;ana, y una captura de Yape al lado de la notificaci&oacute;n real que no cuadra. Eso se graba apuntando el celular a una pantalla: no necesita edici&oacute;n, ni locuci&oacute;n, ni presentador &mdash; y es <b>m&aacute;s cre&iacute;ble que una cara hablando</b>, porque es evidencia.</p>
+
+<h2 id="pilares">3. Los 5 pilares y los 4 formatos</h2>
+<p>Cada pieza pertenece a <b>un</b> pilar. La mezcla semanal es 2&middot;1&middot;1&middot;&frac12;&middot;&frac12;.</p>
+
+<table>
+<tr><th>Pilar</th><th>Qu&eacute; hace</th><th>Formato</th><th>% semanal</th></tr>
+<tr><td><span class="pill p1">P1</span> Yape falso / defensa del dinero</td><td>Alcance fr&iacute;o. Es el que viaja fuera de tu audiencia.</td><td>B</td><td><b>40%</b></td></tr>
+<tr><td><span class="pill p2">P2</span> La IA contestando de verdad</td><td>Prueba de producto. Convierte al que ya se detuvo.</td><td>A</td><td>20%</td></tr>
+<tr><td><span class="pill p3">P3</span> N&uacute;meros del negocio</td><td>Autoridad. M&aacute;rgenes, caja, inventario muerto.</td><td>C</td><td>20%</td></tr>
+<tr><td><span class="pill p4">P4</span> La vida del que atiende solo</td><td>Identificaci&oacute;n. Las 11pm, el &laquo;hola, precio?&raquo;, el domingo.</td><td>D</td><td>10%</td></tr>
+<tr><td><span class="pill p5">P5</span> Producto y clientes reales</td><td>Confianza. Casos con nombre y cifras verificables.</td><td>D</td><td>10%</td></tr>
+</table>
+
+<p><b>Regla de mezcla:</b> si P1 no llega al 40% en una semana, el alcance cae. Si P2 baja de 20%, sube el alcance y baja la conversi&oacute;n. El analista vigila exactamente eso.</p>
+
+<h3>Los 4 formatos, todos sin c&aacute;mara</h3>
+<table>
+<tr><th style="width:150px">Formato</th><th>C&oacute;mo se graba</th><th>Para qu&eacute;</th></tr>
+<tr><td><b>A &middot; Chat en vivo</b></td><td>Celular grabando la pantalla mientras se le escribe <b>al n&uacute;mero demo real</b>. Sin actuaci&oacute;n: la IA contesta sola.</td><td>Es la prueba</td></tr>
+<tr><td><b>B &middot; Forense de Yape</b></td><td>Captura del comprobante al lado de la notificaci&oacute;n real. Zoom al dato que no cuadra.</td><td>Es el que viaja</td></tr>
+<tr><td><b>C &middot; Revelaci&oacute;n de n&uacute;meros</b></td><td>Grabaci&oacute;n de pantalla del dashboard: caja, margen, producto que no rota. Datos reales de STAND 120.</td><td>Es la autoridad</td></tr>
+<tr><td><b>D &middot; Carrusel</b></td><td>Cero grabaci&oacute;n. Texto grande sobre fondo de marca. 6&ndash;8 l&aacute;minas.</td><td>Es el que se guarda</td></tr>
+</table>
+
+<div class="callout warn"><b>Honestidad de formato.</b> En A y C se graba producto real con datos reales. Si alguna vez hay que usar datos de ejemplo o acelerar algo para el video, <b>la pieza lo dice en pantalla</b>. Nunca se maquilla una cifra.</div>
+
+<h2 id="cadencia">4. Cadencia y psicolog&iacute;a de la audiencia</h2>
+
+<table>
+<tr><th style="width:110px">D&iacute;a</th><th>Qu&eacute; sale</th></tr>
+<tr><td>Lunes</td><td>Reel <span class="pill p1">P1</span> Yape falso &mdash; el d&iacute;a de mayor alcance fr&iacute;o</td></tr>
+<tr><td>Martes</td><td>Carrusel <span class="pill p4">P4</span></td></tr>
+<tr><td>Mi&eacute;rcoles</td><td>Reel <span class="pill p2">P2</span> chat en vivo</td></tr>
+<tr><td>Jueves</td><td>&mdash; d&iacute;a de distribuci&oacute;n pura</td></tr>
+<tr><td>Viernes</td><td>Reel <span class="pill p3">P3</span> n&uacute;meros</td></tr>
+<tr><td>S&aacute;bado</td><td><b>Tanda de grabaci&oacute;n (~2 h)</b> + remix del ganador</td></tr>
+<tr><td>Domingo</td><td>Solo Historias. Descanso de feed.</td></tr>
+</table>
+
+<h3>Siete cosas que hay que entender de este p&uacute;blico</h3>
+<ol class="no">
+<li><b>La p&eacute;rdida pesa m&aacute;s que la ganancia.</b> &laquo;Te pueden meter un Yape falso&raquo; mueve el triple que &laquo;vende m&aacute;s&raquo;. Por eso P1 es el 40%.</li>
+<li><b>Desconf&iacute;a del software.</b> Ya lo estafaron con una &laquo;p&aacute;gina web&raquo; o un &laquo;community manager&raquo;. La &uacute;nica moneda es la demostraci&oacute;n.</li>
+<li><b>No lee, mira.</b> El texto tiene que entenderse sin audio y con el celular a un brazo.</li>
+<li><b>Se identifica con el cansancio, no con el &eacute;xito.</b> &laquo;Dej&eacute; de contestar a las 11pm&raquo; conecta; &laquo;escala tu negocio&raquo; no significa nada.</li>
+<li><b>Le importa el n&uacute;mero, no la funci&oacute;n.</b> No quiere &laquo;anal&iacute;tica&raquo;: quiere saber cu&aacute;nto gan&oacute; hoy.</li>
+<li><b>El precio se compara contra un sueldo</b>, no contra otra app. Hay que ponerlo en esos t&eacute;rminos cada vez.</li>
+<li><b>Compra por WhatsApp</b>, no por formulario. El CTA que funciona es &laquo;escr&iacute;bele t&uacute; mismo&raquo;, no &laquo;reg&iacute;strate&raquo;.</li>
+</ol>
+<h2 id="ideas">5. Las 100 ideas</h2>
+<p>Prompt 2 ejecutado. Backlog vivo en <code>content/instagram/ideas.md</code>, con estado <code>idea &rarr; guionado &rarr; publicado</code>. El motor de contenido lo rellena sin repetir nada de lo que ya est&aacute; aqu&iacute;.</p>
+<p><b>Formato:</b> <code>A</code> chat en vivo &middot; <code>B</code> forense de Yape &middot; <code>C</code> revelaci&oacute;n de n&uacute;meros &middot; <code>D</code> carrusel. <b>CTA:</b> <code>D</code> escr&iacute;bele al n&uacute;mero demo &middot; <code>G</code> gu&aacute;rdalo &middot; <code>C</code> comenta YAPE &middot; <code>S</code> comp&aacute;rtelo &middot; <code>P</code> precio.</p>
+<h3>Ángulo 1 · Educativo (16)</h3>
+<div class="scroll"><table class="tight"><tr><th>#</th><th>Pilar</th><th>Idea</th><th>Gancho</th><th>Fmt</th><th>Payoff</th><th>CTA</th></tr>
+<tr><td>1</td><td><span class="pill p1">P1</span></td><td>Los 5 datos que hay que mirar en una captura de Yape</td><td>«El 90% solo mira el monto. Ahí te agarran.»</td><td><b>B</b></td><td>Monto, hora, número de operación, nombre completo, y que la notificación exista</td><td>G</td></tr>
+<tr><td>2</td><td><span class="pill p1">P1</span></td><td>Por qué la hora de la captura es lo primero que se revisa</td><td>«Si la captura dice 3:14 y tu celular no sonó a las 3:14, no te pagaron.»</td><td><b>B</b></td><td>La captura se falsifica; la notificación de tu banco no</td><td>G</td></tr>
+<tr><td>3</td><td><span class="pill p1">P1</span></td><td>El número de operación repetido</td><td>«Le mandaron la misma captura a tres tiendas el mismo día.»</td><td><b>B</b></td><td>El número de operación es único: si se repite, ya se usó</td><td>S</td></tr>
+<tr><td>4</td><td><span class="pill p1">P1</span></td><td>Cómo se ve un Yape falso hecho con app de edición</td><td>«Esto se hace en 40 segundos con una app gratis.»</td><td><b>B</b></td><td>Fuente, alineación, sombra del monto</td><td>G</td></tr>
+<tr><td>5</td><td><span class="pill p1">P1</span></td><td>Qué hacer en los 60 segundos después de recibir una captura sospechosa</td><td>«No devuelvas el producto todavía. Haz esto primero.»</td><td><b>D</b></td><td>Abrir la app, buscar la notificación, no el saldo</td><td>G</td></tr>
+<tr><td>6</td><td><span class="pill p1">P1</span></td><td>Yape vs Plin: qué cambia al verificar</td><td>«Las dos se falsifican igual. Se revisan distinto.»</td><td><b>B</b></td><td>Dónde vive la notificación en cada una</td><td>G</td></tr>
+<tr><td>7</td><td><span class="pill p2">P2</span></td><td>Qué es realmente un «empleado IA» y qué no es</td><td>«No es un menú de opciones. Presiona 1 ya murió.»</td><td><b>A</b></td><td>Contesta con tu catálogo, en tus palabras</td><td>D</td></tr>
+<tr><td>8</td><td><span class="pill p2">P2</span></td><td>Cómo se le enseña el catálogo a la IA en 5 minutos</td><td>«Sube tu Excel. Eso es todo.»</td><td><b>A</b></td><td>Importación CSV, 1,000 productos en el plan de S/69</td><td>D</td></tr>
+<tr><td>9</td><td><span class="pill p3">P3</span></td><td>Margen vs venta: la diferencia que quiebra negocios</td><td>«Vendiste S/4,000 y no tienes plata. Te explico por qué.»</td><td><b>C</b></td><td>Venta bruta ≠ ganancia; el costo entra en la recepción</td><td>G</td></tr>
+<tr><td>10</td><td><span class="pill p3">P3</span></td><td>Cómo saber qué producto no rota</td><td>«Tienes plata muerta en el estante y no la ves.»</td><td><b>C</b></td><td>Inventario por rotación, no por cantidad</td><td>G</td></tr>
+<tr><td>11</td><td><span class="pill p3">P3</span></td><td>Apertura y cierre de caja: por qué no cuadra tu efectivo</td><td>«Si no abres caja, el descuadre no aparece: se lo come el día.»</td><td><b>C</b></td><td>Apertura, movimientos, cierre, diferencia</td><td>G</td></tr>
+<tr><td>12</td><td><span class="pill p4">P4</span></td><td>Cómo dejar de escribir el mismo precio 40 veces al día</td><td>«Contaste mal: son 40, no 10.»</td><td><b>A</b></td><td>Catálogo + respuestas automáticas con tu tono</td><td>D</td></tr>
+<tr><td>13</td><td><span class="pill p4">P4</span></td><td>Qué preguntarle a un cliente antes de mandar un delivery</td><td>«Dirección sin referencia = motorizado perdido = tu problema.»</td><td><b>D</b></td><td>Dirección y referencia son dos campos distintos</td><td>G</td></tr>
+<tr><td>14</td><td><span class="pill p5">P5</span></td><td>Qué pasa cuando tú contestas y la IA también</td><td>«Se pisan. O se pisaban.»</td><td><b>A</b></td><td>La IA se calla cuando tú escribes, y vuelve sola a los 60 min</td><td>D</td></tr>
+<tr><td>15</td><td><span class="pill p5">P5</span></td><td>Cómo se conecta WhatsApp sin cambiar de número</td><td>«Es el mismo número. No pierdes ningún chat.»</td><td><b>A</b></td><td>Escaneas un QR, listo</td><td>D</td></tr>
+<tr><td>16</td><td><span class="pill p1">P1</span></td><td>Las tres excusas del que te mete un Yape falso</td><td>«‘Ya te llegó, es que el banco demora’ — no, no demora.»</td><td><b>D</b></td><td>Yape es instantáneo; la demora es la mentira</td><td>S</td></tr>
+</table></div>
+<h3>Ángulo 2 · Entretenido (12)</h3>
+<div class="scroll"><table class="tight"><tr><th>#</th><th>Pilar</th><th>Idea</th><th>Gancho</th><th>Fmt</th><th>Payoff</th><th>CTA</th></tr>
+<tr><td>17</td><td><span class="pill p1">P1</span></td><td>Ranking de los Yapes falsos más descarados</td><td>«Puesto 1: le cambió hasta el nombre del banco.»</td><td><b>B</b></td><td>Tres capturas, tres errores</td><td>S</td></tr>
+<tr><td>18</td><td><span class="pill p2">P2</span></td><td>Le escribo al bot a las 3 de la mañana</td><td>«3:04 a.m. A ver si contesta.»</td><td><b>A</b></td><td>Contesta en 3 segundos</td><td>D</td></tr>
+<tr><td>19</td><td><span class="pill p2">P2</span></td><td>Le mando 10 mensajes seguidos como cliente ansioso</td><td>«‘Hola’ ‘hola’ ‘está?’ ‘hooola’ — así escriben.»</td><td><b>A</b></td><td>Junta todo y contesta una vez, bien</td><td>D</td></tr>
+<tr><td>20</td><td><span class="pill p2">P2</span></td><td>Intento hacer que el bot me regale el producto</td><td>«Le dije que era el dueño. Miren qué pasó.»</td><td><b>A</b></td><td>No inventa descuentos que no existen</td><td>D</td></tr>
+<tr><td>21</td><td><span class="pill p2">P2</span></td><td>Le escribo en jerga peruana a ver si entiende</td><td>«‘Causa, cuánto está la chimbita?’»</td><td><b>A</b></td><td>Entiende y responde igual de suelto</td><td>D</td></tr>
+<tr><td>22</td><td><span class="pill p4">P4</span></td><td>El dueño de tienda a las 11 p.m. — POV</td><td>«Tú, en la cama, con el celular vibrando.»</td><td><b>D</b></td><td>El que atiende solo nunca cierra</td><td>S</td></tr>
+<tr><td>23</td><td><span class="pill p4">P4</span></td><td>Tipos de clientes de WhatsApp</td><td>«El que dice ‘precio?’ y desaparece 4 días.»</td><td><b>D</b></td><td>Cuatro tipos, uno más doloroso que otro</td><td>S</td></tr>
+<tr><td>24</td><td><span class="pill p1">P1</span></td><td>El sonido del Yape que no llegó</td><td>«Ese silencio cuesta S/180.»</td><td><b>B</b></td><td>Si no sonó, no entró</td><td>S</td></tr>
+<tr><td>25</td><td><span class="pill p2">P2</span></td><td>Le pregunto por un producto que no vendo</td><td>«A ver si se lo inventa.»</td><td><b>A</b></td><td>Dice que no lo tiene y ofrece lo que sí</td><td>D</td></tr>
+<tr><td>26</td><td><span class="pill p3">P3</span></td><td>Adivina cuánto ganó esta tienda hoy</td><td>«Vendió S/2,340. Ganó… espera.»</td><td><b>C</b></td><td>La respuesta sorprende siempre</td><td>G</td></tr>
+<tr><td>27</td><td><span class="pill p4">P4</span></td><td>Cosas que un negocio peruano ha oído mil veces</td><td>«‘Último precio’ — y ya lo bajaste dos veces.»</td><td><b>D</b></td><td>Humor de rubro, cero producto</td><td>S</td></tr>
+<tr><td>28</td><td><span class="pill p2">P2</span></td><td>El bot atiende mientras yo hago otra cosa</td><td>«Estoy almorzando. Él está vendiendo.»</td><td><b>A</b></td><td>Pantalla dividida, conversación real</td><td>D</td></tr>
+</table></div>
+<h3>Ángulo 3 · Autoridad (14)</h3>
+<div class="scroll"><table class="tight"><tr><th>#</th><th>Pilar</th><th>Idea</th><th>Gancho</th><th>Fmt</th><th>Payoff</th><th>CTA</th></tr>
+<tr><td>29</td><td><span class="pill p5">P5</span></td><td>Cómo verificamos un pago, paso por paso</td><td>«No confiamos en la captura. Nunca.»</td><td><b>B</b></td><td>Se compara contra la notificación real del celular</td><td>D</td></tr>
+<tr><td>30</td><td><span class="pill p5">P5</span></td><td>Por qué nada se rechaza automáticamente</td><td>«Un bot que rechaza pagos te hace perder clientes buenos.»</td><td><b>D</b></td><td>Sospechoso ≠ falso: va a revisión humana</td><td>G</td></tr>
+<tr><td>31</td><td><span class="pill p5">P5</span></td><td>Las 4 formas de conectar tu Yape</td><td>«Android, iPhone, correo o reenvío. Hay una para ti.»</td><td><b>D</b></td><td>MacroDroid, listener, IMAP, reenvío por WhatsApp</td><td>D</td></tr>
+<tr><td>32</td><td><span class="pill p3">P3</span></td><td>Qué mide un negocio que sí sabe cuánto gana</td><td>«Ventas no es una métrica. Es un número.»</td><td><b>C</b></td><td>Margen, ticket, rotación, caja</td><td>G</td></tr>
+<tr><td>33</td><td><span class="pill p1">P1</span></td><td>Cuánto se pierde al año por Yapes falsos en una tienda chica</td><td>«Dos al mes de S/120. Saca la cuenta.»</td><td><b>C</b></td><td>S/2,880 al año — más de dos años del plan</td><td>P</td></tr>
+<tr><td>34</td><td><span class="pill p4">P4</span></td><td>Cuánto cuesta responder tarde</td><td>«El que contesta primero se lleva la venta. Siempre.»</td><td><b>D</b></td><td>Comparativa de tiempo de respuesta</td><td>D</td></tr>
+<tr><td>35</td><td><span class="pill p5">P5</span></td><td>Por qué el precio se compara con un sueldo</td><td>«S/69 vs S/1,500. Ese es el cálculo real.»</td><td><b>D</b></td><td>No compite con software, compite con contratar</td><td>P</td></tr>
+<tr><td>36</td><td><span class="pill p5">P5</span></td><td>Qué NO hace WABOS (y no lo vamos a fingir)</td><td>«No agenda citas. No tiene usuarios múltiples. Ya está.»</td><td><b>D</b></td><td>La lista honesta de lo que no existe</td><td>D</td></tr>
+<tr><td>37</td><td><span class="pill p5">P5</span></td><td>El riesgo de baneo, dicho de frente</td><td>«Es una conexión no oficial. El riesgo nunca es cero.»</td><td><b>D</b></td><td>Cómo se maneja: número dedicado, sin envíos masivos</td><td>D</td></tr>
+<tr><td>38</td><td><span class="pill p3">P3</span></td><td>El costo escondido del inventario parado</td><td>«Esa caja lleva 5 meses ahí. Es plata dormida.»</td><td><b>C</b></td><td>Rotación por producto</td><td>G</td></tr>
+<tr><td>39</td><td><span class="pill p5">P5</span></td><td>Cómo se importa un catálogo de 800 productos</td><td>«Ocho minutos. Un CSV.»</td><td><b>A</b></td><td>Importación con costo y stock</td><td>D</td></tr>
+<tr><td>40</td><td><span class="pill p3">P3</span></td><td>La diferencia entre recepción y ajuste de stock</td><td>«Si no registras el costo al recibir, tu margen es un invento.»</td><td><b>C</b></td><td>La recepción lleva costo; el ajuste no</td><td>G</td></tr>
+<tr><td>41</td><td><span class="pill p5">P5</span></td><td>Por qué no mandamos publicidad masiva por WhatsApp</td><td>«Es la forma más rápida de que te baneen.»</td><td><b>D</b></td><td>Coherencia: no lo hacemos ni lo dejamos hacer</td><td>D</td></tr>
+<tr><td>42</td><td><span class="pill p1">P1</span></td><td>Anatomía completa de un comprobante legítimo</td><td>«Así se ve uno de verdad. Guarda esta imagen.»</td><td><b>B</b></td><td>Los 6 elementos y dónde miran los estafadores</td><td>G</td></tr>
+</table></div>
+<h3>Ángulo 4 · Historia (14)</h3>
+<div class="scroll"><table class="tight"><tr><th>#</th><th>Pilar</th><th>Idea</th><th>Gancho</th><th>Fmt</th><th>Payoff</th><th>CTA</th></tr>
+<tr><td>43</td><td><span class="pill p1">P1</span></td><td>El día que a STAND 120 le metieron un Yape falso</td><td>«Entregué el producto. El dinero nunca entró.»</td><td><b>B</b></td><td>Lo que se cambió después de eso</td><td>S</td></tr>
+<tr><td>44</td><td><span class="pill p4">P4</span></td><td>Por qué construí esto: mi tienda me tenía secuestrado</td><td>«Contestaba WhatsApp en la mesa del almuerzo.»</td><td><b>D</b></td><td>El origen del producto, sin cámara</td><td>D</td></tr>
+<tr><td>45</td><td><span class="pill p5">P5</span></td><td>Seis semanas construyendo esto</td><td>«De una idea a un sistema que cobra solo.»</td><td><b>C</b></td><td>Qué se construyó y en qué orden</td><td>D</td></tr>
+<tr><td>46</td><td><span class="pill p4">P4</span></td><td>La venta que perdí por contestar 11 horas tarde</td><td>«Escribió 10:40 p.m. Contesté 9:40 a.m. Ya había comprado en otro lado.»</td><td><b>D</b></td><td>Ese es el costo real del horario</td><td>D</td></tr>
+<tr><td>47</td><td><span class="pill p5">P5</span></td><td>El primer cliente que conectó su WhatsApp</td><td>«Le tomó 4 minutos. Se rió cuando el bot contestó.»</td><td><b>A</b></td><td>Solo se publica cuando exista y dé permiso</td><td>D</td></tr>
+<tr><td>48</td><td><span class="pill p1">P1</span></td><td>Historia de un estafador que mandó la misma captura 3 veces</td><td>«El número de operación lo delató.»</td><td><b>B</b></td><td>Detección por operación repetida</td><td>S</td></tr>
+<tr><td>49</td><td><span class="pill p3">P3</span></td><td>El mes que vendí más y gané menos</td><td>«S/12,000 de venta. Menos plata que el mes anterior.»</td><td><b>C</b></td><td>Descuentos y costo mal registrado</td><td>G</td></tr>
+<tr><td>50</td><td><span class="pill p4">P4</span></td><td>El domingo que apagué el celular</td><td>«Y el negocio siguió vendiendo.»</td><td><b>A</b></td><td>La IA contestó 23 mensajes</td><td>D</td></tr>
+<tr><td>51</td><td><span class="pill p5">P5</span></td><td>Cómo se cayó todo un sábado y qué aprendimos</td><td>«El sistema se cayó en pleno pico de ventas.»</td><td><b>D</b></td><td>Transparencia operativa</td><td>D</td></tr>
+<tr><td>52</td><td><span class="pill p4">P4</span></td><td>El cliente que preguntó a las 2 a.m. y compró a las 2:04</td><td>«Nadie estaba despierto. Igual se vendió.»</td><td><b>A</b></td><td>Conversación real con hora visible</td><td>D</td></tr>
+<tr><td>53</td><td><span class="pill p1">P1</span></td><td>La vez que casi rechazo un pago bueno</td><td>«Por eso nada se rechaza solo.»</td><td><b>D</b></td><td>Falso positivo y por qué el humano decide</td><td>G</td></tr>
+<tr><td>54</td><td><span class="pill p5">P5</span></td><td>De qué se quejaron los primeros 10 clientes</td><td>«Lo que rompimos y lo que arreglamos.»</td><td><b>D</b></td><td>Solo con datos reales</td><td>D</td></tr>
+<tr><td>55</td><td><span class="pill p3">P3</span></td><td>La caja que no cuadraba todos los viernes</td><td>«S/40 menos. Todos los viernes. Cinco semanas.»</td><td><b>C</b></td><td>Apertura/cierre de caja lo encontró</td><td>G</td></tr>
+<tr><td>56</td><td><span class="pill p4">P4</span></td><td>Del cuaderno al sistema</td><td>«Llevaba las cuentas en un cuaderno. Se mojó.»</td><td><b>D</b></td><td>El salto, sin culpar al cuaderno</td><td>D</td></tr>
+</table></div>
+<h3>Ángulo 5 · Controversial (14)</h3>
+<div class="scroll"><table class="tight"><tr><th>#</th><th>Pilar</th><th>Idea</th><th>Gancho</th><th>Fmt</th><th>Payoff</th><th>CTA</th></tr>
+<tr><td>57</td><td><span class="pill p1">P1</span></td><td>«Yo reviso las capturas a ojo» — no, no las revisas</td><td>«Nadie revisa el número de operación. Nadie.»</td><td><b>B</b></td><td>Lo que el ojo no ve</td><td>G</td></tr>
+<tr><td>58</td><td><span class="pill p4">P4</span></td><td>Tu community manager no te va a arreglar las ventas</td><td>«El problema no es tu feed. Es que no contestas.»</td><td><b>D</b></td><td>La conversión muere en el chat, no en el post</td><td>D</td></tr>
+<tr><td>59</td><td><span class="pill p2">P2</span></td><td>Los chatbots de menú están muertos</td><td>«‘Presiona 1 para precios’ — nadie presiona 1.»</td><td><b>A</b></td><td>Conversación real vs árbol de opciones</td><td>D</td></tr>
+<tr><td>60</td><td><span class="pill p3">P3</span></td><td>Facturar más no es crecer</td><td>«Puedes duplicar la venta y quebrar igual.»</td><td><b>C</b></td><td>El margen manda</td><td>G</td></tr>
+<tr><td>61</td><td><span class="pill p4">P4</span></td><td>Contestar rápido vale más que tener buen precio</td><td>«El barato que contesta mañana pierde contra el caro que contesta ya.»</td><td><b>D</b></td><td>Velocidad como ventaja</td><td>D</td></tr>
+<tr><td>62</td><td><span class="pill p5">P5</span></td><td>Un empleado cuesta S/1,500 y duerme</td><td>«No es contra la gente. Es contra el horario.»</td><td><b>D</b></td><td>El marco de comparación honesto</td><td>P</td></tr>
+<tr><td>63</td><td><span class="pill p1">P1</span></td><td>Pedir «mándame la captura» ya no sirve de nada</td><td>«La captura dejó de ser prueba hace años.»</td><td><b>B</b></td><td>La notificación es la prueba</td><td>G</td></tr>
+<tr><td>64</td><td><span class="pill p4">P4</span></td><td>Dejar el WhatsApp Business con respuestas rápidas es perder el tiempo</td><td>«Las respuestas rápidas siguen siendo tú, escribiendo.»</td><td><b>A</b></td><td>Diferencia real</td><td>D</td></tr>
+<tr><td>65</td><td><span class="pill p3">P3</span></td><td>Tu inventario en Excel ya está desactualizado</td><td>«Lo actualizaste el lunes. Hoy es jueves.»</td><td><b>C</b></td><td>Stock que se mueve con la venta</td><td>G</td></tr>
+<tr><td>66</td><td><span class="pill p5">P5</span></td><td>No te vendemos «citas», ni «usuarios», ni humo</td><td>«Media industria vende funciones que nunca usarás.»</td><td><b>D</b></td><td>Lo que sí hace, corto</td><td>D</td></tr>
+<tr><td>67</td><td><span class="pill p2">P2</span></td><td>La IA no te va a reemplazar. Te va a quitar el turno noche</td><td>«El miedo está mal puesto.»</td><td><b>D</b></td><td>Qué hace y qué no</td><td>D</td></tr>
+<tr><td>68</td><td><span class="pill p1">P1</span></td><td>Devolver el producto «por confianza» te va a costar caro</td><td>«La confianza no verifica pagos.»</td><td><b>B</b></td><td>Verificar no es desconfiar</td><td>S</td></tr>
+<tr><td>69</td><td><span class="pill p4">P4</span></td><td>Tener 20 mil seguidores y no vender nada</td><td>«El alcance no paga el alquiler.»</td><td><b>D</b></td><td>Conversión sobre vanidad</td><td>D</td></tr>
+<tr><td>70</td><td><span class="pill p3">P3</span></td><td>Los descuentos que das sin darte cuenta</td><td>«‘Te lo dejo en...’ — eso salió de tu margen.»</td><td><b>C</b></td><td>Descuento acumulado del mes</td><td>G</td></tr>
+</table></div>
+<h3>Ángulo 6 · Identificación (16)</h3>
+<div class="scroll"><table class="tight"><tr><th>#</th><th>Pilar</th><th>Idea</th><th>Gancho</th><th>Fmt</th><th>Payoff</th><th>CTA</th></tr>
+<tr><td>71</td><td><span class="pill p4">P4</span></td><td>«Hola, precio?» a las 11:47 p.m.</td><td>«Y tú ya estabas dormido.»</td><td><b>D</b></td><td>El horario real del negocio peruano</td><td>S</td></tr>
+<tr><td>72</td><td><span class="pill p4">P4</span></td><td>37 chats sin leer</td><td>«Abrir WhatsApp y que te dé ansiedad.»</td><td><b>A</b></td><td>Cómo se ve el inbox ordenado</td><td>D</td></tr>
+<tr><td>73</td><td><span class="pill p4">P4</span></td><td>Contestar en el baño</td><td>«Todos lo hemos hecho. Nadie lo dice.»</td><td><b>D</b></td><td>Humor + producto</td><td>S</td></tr>
+<tr><td>74</td><td><span class="pill p4">P4</span></td><td>El cliente que pregunta y desaparece</td><td>«Visto. Cuatro días. Y vuelve como si nada.»</td><td><b>A</b></td><td>Seguimiento automático</td><td>D</td></tr>
+<tr><td>75</td><td><span class="pill p4">P4</span></td><td>Cuando te escriben en pleno almuerzo familiar</td><td>«Tu mamá ya te miró feo.»</td><td><b>D</b></td><td>Identificación pura</td><td>S</td></tr>
+<tr><td>76</td><td><span class="pill p4">P4</span></td><td>El grupo familiar y los clientes en el mismo WhatsApp</td><td>«Casi le mandas el catálogo a tu tía.»</td><td><b>D</b></td><td>Separar personal de negocio</td><td>D</td></tr>
+<tr><td>77</td><td><span class="pill p4">P4</span></td><td>Buscar un precio en tu propio chat</td><td>«‘¿Cuánto era esto?’ — te lo preguntas a ti mismo.»</td><td><b>A</b></td><td>Catálogo con precio y stock</td><td>D</td></tr>
+<tr><td>78</td><td><span class="pill p1">P1</span></td><td>El momento exacto en que dudas de una captura</td><td>«Se te para el corazón dos segundos.»</td><td><b>B</b></td><td>Verificación en segundos</td><td>S</td></tr>
+<tr><td>79</td><td><span class="pill p4">P4</span></td><td>Cuando el motorizado llama porque no encuentra la dirección</td><td>«‘Es la casa verde’ — hay cuatro casas verdes.»</td><td><b>D</b></td><td>Dirección + referencia</td><td>G</td></tr>
+<tr><td>80</td><td><span class="pill p3">P3</span></td><td>Contar el efectivo a las 10 p.m. con sueño</td><td>«Y te falta S/20 que nunca vas a encontrar.»</td><td><b>C</b></td><td>Cierre de caja</td><td>G</td></tr>
+<tr><td>81</td><td><span class="pill p4">P4</span></td><td>Vender por Instagram y cobrar por WhatsApp</td><td>«Dos apps, cero orden.»</td><td><b>A</b></td><td>Todo el pedido en un solo lugar</td><td>D</td></tr>
+<tr><td>82</td><td><span class="pill p4">P4</span></td><td>Cuando dices «ya te confirmo stock» y no sabes si hay</td><td>«Y vas a mirar al almacén con el celular en la oreja.»</td><td><b>A</b></td><td>Stock en vivo</td><td>D</td></tr>
+<tr><td>83</td><td><span class="pill p4">P4</span></td><td>El cliente que regatea después de que ya se lo dejaste barato</td><td>«‘Último precio’ x3.»</td><td><b>D</b></td><td>Humor de rubro</td><td>S</td></tr>
+<tr><td>84</td><td><span class="pill p4">P4</span></td><td>Escribir el mismo mensaje de bienvenida 30 veces</td><td>«Ya te lo sabes de memoria.»</td><td><b>A</b></td><td>La IA lo dice con tus palabras</td><td>D</td></tr>
+<tr><td>85</td><td><span class="pill p4">P4</span></td><td>Cuando se te acaba lo que acabas de vender</td><td>«Vendiste dos. Tenías uno.»</td><td><b>C</b></td><td>Stock que descuenta al vender</td><td>G</td></tr>
+<tr><td>86</td><td><span class="pill p4">P4</span></td><td>Domingo, cerrado, y el celular no para</td><td>«Cerrado es un letrero, no una realidad.»</td><td><b>A</b></td><td>Contesta y agenda para el lunes</td><td>D</td></tr>
+</table></div>
+<h3>Ángulo 7 · Curiosidad (14)</h3>
+<div class="scroll"><table class="tight"><tr><th>#</th><th>Pilar</th><th>Idea</th><th>Gancho</th><th>Fmt</th><th>Payoff</th><th>CTA</th></tr>
+<tr><td>87</td><td><span class="pill p1">P1</span></td><td>El dato de la captura que el estafador nunca puede falsificar</td><td>«Hay uno que no se puede tocar. Es este.»</td><td><b>B</b></td><td>La notificación en tu propio celular</td><td>C</td></tr>
+<tr><td>88</td><td><span class="pill p2">P2</span></td><td>Le escribí a este número y contestó en 3 segundos</td><td>«No es una persona. Míralo.»</td><td><b>A</b></td><td>Demo en vivo</td><td>D</td></tr>
+<tr><td>89</td><td><span class="pill p1">P1</span></td><td>Le mandé un Yape falso a mi propio sistema</td><td>«A ver si me la hago a mí mismo.»</td><td><b>B</b></td><td>Cae en revisión, no en confirmación</td><td>S</td></tr>
+<tr><td>90</td><td><span class="pill p3">P3</span></td><td>Este negocio vendió S/2,340 y ganó S/611</td><td>«Adivina en qué se fue la diferencia.»</td><td><b>C</b></td><td>Costo + descuentos</td><td>G</td></tr>
+<tr><td>91</td><td><span class="pill p2">P2</span></td><td>Qué pasa si le escribes al bot y luego contesta el dueño</td><td>«Se apaga solo. Mira.»</td><td><b>A</b></td><td>Pausa automática y regreso a los 60 min</td><td>D</td></tr>
+<tr><td>92</td><td><span class="pill p1">P1</span></td><td>El número de operación: para qué sirve realmente</td><td>«Casi nadie sabe qué es esa fila de dígitos.»</td><td><b>B</b></td><td>Es la huella digital del pago</td><td>G</td></tr>
+<tr><td>93</td><td><span class="pill p5">P5</span></td><td>Lo que ve el dueño cada mañana a las 8</td><td>«Un solo mensaje. Todo el negocio.»</td><td><b>C</b></td><td>Resumen diario por WhatsApp</td><td>D</td></tr>
+<tr><td>94</td><td><span class="pill p2">P2</span></td><td>Le enseñé a la IA a escribir como yo</td><td>«Analizó mis chats. Ahora escribe igual.»</td><td><b>A</b></td><td>ADN de voz (plan Avanzado)</td><td>P</td></tr>
+<tr><td>95</td><td><span class="pill p1">P1</span></td><td>Tres capturas. Una es falsa. ¿Cuál?</td><td>«Tómate 10 segundos.»</td><td><b>B</b></td><td>Respuesta al final + por qué</td><td>G</td></tr>
+<tr><td>96</td><td><span class="pill p3">P3</span></td><td>El producto que más vendes probablemente no es el que más te deja</td><td>«Míralo antes de seguir comprándolo.»</td><td><b>C</b></td><td>Margen por producto</td><td>G</td></tr>
+<tr><td>97</td><td><span class="pill p2">P2</span></td><td>Cuánto demora en contestar tu competencia</td><td>«Le escribí a 10 tiendas un martes 10 p.m.»</td><td><b>D</b></td><td>Resultados reales del experimento</td><td>D</td></tr>
+<tr><td>98</td><td><span class="pill p4">P4</span></td><td>Cuánto tiempo pasas al día en WhatsApp del negocio</td><td>«Míralo en tu propio celular. Ajustes → Tiempo de uso.»</td><td><b>D</b></td><td>El número duele</td><td>S</td></tr>
+<tr><td>99</td><td><span class="pill p1">P1</span></td><td>Lo que pasa cuando el pago sí entra: el mensaje que se manda solo</td><td>«‘Pago recibido’ — y nadie lo escribió.»</td><td><b>A</b></td><td>Confirmación automática + pide dirección</td><td>D</td></tr>
+<tr><td>100</td><td><span class="pill p5">P5</span></td><td>Cuánto cuesta tener esto funcionando</td><td>«Menos de lo que gastas en delivery al mes.»</td><td><b>D</b></td><td>S/69, plan gratis sin tarjeta</td><td>P</td></tr>
+</table></div>
+<h2 id="ganchos">6. Los 100 ganchos</h2>
+<p>Prompt 3 ejecutado. Reglas de la f&aacute;brica: es-PE hablado, <b>&le;12 palabras</b>, espec&iacute;ficos (&laquo;S/180&raquo; le gana a &laquo;mucho dinero&raquo;; &laquo;11:47 p.m.&raquo; le gana a &laquo;tarde&raquo;), y <b>sin clickbait mentiroso</b>: si el gancho promete algo, la pieza lo entrega &mdash; y si no lo entrega, se cambia el gancho, no el final.</p>
+<h3>A · Vacío de curiosidad</h3><div class="cols"><ol start="1">
+<li>Hay un dato en la captura que no se puede falsificar.</li>
+<li>Tres capturas. Una es falsa. ¿Cuál?</li>
+<li>Le mandé un Yape falso a mi propio sistema.</li>
+<li>Este negocio vendió S/2,340. Ganó S/611.</li>
+<li>Le escribí a este número a las 3 a.m.</li>
+<li>Esa fila de dígitos de abajo tiene un nombre.</li>
+<li>Le escribí a 10 tiendas un martes a las 10 de la noche.</li>
+<li>Mira lo que pasa cuando el dueño contesta y el bot también.</li>
+<li>Hay un mensaje que se manda solo cuando el pago entra.</li>
+<li>Le enseñé a escribir como yo. Analizó mis chats.</li>
+<li>Lo que ve este dueño cada mañana a las 8 en un solo mensaje.</li>
+<li>El producto que más vendes no es el que más te deja.</li>
+</ol></div>
+<h3>B · Idea inesperada</h3><div class="cols"><ol start="13">
+<li>Vender más puede dejarte con menos plata.</li>
+<li>La captura dejó de ser prueba hace años.</li>
+<li>Tu problema no es el feed. Es que no contestas.</li>
+<li>El barato que contesta mañana pierde contra el caro que contesta ya.</li>
+<li>Verificar un pago no es desconfiar del cliente.</li>
+<li>Un bot que rechaza pagos solo te hace perder clientes buenos.</li>
+<li>Ese descuento que diste salió entero de tu ganancia.</li>
+<li>Tu inventario en Excel ya estaba viejo el mismo día que lo hiciste.</li>
+<li>«Cerrado» es un letrero, no una realidad.</li>
+<li>El estafador no falsifica el monto. Falsifica tu apuro.</li>
+<li>Los seguidores no pagan el alquiler.</li>
+<li>La IA no te reemplaza: te quita el turno noche.</li>
+<li>El número de operación es la huella digital de un pago.</li>
+</ol></div>
+<h3>C · El error que estás cometiendo</h3><div class="cols"><ol start="26">
+<li>Revisas el monto y devuelves el producto. Ahí te agarran.</li>
+<li>Nadie revisa el número de operación. Nadie.</li>
+<li>Estás confiando en una imagen que se edita en 40 segundos.</li>
+<li>Le dijiste «ya te confirmo stock» y fuiste a mirar el almacén.</li>
+<li>Contestaste 11 horas después. Ya compró en otro lado.</li>
+<li>Diste el producto porque «se veía bien la captura».</li>
+<li>Registraste la venta y nunca registraste el costo.</li>
+<li>Nunca abres caja, entonces el descuadre no aparece.</li>
+<li>Anotas el stock el lunes y vendes hasta el sábado.</li>
+<li>Le pediste la captura en vez de mirar tu propia notificación.</li>
+<li>Guardas los pedidos en el chat y los buscas cuando los necesitas.</li>
+<li>Mandas publicidad masiva por WhatsApp y esperas no caer.</li>
+</ol></div>
+<h3>D · Afirmación fuerte</h3><div class="cols"><ol start="38">
+<li>Si tu celular no sonó, no te pagaron.</li>
+<li>Ninguna captura de Yape es una prueba de pago.</li>
+<li>«Presiona 1 para precios» ya murió.</li>
+<li>Un empleado cuesta S/1,500 al mes y duerme.</li>
+<li>Contestar rápido vale más que tener el mejor precio.</li>
+<li>Yape es instantáneo. La demora siempre es la mentira.</li>
+<li>El que contesta primero se lleva la venta. Siempre.</li>
+<li>Facturar más no es crecer.</li>
+<li>Nada se rechaza solo. Nunca.</li>
+<li>Esa caja lleva cinco meses ahí: es plata dormida.</li>
+<li>Tu WhatsApp es tu tienda, y está cerrada la mitad del día.</li>
+<li>Cuesta menos de lo que gastas en delivery al mes.</li>
+<li>El riesgo de baneo nunca es cero, y quien te diga otra cosa te está mintiendo.</li>
+</ol></div>
+<h3>E · Pregunta directa</h3><div class="cols"><ol start="51">
+<li>¿Cuánto ganaste hoy? No cuánto vendiste. Cuánto ganaste.</li>
+<li>¿Cuántas veces escribiste el mismo precio esta semana?</li>
+<li>¿A qué hora fue el último mensaje que contestaste anoche?</li>
+<li>¿Sabes qué producto tuyo no se mueve hace tres meses?</li>
+<li>¿Cuánto tiempo pasas al día en el WhatsApp del negocio?</li>
+<li>¿Y si el que te está escribiendo ahorita ya se cansó de esperar?</li>
+<li>¿Cuántos chats sin leer tienes en este momento?</li>
+<li>¿Revisaste la notificación o solo la captura?</li>
+<li>¿Tu caja cuadra los viernes?</li>
+<li>¿Cuánto te costó la última venta que perdiste por contestar tarde?</li>
+<li>¿Qué haces cuando te escriben en pleno almuerzo?</li>
+<li>¿Cuánto regalaste este mes en «último precio»?</li>
+</ol></div>
+<h3>F · Dolor</h3><div class="cols"><ol start="63">
+<li>«Hola, precio?» — 11:47 p.m.</li>
+<li>Entregué el producto. El dinero nunca entró.</li>
+<li>Abrir WhatsApp y que te dé ansiedad: 37 sin leer.</li>
+<li>Contestando desde la mesa del almuerzo otra vez.</li>
+<li>Vendiste dos. Tenías uno.</li>
+<li>El motorizado llamando porque no encuentra la casa verde.</li>
+<li>Contando el efectivo a las 10 de la noche con sueño.</li>
+<li>Te faltan S/20 y no los vas a encontrar.</li>
+<li>Cinco viernes seguidos con la caja corta.</li>
+<li>Preguntó, desapareció cuatro días, y volvió como si nada.</li>
+<li>Casi le mandas el catálogo del negocio a tu tía.</li>
+<li>Vendiste S/12,000 y tienes menos plata que el mes pasado.</li>
+<li>Ese silencio del celular cuesta S/180.</li>
+</ol></div>
+<h3>G · Resultado deseado</h3><div class="cols"><ol start="76">
+<li>Apagué el celular un domingo y el negocio siguió vendiendo.</li>
+<li>Estoy almorzando. Él está vendiendo.</li>
+<li>Contestó en tres segundos. A las 3 de la mañana.</li>
+<li>Dejé de contestar WhatsApp a las 11 de la noche.</li>
+<li>Un solo mensaje en la mañana y ya sabes cómo va el negocio.</li>
+<li>El pago entra y el «pago recibido» se manda solo.</li>
+<li>Sube tu Excel y ya tienes el catálogo.</li>
+<li>Ocho minutos para cargar 800 productos.</li>
+<li>El mismo número de siempre. No pierdes ni un chat.</li>
+<li>Escribe como tú porque aprendió de tus chats.</li>
+<li>Cuatro minutos para conectarlo. Se rió cuando contestó solo.</li>
+<li>Ya sabes qué producto te deja plata y cuál solo ocupa sitio.</li>
+<li>Se calla cuando tú escribes y vuelve solo cuando te vas.</li>
+</ol></div>
+<h3>H · Contrario</h3><div class="cols"><ol start="89">
+<li>No revises las capturas. Revisa tus notificaciones.</li>
+<li>No necesitas más seguidores. Necesitas contestar.</li>
+<li>No contrates a nadie todavía.</li>
+<li>Tener buen precio ya no alcanza.</li>
+<li>Las respuestas rápidas de WhatsApp Business no te salvan: sigues escribiendo tú.</li>
+<li>No te vendo «citas», ni «usuarios», ni humo.</li>
+<li>No mandes publicidad masiva. Es la forma más rápida de que te baneen.</li>
+<li>El problema no es tu contenido. Es tu tiempo de respuesta.</li>
+<li>Deja de agradecer el pago antes de verificarlo.</li>
+<li>No bajes el precio. Baja el tiempo que demoras en contestar.</li>
+<li>Un mes gratis no arregla un negocio que no contesta.</li>
+<li>Si no lo puedes ver en tu app del banco, no existe.</li>
+</ol></div>
+<h2 id="reels">7. Los 5 Reels, guionados plano a plano</h2>
+<p>Prompt 4 ejecutado. Cada guion vive en <code>content/instagram/tomas/</code> y est&aacute; escrito para poder grabarse <b>a la primera</b>: sin actuar, sin salir en c&aacute;mara, sin editar m&aacute;s de diez minutos. En los de formato A vienen <b>los mensajes exactos que le escribes al n&uacute;mero demo</b>, para pegar tal cual.</p>
+
+<h3>Reel 01 &middot; &laquo;El dato que no se puede falsificar&raquo;</h3>
+<p><span class="pill p1">P1</span> Formato B &middot; 28&ndash;32 s &middot; CTA: comenta YAPE</p>
+<div class="callout"><b>Los primeros 3 segundos.</b> Captura de un Yape en pantalla completa, con el dedo tapando una parte. Silencio total el primer medio segundo. Texto: <b>&laquo;Hay un dato ac&aacute; que NO se puede falsificar&raquo;</b>.<br><i>Por qu&eacute; funciona:</i> promete un secreto concreto y verificable, y el dedo tapando crea el vac&iacute;o antes de que el ojo termine de leer.</div>
+<div class="scroll"><table class="tight">
+<tr><th style="width:80px">t</th><th>Plano</th><th>Texto en pantalla</th></tr>
+<tr><td class="beat">0&ndash;3</td><td>Captura completa, dedo tapando</td><td>&laquo;Hay un dato ac&aacute; que NO se puede falsificar&raquo;</td></tr>
+<tr><td class="beat">3&ndash;5.5</td><td>Zoom al <b>monto</b>, c&iacute;rculo rojo</td><td>&laquo;El monto se edita&raquo;</td></tr>
+<tr><td class="beat">5.5&ndash;8</td><td>Zoom al <b>nombre</b></td><td>&laquo;El nombre se edita&raquo;</td></tr>
+<tr><td class="beat">8&ndash;10.5</td><td>Zoom a la <b>hora</b></td><td>&laquo;La hora se edita&raquo;</td></tr>
+<tr><td class="beat">10.5&ndash;12</td><td><b>Corte a negro, 0.4 s</b></td><td><i>interrupci&oacute;n de patr&oacute;n</i></td></tr>
+<tr><td class="beat">12&ndash;16</td><td>El celular real, barra de notificaciones</td><td>&laquo;Esto no&raquo;</td></tr>
+<tr><td class="beat">16&ndash;21</td><td>Se desliza: <b>no hay notificaci&oacute;n de Yape</b></td><td>&laquo;Si tu celular no son&oacute;, no te pagaron&raquo;</td></tr>
+<tr><td class="beat">21&ndash;25</td><td>Split: captura / notificaci&oacute;n real, hora distinta</td><td>&laquo;3:14 en la captura. Tu celular, nada.&raquo;</td></tr>
+<tr><td class="beat">25&ndash;29</td><td>El cobro cae en <b>revisi&oacute;n</b>, no en confirmado</td><td>&laquo;Se compara solo, cada vez&raquo;</td></tr>
+</table></div>
+<p><b>Bucle de curiosidad:</b> el gancho dice &laquo;hay UN dato&raquo;, y los tres primeros zooms son deliberadamente <b>respuestas equivocadas</b>. El que quiere saber cu&aacute;l es, se queda hasta el segundo 12.</p>
+<p><b>Payoff:</b> la notificaci&oacute;n de tu propio celular es la &uacute;nica prueba. La captura es una imagen; la notificaci&oacute;n es un hecho que t&uacute; controlas &mdash; y eso es exactamente lo que se compara solo.</p>
+<div class="chat"><div class="b in">El monto se edita. El nombre se edita. La hora se edita.<br><br>Lo &uacute;nico que no se puede tocar es tu propia notificaci&oacute;n. Por eso &laquo;m&aacute;ndame la captura&raquo; ya no sirve de nada.<br><br>Comenta <b>YAPE</b> y te mando los 5 datos que hay que revisar antes de entregar cualquier cosa.</div></div>
+
+<h3>Reel 02 &middot; &laquo;Le escrib&iacute; a las 3 de la ma&ntilde;ana&raquo;</h3>
+<p><span class="pill p2">P2</span> Formato A &middot; 22&ndash;26 s &middot; CTA: escr&iacute;bele al n&uacute;mero demo</p>
+<div class="callout"><b>Los primeros 3 segundos.</b> Grabaci&oacute;n de pantalla del WhatsApp <b>con el reloj del celular visible: 3:04</b>. Texto: <b>&laquo;3:04 a.m. A ver si contesta&raquo;</b>.<br><i>Por qu&eacute; funciona:</i> la hora en la barra de estado es prueba, no promesa.</div>
+<div class="scroll"><table class="tight">
+<tr><th style="width:80px">t</th><th>Plano</th><th>Texto en pantalla</th></tr>
+<tr><td class="beat">0&ndash;3</td><td>Pantalla con la hora visible</td><td>&laquo;3:04 a.m. A ver si contesta&raquo;</td></tr>
+<tr><td class="beat">3&ndash;6</td><td>Se escribe: <i>&laquo;hola, tienen el grinder met&aacute;lico? cu&aacute;nto est&aacute;?&raquo;</i></td><td>&mdash;</td></tr>
+<tr><td class="beat">6&ndash;8.5</td><td>Se env&iacute;a. Aparece &laquo;escribiendo&hellip;&raquo;</td><td>Contador: 1&hellip; 2&hellip; 3</td></tr>
+<tr><td class="beat">8.5&ndash;13</td><td>Llega la respuesta con precio y stock</td><td>&mdash;</td></tr>
+<tr><td class="beat">13&ndash;15</td><td><b>Giro:</b> <i>&laquo;y me lo dejas en 20?&raquo;</i></td><td>&mdash;</td></tr>
+<tr><td class="beat">15&ndash;19</td><td>Responde sin inventar un descuento</td><td>&laquo;No se inventa precios&raquo;</td></tr>
+<tr><td class="beat">19&ndash;23</td><td>Sube al inicio del chat: no hay nadie del otro lado</td><td>&laquo;Nadie est&aacute; despierto&raquo;</td></tr>
+</table></div>
+<p><b>Payoff:</b> contesta en 3 segundos, a las 3 de la ma&ntilde;ana, con tu cat&aacute;logo, y no inventa lo que no existe.</p>
+<div class="callout brand"><b>Mensajes semilla</b> (pegar tal cual al n&uacute;mero demo): <code>hola, tienen el grinder met&aacute;lico? cu&aacute;nto est&aacute;?</code> &rarr; <code>y me lo dejas en 20?</code> &rarr; <code>ya, y hacen delivery a Surco?</code><br><b>Preparaci&oacute;n:</b> celular en No molestar, y <b>no recortar la barra de estado</b> &mdash; el reloj es la prueba de la pieza. Se graba de madrugada de verdad; si no, no se publica.</div>
+
+<h3>Reel 03 &middot; &laquo;Vendi&oacute; S/2,340 y gan&oacute; S/611&raquo;</h3>
+<p><span class="pill p3">P3</span> Formato C &middot; 26&ndash;30 s &middot; CTA: gu&aacute;rdalo</p>
+<div class="callout"><b>Los primeros 3 segundos.</b> La venta del d&iacute;a grande en pantalla, con la ganancia <b>tapada con un rect&aacute;ngulo s&oacute;lido</b>. Texto: <b>&laquo;Vendi&oacute; S/2,340 hoy. &iquest;Cu&aacute;nto crees que gan&oacute;?&raquo;</b></div>
+<div class="scroll"><table class="tight">
+<tr><th style="width:80px">t</th><th>Plano</th><th>Texto en pantalla</th></tr>
+<tr><td class="beat">0&ndash;3</td><td>Venta del d&iacute;a, ganancia tapada</td><td>&laquo;&iquest;Cu&aacute;nto gan&oacute;?&raquo;</td></tr>
+<tr><td class="beat">3&ndash;6</td><td>Cuenta regresiva 3-2-1</td><td>&laquo;Pi&eacute;nsalo&raquo;</td></tr>
+<tr><td class="beat">6&ndash;8</td><td><b>Se destapa</b></td><td>&laquo;S/611&raquo;</td></tr>
+<tr><td class="beat">8&ndash;10</td><td>Corte seco, cambio de color</td><td>&laquo;El 26%&raquo;</td></tr>
+<tr><td class="beat">10&ndash;15</td><td>Desglose: costo de mercader&iacute;a</td><td>&laquo;S/1,430 era costo&raquo;</td></tr>
+<tr><td class="beat">15&ndash;19</td><td>Desglose: descuentos del d&iacute;a</td><td>&laquo;S/180 en ‘te lo dejo en…’&raquo;</td></tr>
+<tr><td class="beat">23&ndash;27</td><td>Margen por producto</td><td>&laquo;Y ac&aacute; est&aacute; el que menos te deja&raquo;</td></tr>
+</table></div>
+<p><b>Bucle de curiosidad:</b> se abre con una pregunta que el espectador <b>responde en su cabeza</b> &mdash; y casi siempre responde de m&aacute;s. El error propio es lo que retiene.</p>
+<div class="callout warn"><b>Regla de esta pieza:</b> las cifras salen de la caja real de STAND 120 o de <code>/admin</code>. Si el d&iacute;a que se graba no da esas cifras, se cambian las cifras, <b>no el d&iacute;a</b>.</div>
+
+<h3>Reel 04 &middot; &laquo;&iquest;Y si contesta el due&ntilde;o?&raquo;</h3>
+<p><span class="pill p2">P2</span> Formato A &middot; 24&ndash;28 s &middot; CTA: escr&iacute;bele al n&uacute;mero demo</p>
+<div class="callout"><b>Los primeros 3 segundos.</b> Pantalla dividida: arriba el chat del cliente, abajo el celular del due&ntilde;o. Texto: <b>&laquo;&iquest;Y si el bot contesta justo cuando t&uacute; tambi&eacute;n?&raquo;</b><br><i>Por qu&eacute; funciona:</i> es la objeci&oacute;n n&uacute;mero uno de este p&uacute;blico, dicha antes de que la digan ellos.</div>
+<div class="scroll"><table class="tight">
+<tr><th style="width:80px">t</th><th>Plano</th><th>Texto en pantalla</th></tr>
+<tr><td class="beat">3&ndash;6</td><td>Cliente: <i>&laquo;hola, tienen delivery hoy?&raquo;</i></td><td>&mdash;</td></tr>
+<tr><td class="beat">6&ndash;9</td><td>La IA empieza a responder</td><td>&mdash;</td></tr>
+<tr><td class="beat">9&ndash;11</td><td><b>El due&ntilde;o escribe desde su propio celular</b></td><td>&laquo;Ac&aacute; entra el due&ntilde;o&raquo;</td></tr>
+<tr><td class="beat">11&ndash;13</td><td>Aparece la etiqueta &aacute;mbar <b>&laquo;IA en pausa&raquo;</b></td><td>&laquo;Se call&oacute; sola&raquo;</td></tr>
+<tr><td class="beat">13&ndash;17</td><td>El cliente escribe otra vez &mdash; <b>la IA no contesta</b></td><td>&laquo;Y no vuelve a hablar encima&raquo;</td></tr>
+<tr><td class="beat">17&ndash;21</td><td>Etiqueta: &laquo;retoma en ~60 min&raquo;</td><td>&laquo;Vuelve sola cuando se enfr&iacute;a&raquo;</td></tr>
+<tr><td class="beat">21&ndash;25</td><td>Ajustes: 30 / 60 / 180 min / nunca</td><td>&laquo;T&uacute; eliges cu&aacute;nto&raquo;</td></tr>
+</table></div>
+<p><b>Payoff:</b> en el segundo en que el due&ntilde;o escribe desde su celular, la IA se calla. Y vuelve sola cuando la conversaci&oacute;n queda en silencio el tiempo que &eacute;l configur&oacute;. Nadie se pisa.</p>
+<div class="callout brand"><b>Mensajes semilla.</b> Cliente: <code>hola, tienen delivery hoy?</code> &rarr; <code>y a qu&eacute; hora llegar&iacute;a?</code>. Due&ntilde;o, en medio: <code>Hola! s&iacute;, hoy salimos hasta las 7</code>.<br>Si se baja <code>ai_resume_after_minutes</code> a 1 para mostrar el regreso en la misma toma, la pieza debe decir en pantalla <b>&laquo;acelerado para el video&raquo;</b>.</div>
+
+<h3>Reel 05 &middot; &laquo;Tres capturas. Una es falsa.&raquo;</h3>
+<p><span class="pill p1">P1</span> Formato B &middot; 30&ndash;34 s &middot; CTA: comentario + gucoment&aacute;rio + gu&aacute;rdaloaacute;rdalo</p>
+<div class="callout"><b>Los primeros 3 segundos.</b> Las tres capturas lado a lado, numeradas. Texto: <b>&laquo;Una de estas tres es falsa&raquo;</b>.<br><i>Por qu&eacute; funciona:</i> es un juego, no una lecci&oacute;n. Se juega sin sonido en 10 segundos, y la respuesta se quiere decir en voz alta &mdash; o sea, en los comentarios. Es la pieza dise&ntilde;ada para comentarios, que es la se&ntilde;al que m&aacute;s empuja el alcance fr&iacute;o.</div>
+<div class="scroll"><table class="tight">
+<tr><th style="width:80px">t</th><th>Plano</th><th>Texto en pantalla</th></tr>
+<tr><td class="beat">0&ndash;3</td><td>Las tres capturas</td><td>&laquo;Una de estas tres es falsa&raquo;</td></tr>
+<tr><td class="beat">3&ndash;12</td><td>Zoom lento a la 1, la 2 y la 3</td><td>&laquo;Escribe tu respuesta antes de seguir&raquo;</td></tr>
+<tr><td class="beat">12&ndash;14</td><td><b>Negro, 0.5 s</b></td><td>&laquo;&iquest;Listo?&raquo;</td></tr>
+<tr><td class="beat">14&ndash;18</td><td>Vuelve la 2, c&iacute;rculo rojo en la hora</td><td>&laquo;Es la 2&raquo;</td></tr>
+<tr><td class="beat">18&ndash;23</td><td>Al lado, la notificaci&oacute;n real: otra hora</td><td>&laquo;La captura dice 3:14. El celular, 3:19.&raquo;</td></tr>
+<tr><td class="beat">23&ndash;27</td><td>Se se&ntilde;alan dos detalles m&aacute;s</td><td>&laquo;Y hay dos m&aacute;s&raquo;</td></tr>
+<tr><td class="beat">27&ndash;31</td><td>El cobro marcado en revisi&oacute;n</td><td>&laquo;Esto lo hace solo, cada vez&raquo;</td></tr>
+</table></div>
+<div class="callout warn"><b>&Eacute;tica de esta pieza.</b> La falsa la hacemos nosotros para el video, y la pieza <b>lo dice en pantalla</b>. Nunca se muestra la t&eacute;cnica de edici&oacute;n: se ense&ntilde;a a detectar, no a falsificar. Los comprobantes reales van con los datos personales tapados con <b>barra s&oacute;lida</b>, nunca con blur &mdash; el blur se revierte.</div>
+
+<h2 id="distribucion">8. La m&aacute;quina de distribuci&oacute;n</h2>
+<p>Prompt 5 ejecutado. Publicar es el 30% del trabajo. Con cero seguidores, el alcance no lo da el algoritmo: lo das t&uacute;, todos los d&iacute;as, meti&eacute;ndote donde ya est&aacute; la audiencia.</p>
+<div class="callout brand"><b>La regla que ordena todo:</b> cada acci&oacute;n se juzga por si te pone delante de un <b>no-seguidor relevante</b>. Interactuar con quien ya te sigue no es distribuci&oacute;n, es ruido.</div>
+
+<h3>La rutina diaria &mdash; ~45 minutos</h3>
+<table>
+<tr><th style="width:190px">Bloque</th><th>Qu&eacute; se hace</th></tr>
+<tr><td><b>1 &middot; Publicar y sembrar</b><br>10 min, 8:00 a.m.</td><td>Publicar &rarr; <b>primer comentario propio</b> con la pregunta que quieres que respondan (nunca un hashtag suelto) &rarr; Historia con el sticker de nueva publicaci&oacute;n &rarr; reciclar el mismo archivo a TikTok y Estados de WhatsApp.</td></tr>
+<tr><td><b>2 &middot; Comentar</b><br>20 min, 15 comentarios</td><td>5 en cuentas grandes de emprendimiento peruano &middot; 7 en cuentas de los dos rubros &middot; 3 en proveedores y mayoristas. <b>Aporta o hace re&iacute;r, en una l&iacute;nea, y no menciona el producto nunca.</b> El producto se descubre cuando entran al perfil.</td></tr>
+<tr><td><b>3 &middot; Historias</b><br>5 min, 3 tandas</td><td>Ma&ntilde;ana: el detr&aacute;s de la pieza o un n&uacute;mero de la caja. Tarde: encuesta o caja de preguntas (abre el DM, y el DM es donde se vende). Noche: el CTA duro, <b>una sola vez al d&iacute;a</b>.</td></tr>
+<tr><td><b>4 &middot; DMs</b><br>10 min, <b>&le;25</b></td><td>La Fase 1 del plan de crecimiento, ejecutada desde Instagram. Manual, personalizado, desde el <b>n&uacute;mero dedicado</b>.</td></tr>
+</table>
+
+<h3>El guion de DM, en dos pasos</h3>
+<div class="step"><span class="n">1</span>Escr&iacute;beles <b>como cliente</b>, un martes a las 10 de la noche. Anota cu&aacute;nto demoran en contestar.</div>
+<div class="step"><span class="n">2</span>Al d&iacute;a siguiente, el seguimiento honesto: <i>&laquo;Hola &mdash; ayer te escrib&iacute; a las 10pm preguntando por precios y me contestaste hoy 9:40am. No es cr&iacute;tica, es lo normal cuando uno atiende solo. Justo hice algo para eso&hellip; &iquest;Te muestro? Escr&iacute;bele t&uacute; mismo: wa.me/51XXXXXXXXX&raquo;</i></div>
+<div class="step"><span class="n">3</span>El prospecto le escribe al n&uacute;mero demo y vive el producto en 30 segundos. <b>Ese momento cierra.</b></div>
+
+<h3>Reciclaje</h3>
+<table>
+<tr><th>Origen</th><th>Destino</th><th>Cu&aacute;ndo</th></tr>
+<tr><td>Reel</td><td>TikTok (mismo archivo, sin marca de agua) y Estados de WhatsApp</td><td>El mismo d&iacute;a</td></tr>
+<tr><td>Reel que funcion&oacute;</td><td>Carrusel &mdash; y al rev&eacute;s</td><td>A la semana</td></tr>
+<tr><td>Comentario propio con &gt;10 respuestas</td><td>Pieza nueva</td><td>Cuando pase el umbral</td></tr>
+<tr><td>Pregunta repetida en DMs</td><td>Pieza nueva</td><td>Al tercer DM igual</td></tr>
+<tr><td>Cualquier pieza que gan&oacute;</td><td>Se vuelve a publicar tal cual</td><td><b>A las 3 semanas</b> &mdash; menos del 10% la vio</td></tr>
+</table>
+
+<h3>Un experimento por semana, no m&aacute;s</h3>
+<p>Uno a la vez, o no se sabe qu&eacute; lo movi&oacute;. La cola inicial: hora de publicaci&oacute;n (8am vs 8pm) &middot; gancho hablado vs solo texto &middot; 20 s vs 35 s &middot; portada con texto vs con la captura &middot; CTA de comentario vs de perfil &middot; 4 hashtags vs 10 &middot; primer comentario propio s&iacute; o no.</p>
+
+<div class="callout warn"><b>Prohibido en distribuci&oacute;n:</b> comprar seguidores o alcance &middot; grupos de engagement &middot; seguir para que te sigan &middot; DMs automatizados o plantillas pegadas &middot; <b>usar las campa&ntilde;as de WABOS para prospectar</b> (riesgo de baneo real, y contradice exactamente lo que le vendes al cliente).</div>
+
+<h2 id="remix">9. El motor de remezcla</h2>
+<p>Prompt 6 ejecutado. Una pieza que gana no es suerte: es un mecanismo que funcion&oacute;. Si lo a&iacute;slas, puedes volver a usarlo; si solo copias el video, no.</p>
+
+<h3>Las 6 preguntas de la disecci&oacute;n</h3>
+<p>Ninguna respuesta puede ser &laquo;el tema&raquo;: <b>1)</b> Tema, en 5 palabras &middot; <b>2)</b> Gancho: &iquest;qu&eacute; mecanismo us&oacute;? &middot; <b>3)</b> Formato, cortes y duraci&oacute;n &middot; <b>4)</b> Emoci&oacute;n: &iquest;qu&eacute; sinti&oacute; el que la vio? &middot; <b>5)</b> Mecanismo de retenci&oacute;n: &iquest;qu&eacute; lo mantuvo? &middot; <b>6)</b> Disparador: &iquest;qu&eacute; le pas&oacute; a &eacute;l para que le importe?</p>
+<div class="callout brand"><b>La regla:</b> las variaciones cambian el <b>tema</b> y conservan el <b>gancho + emoci&oacute;n + mecanismo de retenci&oacute;n</b>. Al rev&eacute;s no funciona &mdash; es lo que vuelve repetitiva a una cuenta.</div>
+
+<h3>El principio extra&iacute;do del Reel 01</h3>
+<p>Gancho: vac&iacute;o de curiosidad con respuesta &uacute;nica. Emoci&oacute;n: miedo a la p&eacute;rdida &rarr; alivio. Retenci&oacute;n: respuesta retrasada con <b>tres pistas falsas primero</b>. Disparador: &laquo;a m&iacute; me pudo pasar&raquo;.</p>
+<div class="callout"><b>El principio:</b> prometer un dato &uacute;nico y escondido, dar tres pistas equivocadas, y resolver con algo que el espectador ya tiene en el bolsillo. <i>Eso no es de Yape.</i> Sirve para caja, inventario, tiempo de respuesta y delivery.</div>
+
+<h3>Las 15 variaciones</h3>
+<div class="scroll"><table class="tight">
+<tr><th>#</th><th>T&iacute;tulo</th><th>Gancho</th><th>El dato escondido</th><th>Pilar</th></tr>
+<tr><td>V1</td><td>El campo del pedido que casi nadie pide</td><td>&laquo;Falta un dato y por eso el motorizado te llama&raquo;</td><td>La referencia, no la direcci&oacute;n</td><td><span class="pill p4">P4</span></td></tr>
+<tr><td>V2</td><td>El n&uacute;mero del cierre de caja que nadie mira</td><td>&laquo;Tres cifras al cerrar. Solo una importa.&raquo;</td><td>La diferencia, no el total</td><td><span class="pill p3">P3</span></td></tr>
+<tr><td>V3</td><td>La cifra de tu inventario que dice la verdad</td><td>&laquo;No es el stock. Es esta.&raquo;</td><td>D&iacute;as sin rotar</td><td><span class="pill p3">P3</span></td></tr>
+<tr><td>V4</td><td>El dato del cliente que vale m&aacute;s que su nombre</td><td>&laquo;No es el tel&eacute;fono.&raquo;</td><td>Cu&aacute;ndo compr&oacute; la &uacute;ltima vez</td><td><span class="pill p5">P5</span></td></tr>
+<tr><td>V5</td><td>Lo &uacute;nico que no se puede fingir en una tienda online</td><td>&laquo;Todo lo dem&aacute;s se maquilla.&raquo;</td><td>El tiempo de respuesta</td><td><span class="pill p4">P4</span></td></tr>
+<tr><td>V6</td><td>El dato del comprobante que el estafador reusa</td><td>&laquo;Se le olvida cambiarlo.&raquo;</td><td>El n&uacute;mero de operaci&oacute;n</td><td><span class="pill p1">P1</span></td></tr>
+<tr><td>V7</td><td>La hora del d&iacute;a que decide tu mes</td><td>&laquo;No es la hora punta.&raquo;</td><td>La franja en la que no contestas</td><td><span class="pill p4">P4</span></td></tr>
+<tr><td>V8</td><td>El n&uacute;mero de tu cat&aacute;logo que te cuesta plata</td><td>&laquo;No es el precio.&raquo;</td><td>El margen</td><td><span class="pill p3">P3</span></td></tr>
+<tr><td>V9</td><td>Lo que revela un chat sin leer</td><td>&laquo;Cuenta cu&aacute;ntos tienes ahorita.&raquo;</td><td>Cu&aacute;ntas ventas est&aacute;n en pausa</td><td><span class="pill p4">P4</span></td></tr>
+<tr><td>V10</td><td>El dato del delivery que evita la devoluci&oacute;n</td><td>&laquo;Se pregunta antes, no despu&eacute;s.&raquo;</td><td>Referencia y a qui&eacute;n se entrega</td><td><span class="pill p4">P4</span></td></tr>
+<tr><td>V11</td><td>La casilla del cobro que casi nadie llena</td><td>&laquo;Y es la que te salva.&raquo;</td><td>El monto exacto esperado</td><td><span class="pill p1">P1</span></td></tr>
+<tr><td>V12</td><td>El detalle del audio del cliente que se pierde</td><td>&laquo;Lo dijo. Nadie lo anot&oacute;.&raquo;</td><td>Se transcribe y queda escrito</td><td><span class="pill p2">P2</span></td></tr>
+<tr><td>V13</td><td>El n&uacute;mero del d&iacute;a que no aparece en tus ventas</td><td>&laquo;Vendiste bien y falta plata.&raquo;</td><td>Lo que diste en descuentos</td><td><span class="pill p3">P3</span></td></tr>
+<tr><td>V14</td><td>Lo &uacute;nico que un empleado no puede darte a las 3 a.m.</td><td>&laquo;Y no es culpa suya.&raquo;</td><td>Presencia</td><td><span class="pill p2">P2</span></td></tr>
+<tr><td>V15</td><td>El dato que hace que la IA suene a ti</td><td>&laquo;No es el nombre de tu tienda.&raquo;</td><td>C&oacute;mo escribes t&uacute; (ADN de voz)</td><td><span class="pill p2">P2</span></td></tr>
+</table></div>
+<p><b>C&oacute;mo se usan:</b> 3 por semana, no las 15 &mdash; quemarlas de golpe mata la f&oacute;rmula. Si dos seguidas rinden por debajo de la mitad del original, <b>la f&oacute;rmula se agot&oacute;</b> y se marca como tal. Una variaci&oacute;n que gana m&aacute;s que el original pasa a ser el nuevo original y se disecciona ella.</p>
+<h2 id="mando">10. El centro de mando</h2>
+<p>Prompt 7 ejecutado. Lo que lo separa de un tablero de vanidad: la mitad de arriba son m&eacute;tricas de Instagram, y <b>la mitad de abajo son datos del producto</b> &mdash; el embudo real de <code>/admin</code> y los eventos de PostHog. Un canal que sube en alcance y no mueve la mitad de abajo no est&aacute; funcionando, por bonito que se vea.</p>
+
+<h3>De d&oacute;nde sale cada cosa</h3>
+<table>
+<tr><th style="width:230px">Bloque</th><th>Fuente</th></tr>
+<tr><td>Alcance, retenci&oacute;n, guardados, compartidos, perfil</td><td>App de Instagram &rarr; Estad&iacute;sticas. Se copian a <code>metrics.csv</code>, una fila por pieza.</td></tr>
+<tr><td><code>demo_clicked</code>, <code>register_started</code></td><td>PostHog, filtrando <code>utm_source = instagram</code></td></tr>
+<tr><td>Registros por origen</td><td><code>/admin</code> &rarr; <code>bySource['instagram']</code></td></tr>
+<tr><td>Activaci&oacute;n y estrella polar</td><td><code>/admin</code> &rarr; <code>funnel.connected</code> y <code>funnel.activeWeek</code></td></tr>
+</table>
+
+<h3>Las metas del tablero</h3>
+<div class="kpi">
+  <div><b>3,000</b><span>alcance de no-seguidores por pieza</span></div>
+  <div><b>65%</b><span>retenci&oacute;n a los 3 segundos</span></div>
+  <div><b>2%</b><span>guardados + compartidos / alcance</span></div>
+  <div><b>1.5%</b><span>visitas al perfil / alcance</span></div>
+  <div><b>150</b><span><code>demo_clicked</code> al mes</span></div>
+  <div><b>30</b><span>registros al mes desde Instagram</span></div>
+  <div><b>10</b><span>activos 7d desde Instagram &mdash; <b>la estrella polar</b></span></div>
+</div>
+<div class="callout warn"><b>Los seguidores no son un KPI.</b> Se anotan, no se persiguen, y no entran en ninguna decisi&oacute;n.</div>
+
+<h3>La cascada del cuello de botella</h3>
+<p>Cada lunes se nombra <b>uno solo</b>, recorriendo esta tabla de arriba abajo. El primero que falla es el cuello; lo de abajo no se toca esa semana.</p>
+<table>
+<tr><th>Si falla&hellip;</th><th>El cuello es</th><th>Qu&eacute; se hace</th></tr>
+<tr><td>Alcance de no-seguidores bajo</td><td><b>El gancho</b></td><td>Se rehacen los primeros 3 segundos. Nada m&aacute;s.</td></tr>
+<tr><td>Alcance bien, retenci&oacute;n baja</td><td><b>El cuerpo</b></td><td>Faltan interrupciones de patr&oacute;n; se acorta.</td></tr>
+<tr><td>Retenci&oacute;n bien, pocos guardados</td><td><b>El payoff</b></td><td>No entreg&oacute; nada guardable. Se cambia el final.</td></tr>
+<tr><td>Resonancia bien, pocas visitas al perfil</td><td><b>El CTA</b></td><td>No da raz&oacute;n para entrar.</td></tr>
+<tr><td>Visitas bien, pocos clics o DMs</td><td><b>El perfil</b></td><td>La bio no dice qu&eacute; es esto en 5 segundos.</td></tr>
+<tr><td>Clics bien, pocos registros</td><td><b>La landing</b></td><td>El sitio no convierte a este tr&aacute;fico.</td></tr>
+<tr><td>Registros bien, activaci&oacute;n baja</td><td><b>El producto</b></td><td>No es problema de Instagram. <b>Se para el canal y se arregla el onboarding.</b></td></tr>
+</table>
+<p>Esa &uacute;ltima fila es el criterio de abandono del plan de crecimiento, dicho en clave de contenido: si la gente llega y no activa, publicar m&aacute;s es tirar trabajo.</p>
+
+<h3>Las cinco decisiones del lunes</h3>
+<p>El informe termina siempre con estas cinco, una l&iacute;nea cada una y con la evidencia al lado: <b>REPETIR</b> &middot; <b>PROBAR</b> &middot; <b>MEJORAR</b> &middot; <b>ESCALAR</b> &middot; <b>ELIMINAR</b>. Si ELIMINAR sale vac&iacute;o dos semanas seguidas, el analista no est&aacute; eligiendo.</p>
+
+<div class="callout warn"><b>Con menos de 3 piezas publicadas no hay conclusiones.</b> El analista dice &laquo;todav&iacute;a no hay datos, publica la primera tanda&raquo; y para. Inventar una lectura con una pieza es peor que no leer nada. Y una pieza nunca es una tendencia: hacen falta tres con el mismo patr&oacute;n.</div>
+
+<h2 id="agentes">11. Los agentes y el bucle semanal</h2>
+<p>Un documento se lee una vez. Lo que hace que esto <b>mejore</b> es que cinco agentes lo mantienen, y que su memoria vive en archivos del repositorio &mdash; no en un chat que se borra.</p>
+
+<div class="agent"><code>ig-strategist</code> &mdash; due&ntilde;o de la estrategia. Cambia poco y con evidencia: para mover un pilar hacen falta 3 piezas apuntando igual. Escribe <code>strategy.md</code>. <b>No cambiar nada es un resultado v&aacute;lido.</b></div>
+<div class="agent"><code>ig-content-engine</code> &mdash; rellena el backlog de ideas y ganchos. Lee lo publicado para <b>no repetir</b> (mismo payoff = repetici&oacute;n, aunque el t&iacute;tulo cambie) y filtra cada idea con tres preguntas: &iquest;se graba sin c&aacute;mara? &iquest;se entiende en 3 segundos? &iquest;la pieza puede entregar lo que el gancho promete? Escribe <code>ideas.md</code> y <code>hooks.md</code>.</div>
+<div class="agent"><code>ig-reel-engineer</code> &mdash; una idea &rarr; un guion grabable a la primera, con los mensajes semilla del n&uacute;mero demo. Escribe <code>tomas/</code>.</div>
+<div class="agent"><code>ig-distribution</code> &mdash; la rutina diaria, las cuentas donde comentar, los &le;25 prospectos del d&iacute;a, el reciclaje y el experimento de la semana. Escribe <code>distribution.md</code>.</div>
+<div class="agent"><code>ig-analyst</code> &mdash; lee <code>metrics.csv</code> y el embudo real, nombra <b>el</b> cuello de botella, disecciona al ganador y produce 15 variaciones. Escribe <code>learnings.md</code> y <code>remix.md</code>.</div>
+
+<h3>El bucle: un comando cada lunes</h3>
+<div class="step"><span class="n">/ig-week</span> corre los cinco en orden: <b>analizar</b> &rarr; <b>ajustar la estrategia solo si hace falta</b> &rarr; <b>rellenar el backlog</b> si quedan menos de 20 ideas &rarr; <b>guionar</b> las 5 piezas de la semana &rarr; <b>planificar la distribuci&oacute;n</b>. Sale una lista de tomas para el s&aacute;bado y una rutina para los otros seis d&iacute;as.</div>
+
+<h3>Las reglas que ning&uacute;n agente rompe</h3>
+<ol class="no">
+<li><b>Ning&uacute;n n&uacute;mero que no se pueda sacar de <code>/admin</code></b>, de <code>plans.ts</code> o de la caja real de STAND 120. Cero prueba social inventada.</li>
+<li><b>Nunca prometer inmunidad al baneo.</b> La conexi&oacute;n es no oficial: &laquo;el riesgo nunca es cero, as&iacute; se maneja&raquo;.</li>
+<li><b>Nunca vender lo que no existe:</b> no hay citas ni agenda, no hay usuarios m&uacute;ltiples, no hay white label, no est&aacute; integrada la Cloud API oficial.</li>
+<li><b>Nunca prospectar con las campa&ntilde;as de WABOS.</b> DMs manuales, &le;25 al d&iacute;a, desde el n&uacute;mero dedicado.</li>
+<li><b>Nada de &laquo;Powered by WABOS&raquo;</b> dentro de las respuestas de la IA.</li>
+<li><b>Nunca ense&ntilde;ar a falsificar</b> un comprobante. Se ense&ntilde;a a detectarlo.</li>
+<li><b>Todo agente lee <code>learnings.md</code> antes de generar nada.</b></li>
+</ol>
+
+<h2 id="tuyo">12. Lo que tienes que hacer t&uacute;</h2>
+<p>Tres cosas. El resto lo hacen los agentes.</p>
+<div class="step"><span class="n">1</span><b>Grabar la tanda del s&aacute;bado</b> &mdash; unas 2 horas, siguiendo los guiones de <code>tomas/</code>.</div>
+<div class="step"><span class="n">2</span><b>Publicar y hacer la rutina diaria</b> &mdash; ~45 minutos, seg&uacute;n la m&aacute;quina de distribuci&oacute;n.</div>
+<div class="step"><span class="n">3</span><b>Llenar una fila en <code>metrics.csv</code></b> por pieza, tres d&iacute;as despu&eacute;s de publicarla. Es la &uacute;nica entrada manual del sistema.</div>
+
+<h3>Antes de publicar la primera pieza</h3>
+<table>
+<tr><th style="width:40px"></th><th>Qu&eacute;</th><th>Si falta&hellip;</th></tr>
+<tr><td>☐</td><td>Bio de @wabos con el enlace <b>con UTM</b>: <code>https://wabos.co/?utm_source=instagram&amp;utm_medium=bio</code></td><td>El embudo no ve de d&oacute;nde vino nadie</td></tr>
+<tr><td>☐</td><td><code>NEXT_PUBLIC_DEMO_WA_PHONE</code> puesto y desplegado</td><td>Los CTA al n&uacute;mero demo no existen &mdash; el sitio los esconde a prop&oacute;sito</td></tr>
+<tr><td>☐</td><td><code>NEXT_PUBLIC_POSTHOG_KEY</code> en <code>apps/web</code> y <code>apps/dashboard</code></td><td><code>demo_clicked</code> no se mide</td></tr>
+<tr><td>☐</td><td>N&uacute;mero dedicado para los DMs, distinto del n&uacute;mero del producto</td><td>Riesgo de baneo del n&uacute;mero que sostiene el producto</td></tr>
+</table>
+<p>La atribuci&oacute;n ya est&aacute; construida: <code>captureAttribution()</code> guarda el UTM y el referrer en el negocio, y <code>getAdminOverview()</code> lo devuelve agrupado. No hay que tocar c&oacute;digo &mdash; solo poner los enlaces bien.</p>
+
+<div class="callout gold"><b>Y una advertencia que viene del plan madre.</b> Instagram es la Fase 2. Si en seis semanas y ~500 contactos personalizados no logras activar 10 negocios, el problema no es el canal: es el precipicio de activaci&oacute;n del producto. En ese caso se deja de publicar y se arregla el onboarding. Este sistema est&aacute; dise&ntilde;ado para dec&iacute;rtelo, no para taparlo.</div>
+
+</main>
+</div>
+<footer>WABOS &middot; Sistema de Instagram &middot; El alcance no es la meta: la meta es que alguien le escriba al n&uacute;mero demo y se quede.</footer>
+</body>
+</html>

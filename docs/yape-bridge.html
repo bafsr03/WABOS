@@ -1,0 +1,141 @@
+<!doctype html>\n<html lang="es">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n<title>WABOS &mdash; Conectar Yape/Plin</title>\n<style>
+:root{--wa:#25d366;--wa-dark:#128c7e;--ink:#0f172a;--muted:#64748b;--line:#e2e8f0;--bg:#f8fafc;--card:#fff}
+*{box-sizing:border-box}
+body{margin:0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:var(--ink);background:var(--bg);line-height:1.7}
+a{color:var(--wa-dark)}
+.topbar{position:sticky;top:0;z-index:20;background:#0f172a;color:#fff;display:flex;align-items:center;gap:18px;padding:10px 20px;flex-wrap:wrap}
+.topbar .brand{font-weight:800;font-size:17px}.topbar .brand span{color:var(--wa)}
+.topbar a{color:#cbd5e1;font-size:13.5px;text-decoration:none}.topbar a:hover,.topbar a.active{color:#fff}
+.hero{background:linear-gradient(135deg,#0f172a,#b45309);color:#fff;padding:44px 24px}
+.hero .wrap{max-width:1000px;margin:0 auto}.hero h1{margin:0;font-size:32px}.hero p{margin:10px 0 0;color:#fde68a;max-width:760px}
+.layout{max-width:1000px;margin:0 auto;display:grid;grid-template-columns:230px 1fr;gap:36px;padding:32px 24px}
+nav.toc{position:sticky;top:64px;align-self:start;font-size:13.5px;max-height:calc(100vh - 90px);overflow:auto}
+nav.toc a{display:block;color:var(--muted);text-decoration:none;padding:4px 0 4px 10px;border-left:2px solid transparent}nav.toc a:hover{color:var(--ink)}
+main{min-width:0}
+main h2{font-size:23px;margin:38px 0 10px;padding-top:8px;border-top:1px solid var(--line)}main h2:first-child{border-top:0;margin-top:0}
+main h3{font-size:17px;margin:22px 0 6px}
+p,li{font-size:15px}
+code{background:#eef2f7;padding:2px 6px;border-radius:5px;font-size:13px;font-family:ui-monospace,Menlo,monospace}
+table{border-collapse:collapse;width:100%;margin:14px 0;font-size:14px}
+th,td{border:1px solid var(--line);padding:9px 12px;text-align:left;vertical-align:top}th{background:#f1f5f9}
+.callout{border-left:4px solid var(--wa);background:#f0fdf4;padding:12px 16px;border-radius:8px;margin:16px 0;font-size:14.5px}
+.callout.warn{border-color:#f59e0b;background:#fffbeb}
+.callout.gold{border-color:#b45309;background:#fffbeb}
+.chat{background:#e5ddd5;border-radius:14px;padding:14px;margin:14px 0;max-width:460px}
+.b{max-width:80%;padding:8px 12px;border-radius:12px;margin:6px 0;font-size:14px;line-height:1.5;box-shadow:0 1px 1px rgba(0,0,0,.08)}
+.b.in{background:#fff}
+.b.out{background:#dcf8c6;margin-left:auto}
+.obj{border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin:12px 0;background:var(--card)}
+.obj .q{font-weight:700;color:#b45309}
+.obj .a{margin-top:4px}
+footer{border-top:1px solid var(--line);padding:26px 24px;text-align:center;color:var(--muted);font-size:13px;max-width:1000px;margin:0 auto}
+@media(max-width:840px){.layout{grid-template-columns:1fr}nav.toc{display:none}}
+@media print{.topbar,nav.toc{display:none}.layout{display:block}}
+</style>\n<style>
+.hero{background:linear-gradient(135deg,#0f172a,#128c7e)}
+.hero p{color:#a7f3d0}
+.step{border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin:12px 0;background:var(--card)}
+.step .n{display:inline-block;background:var(--wa-dark);color:#fff;font-weight:700;font-size:12px;border-radius:999px;padding:2px 9px;margin-right:8px}
+pre{background:#0f172a;color:#e2e8f0;padding:12px 14px;border-radius:10px;overflow-x:auto;font-size:12.5px;line-height:1.6}
+pre code{background:none;color:inherit;padding:0}
+.pick{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;margin:16px 0}
+.pick div{border:1px solid var(--line);border-radius:12px;padding:13px 15px;background:var(--card)}
+.pick b{display:block;margin-bottom:3px}
+.pick span{font-size:13px;color:var(--muted)}
+</style>\n</head>\n<body>
+<div class="topbar">
+  <span class="brand">WAB<span>OS</span></span>
+  <a href="index.html">Inicio</a><a href="user-manual.html">Usuario</a><a href="owner-manual.html">Propietario</a>
+  <a href="developer-manual.html">Desarrollador</a><a href="salesman-manual.html">Vendedor</a><a href="pricing.html">Precios</a>
+  <a href="yape-bridge.html" class="active">Yape</a><a href="gtm-strategy.html">Estrategia</a><a href="instagram-growth-system.html">Instagram</a><a href="v2-roadmap.html">v2</a>
+</div>
+<div class="hero"><div class="wrap">
+  <h1>📲 Conectar las notificaciones de Yape/Plin</h1>
+  <p>Para que WABOS confirme un pago solo, necesita ver la notificaci&oacute;n real que te llega al celular — no basta con la captura del cliente. Aqu&iacute; est&aacute;n las cuatro formas de lograrlo, de la m&aacute;s f&aacute;cil a la m&aacute;s autom&aacute;tica.</p>
+</div></div>
+<div class="layout">
+<nav class="toc">
+  <a href="#porque">Por qu&eacute; hace falta</a>
+  <a href="#cual">Cu&aacute;l elegir</a>
+  <a href="#reenvio">1. Reenv&iacute;o por WhatsApp</a>
+  <a href="#correo">2. Correo (IMAP)</a>
+  <a href="#webhook">3. Webhook + MacroDroid</a>
+  <a href="#tasker">4. Tasker</a>
+  <a href="#probar">C&oacute;mo probar</a>
+  <a href="#problemas">Si algo falla</a>
+</nav>
+<main>
+
+<h2 id="porque">Por qu&eacute; hace falta</h2>
+<p>Una captura de pantalla de Yape se puede falsificar en dos minutos con cualquier editor. Por eso WABOS <b>nunca</b> confirma un pago solo con la captura: la compara contra la <b>notificaci&oacute;n real</b> que Yape o Plin le manda al celular del negocio.</p>
+<div class="callout"><b>El modelo de confianza, en una frase:</b> si el comprobante cuadra con una notificaci&oacute;n real (monto, n&uacute;mero de operaci&oacute;n, qui&eacute;n pag&oacute;), se confirma solo. Si no cuadra, <b>no se rechaza</b> — pasa a revisi&oacute;n para que lo mires t&uacute;. WABOS nunca acusa a un cliente de estafador por su cuenta.</div>
+<div class="callout warn"><b>Sin este puente conectado</b>, todo comprobante termina en revisi&oacute;n manual despu&eacute;s de unos minutos de espera. Funciona, pero pierdes justo la parte m&aacute;gica: el <i>&laquo;pago confirmado&raquo;</i> autom&aacute;tico en segundos.</div>
+
+<h2 id="cual">Cu&aacute;l elegir</h2>
+<div class="pick">
+  <div><b>Reenv&iacute;o por WhatsApp</b><span>Cero configuraci&oacute;n. Sirve en iPhone y Android. Manual en cada pago.</span></div>
+  <div><b>Correo (IMAP)</b><span>Autom&aacute;tico. Sirve en iPhone. Depende de que Yape/tu banco manden correo, y tarda un poco m&aacute;s.</span></div>
+  <div><b>Webhook + MacroDroid</b><span>Autom&aacute;tico e instant&aacute;neo. Solo Android. <b>La recomendada.</b></span></div>
+  <div><b>Tasker</b><span>Igual que la anterior, para quien ya use Tasker.</span></div>
+</div>
+<p>Se pueden usar <b>varias a la vez</b>. Si la misma notificaci&oacute;n llega por dos caminos, WABOS la registra una sola vez.</p>
+
+<h2 id="reenvio">1. Reenv&iacute;o por WhatsApp — lo m&aacute;s f&aacute;cil</h2>
+<p>Sin instalar nada, sin configurar nada. Funciona en iPhone y en Android.</p>
+<div class="step"><span class="n">1</span> En <b>Ajustes &rarr; Resumen diario</b>, pon tu n&uacute;mero personal de WhatsApp. Ese es el &uacute;nico n&uacute;mero en el que WABOS va a confiar.</div>
+<div class="step"><span class="n">2</span> Cuando te llegue el Yape, abre la notificaci&oacute;n (o el mensaje de Yape) y <b>reenv&iacute;alo al WhatsApp de tu negocio</b>.</div>
+<div class="step"><span class="n">3</span> WABOS responde <i>&laquo;Notificaci&oacute;n registrada ✅&raquo;</i> y, si ya hab&iacute;a un comprobante esperando, lo confirma al instante.</div>
+<div class="callout warn"><b>Solo tu n&uacute;mero.</b> Si un cliente reenv&iacute;a la notificaci&oacute;n de otra persona, WABOS la ignora por completo — si no fuera as&iacute;, cualquiera podr&iacute;a inventarse pagos.</div>
+
+<h2 id="correo">2. Correo (IMAP) — autom&aacute;tico, tambi&eacute;n en iPhone</h2>
+<div class="step"><span class="n">1</span> Activa las alertas por correo en Yape/Plin o en tu banco, apuntando a una casilla que uses solo para esto.</div>
+<div class="step"><span class="n">2</span> Si es Gmail, activa la verificaci&oacute;n en dos pasos y crea una <b>contrase&ntilde;a de aplicaci&oacute;n</b>. La contrase&ntilde;a normal no sirve para IMAP.</div>
+<div class="step"><span class="n">3</span> En <b>Ajustes &rarr; Verificaci&oacute;n de pagos</b>, elige <b>Correo (IMAP)</b> y llena servidor (<code>imap.gmail.com</code>), puerto (<code>993</code>), usuario y esa contrase&ntilde;a de aplicaci&oacute;n. Guarda.</div>
+<div class="step"><span class="n">4</span> Pulsa <b>Probar conexi&oacute;n</b>. Te dir&aacute; si entr&oacute; y si logr&oacute; leer alguna alerta de pago.</div>
+<div class="callout warn">Yape solo manda correo a partir de cierto monto, y el correo puede demorar. Para pagos chicos, combina esta v&iacute;a con el reenv&iacute;o por WhatsApp.</div>
+
+<h2 id="webhook">3. Webhook + MacroDroid — la recomendada en Android</h2>
+<p>Autom&aacute;tico e instant&aacute;neo: la notificaci&oacute;n de Yape llega a WABOS en el mismo segundo en que aparece en tu pantalla.</p>
+<div class="step"><span class="n">1</span> En <b>Ajustes &rarr; Verificaci&oacute;n de pagos</b>, elige <b>Webhook</b>. Pulsa <b>Generar</b> para crear el secreto y copia la <b>URL del webhook</b>. Guarda.</div>
+<div class="step"><span class="n">2</span> Instala <b>MacroDroid</b> (gratis) en el celular del negocio y dale permiso de <b>acceso a las notificaciones</b>.</div>
+<div class="step"><span class="n">3</span> Crea una macro nueva:
+  <ul>
+    <li><b>Disparador:</b> Notificaciones &rarr; Notificaci&oacute;n recibida &rarr; aplicaci&oacute;n <b>Yape</b>.</li>
+    <li><b>Acci&oacute;n:</b> Conectividad &rarr; Petici&oacute;n HTTP &rarr; m&eacute;todo <b>POST</b>, a la URL que copiaste.</li>
+    <li><b>Cabecera:</b> <code>x-wabos-secret</code> con el valor de tu secreto.</li>
+    <li><b>Tipo de contenido:</b> <code>application/json</code>.</li>
+  </ul>
+</div>
+<div class="step"><span class="n">4</span> Cuerpo del mensaje. Usa las variables de MacroDroid para el texto de la notificaci&oacute;n:
+<pre><code>{
+  "provider": "yape",
+  "raw_text": "[notification_text]",
+  "external_id": "[notification_id]"
+}</code></pre>
+<p style="margin:8px 0 0;font-size:14px">Si tu macro puede extraer el monto por separado, mejor a&uacute;n — agrega <code>"amount": 45.00</code> y <code>"operation_number": "98765432"</code>. Mientras m&aacute;s campos mande, m&aacute;s exacto es el cruce.</p>
+</div>
+<div class="callout"><b><code>external_id</code> tiene que ser distinto en cada pago.</b> Es lo que evita que la misma notificaci&oacute;n se registre dos veces (y que un pago se cuente doble). Si tu app no da un id &uacute;nico, usa la fecha y hora con segundos.</div>
+
+<h2 id="tasker">4. Tasker</h2>
+<p>Mismo principio, para quien ya lo use. Perfil: <b>Event &rarr; UI &rarr; Notification</b>, con <i>Owner Application</i> = Yape. Tarea: acci&oacute;n <b>HTTP Request</b>, m&eacute;todo POST, la misma URL, header <code>x-wabos-secret</code>, y el mismo cuerpo JSON usando <code>%evtprm()</code> para el texto.</p>
+
+<h2 id="probar">C&oacute;mo probar que qued&oacute; bien</h2>
+<div class="step"><span class="n">1</span> En <b>Ajustes &rarr; Verificaci&oacute;n de pagos</b>, pulsa <b>Enviar notificaci&oacute;n de prueba</b>. En <b>Cobros</b> debe aparecer una notificaci&oacute;n de S/ 1.00. Eso confirma que el registro y la pantalla funcionan.</div>
+<div class="step"><span class="n">2</span> Haz un <b>Yape real de S/ 1</b> a tu propio n&uacute;mero desde otro celular. La notificaci&oacute;n debe aparecer en <b>Cobros</b> en segundos (webhook) o en un par de minutos (correo).</div>
+<div class="step"><span class="n">3</span> La prueba completa: desde otro tel&eacute;fono, escr&iacute;bele a tu negocio como cliente, deja que la IA te cobre, paga de verdad y manda la captura. Debe llegar <i>&laquo;pago confirmado&raquo;</i> solo.</div>
+
+<h2 id="problemas">Si algo falla</h2>
+<table>
+<tr><th>S&iacute;ntoma</th><th>Qu&eacute; suele ser</th></tr>
+<tr><td>La notificaci&oacute;n de prueba s&iacute; llega, la real no</td><td>El puente del celular. Revisa que MacroDroid siga con permiso de notificaciones y que no lo haya matado el ahorro de bater&iacute;a — esa es la causa m&aacute;s com&uacute;n de todas.</td></tr>
+<tr><td>El comprobante queda &laquo;En revisi&oacute;n · Sin cruce bancario&raquo;</td><td>La notificaci&oacute;n no lleg&oacute; a tiempo. Reenv&iacute;ala por WhatsApp y el cobro se resuelve solo.</td></tr>
+<tr><td>&laquo;Pag&oacute; otra persona&raquo;</td><td>El nombre del comprobante no coincide con el de la notificaci&oacute;n. A veces es leg&iacute;timo (alguien pag&oacute; por el cliente). Rev&iacute;salo y apru&eacute;balo a mano.</td></tr>
+<tr><td>&laquo;N&deg; ya usado&raquo;</td><td>Ese mismo comprobante ya se us&oacute; para otro cobro. Vale la pena mirarlo con calma.</td></tr>
+<tr><td>Todo cae en revisi&oacute;n desde el inicio</td><td>Probablemente no hay ninguna fuente configurada. Revisa <b>Ajustes &rarr; Fuente de notificaciones</b>.</td></tr>
+</table>
+
+</main>
+</div>
+<footer>WABOS &middot; Conectar Yape/Plin &middot; La captura sola nunca confirma un pago. La notificaci&oacute;n real, s&iacute;.</footer>
+</body>
+</html>\n

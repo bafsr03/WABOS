@@ -43,7 +43,7 @@ footer{border-top:1px solid var(--line);padding:26px 24px;text-align:center;colo
 <div class="topbar">
   <span class="brand">WAB<span>OS</span></span>
   <a href="index.html">Inicio</a><a href="user-manual.html">Usuario</a><a href="owner-manual.html">Propietario</a>
-  <a href="developer-manual.html">Desarrollador</a><a href="salesman-manual.html" class="active">Vendedor</a><a href="pricing.html">Precios</a><a href="v2-roadmap.html">v2</a>
+  <a href="developer-manual.html">Desarrollador</a><a href="salesman-manual.html" class="active">Vendedor</a><a href="pricing.html">Precios</a><a href="yape-bridge.html">Yape</a><a href="gtm-strategy.html">Estrategia</a><a href="instagram-growth-system.html">Instagram</a><a href="v2-roadmap.html">v2</a>
 </div>
 <div class="hero"><div class="wrap">
   <h1>💼 Manual del Vendedor</h1>
@@ -85,11 +85,13 @@ footer{border-top:1px solid var(--line);padding:26px 24px;text-align:center;colo
 <table>
 <tr><th>Plan</th><th>Precio</th><th>Véndelo a…</th><th>Gancho</th></tr>
 <tr><td>Básico</td><td>S/29</td><td>Emprendedor solo</td><td>"Deja de perder clientes por no responder"</td></tr>
-<tr><td><b>Avanzado ★</b></td><td>S/69</td><td>Negocio en crecimiento</td><td>"Catálogo + IA que vende + citas. El más popular."</td></tr>
-<tr><td>Pro</td><td>S/139</td><td>Operación con equipo</td><td>"Automatiza casi todo, 10 usuarios, los 5 empleados IA"</td></tr>
-<tr><td>Empresarial</td><td>Desde S/379</td><td>Cadenas / multi-sucursal</td><td>"Infra dedicada, white label, integraciones"</td></tr>
+<tr><td><b>Avanzado ★</b></td><td>S/69</td><td>Negocio en crecimiento</td><td>"Catálogo grande, 3 empleados IA, y la IA aprende tu forma de escribir. El más elegido."</td></tr>
+<tr><td>Pro</td><td>S/139</td><td>Operación con volumen</td><td>"20 mil contactos, 5 empleados IA y un segundo número — otra sucursal, o ventas y soporte separados"</td></tr>
+<tr><td>Empresarial</td><td>Desde S/379</td><td>Cadenas / multi-sucursal</td><td>"Todo sin límites, infraestructura dedicada y acuerdo de nivel de servicio"</td></tr>
 </table>
-<p>Detalle completo de límites y add-ons: <a href="pricing.html">Precios y Limitaciones</a>. <b>Ancla en Avanzado</b> (el del medio) — la mayoría termina ahí.</p>
+<p>Detalle completo de límites: <a href="pricing.html">Precios y Limitaciones</a>. <b>Ancla en Avanzado</b> (el del medio) — la mayoría termina ahí.</p>
+<p class="callout warn"><b>Los planes no se diferencian por funciones, se diferencian por volumen.</b> Todo negocio, incluso en Básico, tiene inbox, empleado IA, verificación de Yape/Plin, punto de venta, caja, campañas y analítica. Lo único que se desbloquea al subir de plan es <b>ADN de voz</b> (Avanzado+) y más contactos, productos, agentes, respuestas IA y números. Véndelo así — es la verdad y además es más fácil de explicar.</p>
+<p class="callout warn"><b>Fuente de la verdad de los planes:</b> <code>apps/web/lib/plans.ts</code>, que a su vez refleja <code>LIMITS</code> en <code>apps/engine/src/modules/entitlements.ts</code>. Si un número de esta tabla no está ahí, no lo prometas.</p>
 
 <h2 id="descubrimiento">5. Preguntas de descubrimiento</h2>
 <ul>
@@ -126,7 +128,7 @@ footer{border-top:1px solid var(--line);padding:26px 24px;text-align:center;colo
 <h2 id="objeciones">7. Manejo de objeciones</h2>
 <div class="obj"><div class="q">"Ya uso WhatsApp Business, ¿para qué esto?"</div><div class="a">"WhatsApp Business es tu bandeja. WABOS es el <b>empleado</b> que la atiende por ti: responde solo, con tu catálogo, guarda a tus clientes y hace campañas. WhatsApp Business no hace nada de eso — sigue esperando que <i>tú</i> respondas."</div></div>
 <div class="obj"><div class="q">"¿La IA no suena robótica? Mis clientes se van a dar cuenta."</div><div class="a">Muéstralo en la demo — el tono se configura para tu negocio (peruano, cercano). "La entrenas con tu forma de hablar. Y cuando algo se pone serio, te la pasa a ti al toque."</div></div>
-<div class="obj"><div class="q">"¿Es seguro? ¿Me pueden banear el número?" (objeción crítica — sé honesto)</div><div class="a">"Buena pregunta y te soy franco: WABOS usa una conexión no oficial de WhatsApp, así que existe un riesgo si se abusa — mandar spam masivo. Por eso el sistema trae frenos automáticos: espacia los envíos, humaniza los tiempos, e ignora grupos. La recomendación es usar un número dedicado y no hacer spam. Si tu negocio es enorme, existe la vía oficial (Cloud API) que también integramos. Nunca te voy a decir 'cero riesgo' — te voy a decir cómo se maneja."</div></div>
+<div class="obj"><div class="q">"¿Es seguro? ¿Me pueden banear el número?" (objeción crítica — sé honesto)</div><div class="a">"Buena pregunta y te soy franco: WABOS usa una conexión no oficial de WhatsApp, así que existe un riesgo si se abusa — mandar spam masivo. Por eso el sistema trae frenos automáticos: espacia los envíos, humaniza los tiempos, e ignora grupos. La recomendación es usar un número dedicado y no hacer spam. Si tu negocio crece mucho, la vía oficial (Cloud API de WhatsApp) es el siguiente paso natural — hoy no la tenemos integrada, y cuando la necesites lo conversamos. Nunca te voy a decir 'cero riesgo' — te voy a decir cómo se maneja."</div></div>
 <div class="obj"><div class="q">"Está caro."</div><div class="a">"¿Comparado con qué? Contratar a alguien te cuesta S/1,500 al mes. WABOS Avanzado, S/69. Y si te salva una sola venta al mes, ya se pagó. Empecemos con Básico y subes cuando lo veas funcionar."</div></div>
 <div class="obj"><div class="q">"¿Y mis datos / los de mis clientes?"</div><div class="a">"Tus conversaciones son tuyas y se guardan en tu instancia. Los mensajes pasan por Claude (Anthropic) solo para generar la respuesta; no se usan para entrenar. Tenemos política de privacidad y cumplimos la Ley 29733."</div></div>
 <div class="obj"><div class="q">"Déjame pensarlo."</div><div class="a">"Perfecto. Te dejo el número de prueba activo 48 horas para que tú mismo le escribas cuando quieras. ¿Te parece si el jueves lo vemos juntos y decides?" (Baja el compromiso, mantén el impulso.)</div></div>
@@ -146,8 +148,16 @@ footer{border-top:1px solid var(--line);padding:26px 24px;text-align:center;colo
 <li>❌ "Cero riesgo de baneo." → Nunca. Siempre menciona el riesgo y cómo se maneja.</li>
 <li>❌ "La IA nunca se equivoca." → Se equivoca si el catálogo/FAQs están mal; por eso el traspaso a humano existe.</li>
 <li>❌ "Envíos masivos instantáneos a miles." → El espaciado anti-baneo es obligatorio; véndelo como una <i>ventaja</i> (protege tu número), no como una limitación.</li>
-<li>❌ "Integración con X mañana." → Pagos, inventario y marketplace son v2. No vendas lo que aún no existe.</li>
+<li>❌ "Integración con X mañana." → No vendas un roadmap. Si te lo piden, dilo: "hoy no lo hace".</li>
 </ul>
+<p style="margin:12px 0 0"><b>Cosas que suenan obvias y NO existen hoy</b> — se han vendido por error antes:</p>
+<ul style="margin:6px 0 0">
+<li>❌ <b>Citas / agenda / reservas.</b> No hay módulo de citas. No lo ofrezcas a salones, clínicas ni consultorios como si lo hubiera.</li>
+<li>❌ <b>Varios usuarios o "10 cuentas".</b> No hay asientos ni login por empleado: una cuenta por negocio.</li>
+<li>❌ <b>White label.</b> Ni siquiera en Empresarial. Empresarial es sin límites + infraestructura dedicada + SLA.</li>
+<li>❌ <b>Cloud API oficial de WhatsApp.</b> Todavía no está integrada.</li>
+</ul>
+<p style="margin:12px 0 0">Regla: si no lo puedes <b>mostrar en la demo</b>, no lo prometes. Decir "hoy no lo hace" cierra más ventas de las que pierde — y evita el churn del mes 2.</p>
 </div>
 
 </main>

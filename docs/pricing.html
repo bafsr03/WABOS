@@ -48,7 +48,7 @@ footer{border-top:1px solid var(--line);padding:26px 24px;text-align:center;colo
   <span class="brand">WAB<span>OS</span></span>
   <a href="index.html">Inicio</a><a href="user-manual.html">Usuario</a><a href="owner-manual.html">Propietario</a>
   <a href="developer-manual.html">Desarrollador</a><a href="salesman-manual.html">Vendedor</a>
-  <a href="pricing.html" class="active">Precios</a><a href="v2-roadmap.html">v2</a>
+  <a href="pricing.html" class="active">Precios</a><a href="yape-bridge.html">Yape</a><a href="gtm-strategy.html">Estrategia</a><a href="instagram-growth-system.html">Instagram</a><a href="v2-roadmap.html">v2</a>
 </div>
 <div class="hero"><div class="wrap">
   <h1>💵 Precios y Limitaciones</h1>
@@ -68,72 +68,64 @@ footer{border-top:1px solid var(--line);padding:26px 24px;text-align:center;colo
 <main>
 
 <h2 id="planes">1. Los planes</h2>
-<p>Precios en soles peruanos (S/), por mes, IGV incluido. La barrera psicológica está en S/200: el primer plan "serio" (Pro) queda por debajo.</p>
+<div class="callout warn"><b>Fuente de la verdad:</b> <code>apps/web/lib/plans.ts</code>, que refleja <code>LIMITS</code> y <code>FEATURE_MATRIX</code> en <code>apps/engine/src/modules/entitlements.ts</code>. Las tablas de §1 y §2 se mantienen a mano contra ese archivo — si algo aquí no está allá, <b>no se vende</b>. (Este documento ya se desincronizó una vez y llegó a ofrecer usuarios, citas, pipelines y white label que el producto nunca tuvo.)</div>
+<p>Precios en soles peruanos (S/), por mes, IGV incluido, sin permanencia. Existe además un plan <b>Gratis</b> sin vencimiento (100 contactos · 1 agente · 20 productos · 200 respuestas IA) que es el punto de entrada sin tarjeta — no se vende como plan, se explica como prueba.</p>
+<div class="callout key"><b>Los planes se diferencian por volumen, no por funciones.</b> Inbox, empleado IA, verificación Yape/Plin, punto de venta, caja, inventario, campañas, analítica, base de conocimiento, cierre de día y PWA con notificaciones están en <b>todos</b> los planes de pago. Lo único bloqueado por plan es <b>ADN de voz</b> (Avanzado+).</div>
 <div class="plans">
   <div class="plan">
     <h4>Básico</h4>
     <div class="price">S/29<small> /mes</small></div>
-    <ul><li>1 número WhatsApp</li><li>1 usuario</li><li>Empleado IA: Soporte</li><li>Inbox + CRM + FAQ bot</li><li>Captura de leads</li></ul>
+    <ul><li>1,000 contactos</li><li>1 agente IA</li><li>200 productos</li><li>1,000 respuestas IA / mes</li><li>1 número de WhatsApp</li></ul>
   </div>
   <div class="plan pop">
-    <span class="badge">★ MÁS POPULAR</span>
+    <span class="badge">★ MÁS ELEGIDO</span>
     <h4>Avanzado</h4>
     <div class="price">S/69<small> /mes</small></div>
-    <ul><li>3 usuarios</li><li>Catálogo + recomendaciones IA</li><li>Empleados: Ventas, Soporte, Recepcionista</li><li>Citas + campañas</li><li>Etiquetas + historial</li></ul>
+    <ul><li>5,000 contactos</li><li>3 agentes IA</li><li>1,000 productos</li><li>3,000 respuestas IA / mes</li><li>1 número de WhatsApp</li><li><b>ADN de voz</b> (la IA aprende tu estilo)</li></ul>
   </div>
   <div class="plan">
     <h4>Pro</h4>
     <div class="price">S/139<small> /mes</small></div>
-    <ul><li>10 usuarios</li><li>Inbox multi-agente + CRM avanzado</li><li>Los 5 Empleados IA</li><li>Pipelines + reportes</li><li>Difusiones ilimitadas*</li></ul>
+    <ul><li>20,000 contactos</li><li>5 agentes IA</li><li>5,000 productos</li><li>6,000 respuestas IA / mes</li><li>2 números de WhatsApp</li><li>ADN de voz</li></ul>
   </div>
   <div class="plan">
     <h4>Empresarial</h4>
     <div class="price">Desde S/379<small> /mes</small></div>
-    <ul><li>Usuarios y números ilimitados</li><li>Múltiples sucursales</li><li>IA personalizada + integraciones</li><li>Infraestructura dedicada + SLA</li><li>White label</li></ul>
+    <ul><li>Todo ilimitado</li><li>Infraestructura dedicada</li><li>Acuerdo de nivel de servicio</li><li>Cotizado, sin checkout autoservicio</li></ul>
   </div>
 </div>
+<p style="font-size:13px;color:var(--muted)">Anual: se cobran 10 meses (2 gratis).</p>
 
-<h2 id="limites">2. Límites por plan (establecidos)</h2>
-<p>Estos límites protegen nuestros márgenes y reducen el riesgo de baneo. Los mensajes de IA son el principal generador de costo, por eso tienen tope con excedente facturable (ver §7).</p>
+<h2 id="limites">2. Límites por plan</h2>
+<p>Estos son los límites que el motor <b>realmente aplica</b>. <code>contactos</code>, <code>agentes</code> y <code>productos</code> se validan al crear (<code>assertWithinLimit</code>); <code>respuestas IA / mes</code> es el tope duro de auto-respuesta; <code>números</code> es informativo (un número = un workspace = una suscripción).</p>
 <table>
-<tr><th>Límite</th><th>Básico</th><th>Avanzado</th><th>Pro</th><th>Empresarial</th></tr>
-<tr><td>Precio / mes</td><td>S/29</td><td>S/69</td><td>S/139</td><td>Desde S/379</td></tr>
-<tr><td>Números de WhatsApp</td><td>1</td><td>1</td><td>1 (+ add-on)</td><td>Ilimitado</td></tr>
-<tr><td>Usuarios / agentes</td><td>1</td><td>3</td><td>10</td><td>Ilimitado</td></tr>
-<tr><td>Mensajes IA incluidos / mes</td><td class="num">1,000</td><td class="num">3,000</td><td class="num">6,000</td><td>Uso justo</td></tr>
-<tr><td>Difusiones / mes</td><td class="num">500</td><td class="num">3,000</td><td>Ilimitadas*</td><td>Ilimitadas</td></tr>
-<tr><td>Contactos (CRM)</td><td class="num">1,000</td><td class="num">5,000</td><td class="num">20,000</td><td>Ilimitado</td></tr>
-<tr><td>Productos en catálogo</td><td>50</td><td>500</td><td>Ilimitado</td><td>Ilimitado</td></tr>
-<tr><td>FAQs</td><td>20</td><td>100</td><td>Ilimitadas</td><td>Ilimitadas</td></tr>
-<tr><td>Historial de conversaciones</td><td>30 días</td><td>1 año</td><td>Ilimitado</td><td>Ilimitado</td></tr>
-<tr><td>Empleados IA</td><td>1</td><td>3</td><td>5</td><td>Personalizados</td></tr>
+<tr><th>Límite</th><th>Gratis</th><th>Básico</th><th>Avanzado</th><th>Pro</th><th>Empresarial</th></tr>
+<tr><td>Precio / mes</td><td>S/0</td><td>S/29</td><td>S/69</td><td>S/139</td><td>Desde S/379</td></tr>
+<tr><td>Contactos (CRM)</td><td class="num">100</td><td class="num">1,000</td><td class="num">5,000</td><td class="num">20,000</td><td>Ilimitado</td></tr>
+<tr><td>Agentes IA</td><td class="num">1</td><td class="num">1</td><td class="num">3</td><td class="num">5</td><td>Ilimitado</td></tr>
+<tr><td>Productos en catálogo</td><td class="num">20</td><td class="num">200</td><td class="num">1,000</td><td class="num">5,000</td><td>Ilimitado</td></tr>
+<tr><td>Respuestas IA / mes</td><td class="num">200</td><td class="num">1,000</td><td class="num">3,000</td><td class="num">6,000</td><td>Ilimitado</td></tr>
+<tr><td>Números de WhatsApp</td><td class="num">1</td><td class="num">1</td><td class="num">1</td><td class="num">2</td><td>Ilimitado</td></tr>
+<tr><td>ADN de voz</td><td>—</td><td>—</td><td>✅</td><td>✅</td><td>✅</td></tr>
 </table>
-<p style="font-size:13px;color:var(--muted)">* "Ilimitadas" siempre está sujeto a uso justo y al espaciado anti-baneo de 6–12 s por mensaje (§7).</p>
+<p style="font-size:13px;color:var(--muted)">No hay límite de usuarios porque <b>no hay usuarios múltiples</b>: una cuenta por negocio. Tampoco hay tope de FAQs, de difusiones ni retención de historial por plan — nada de eso está implementado.</p>
 
-<h2 id="addons">3. Add-ons</h2>
+<h2 id="addons">3. Add-ons — <span style="color:#f59e0b">propuesta, no vendible</span></h2>
+<div class="callout warn"><b>Nada de esta sección existe todavía.</b> No hay checkout de add-ons, ni excedente facturable, ni número adicional comprable por separado, ni usuarios adicionales. Se conserva como idea de precio para cuando se construya. <b>No lo ofrezcas en una llamada de venta.</b></div>
 <table>
-<tr><th>Add-on</th><th>Precio</th><th>Qué hace</th></tr>
-<tr><td>Recepcionista IA por voz</td><td>S/39 /mes</td><td>Responde notas de voz con IA</td></tr>
-<tr><td>Agente de Ventas IA</td><td>S/59 /mes</td><td>IA entrenada que vende automáticamente (corre en Sonnet)</td></tr>
-<tr><td>Soporte al Cliente IA</td><td>S/69 /mes</td><td>Atiende soporte antes de escalar a una persona</td></tr>
+<tr><th>Add-on (futuro)</th><th>Precio idea</th><th>Qué haría</th></tr>
 <tr><td>Número WhatsApp adicional</td><td>S/25 /mes</td><td>Otro número vinculado (otro motor)</td></tr>
-<tr><td>Usuario adicional</td><td>S/10 /mes</td><td>Un agente más en el inbox</td></tr>
-<tr><td>1,000 mensajes IA extra</td><td>S/25 (excedente)</td><td>Bloque adicional al superar el tope del plan (§7)</td></tr>
-<tr><td>Entrenamiento IA personalizado</td><td>Desde S/500 (única vez)</td><td>Afinado del Empleado IA al negocio</td></tr>
+<tr><td>1,000 respuestas IA extra</td><td>S/25</td><td>Bloque adicional al superar el tope del plan (§7)</td></tr>
+<tr><td>Entrenamiento IA personalizado</td><td>Desde S/500 (única vez)</td><td>Afinado del empleado IA al negocio</td></tr>
 <tr><td>Onboarding y configuración</td><td>S/250–1,500</td><td>Según tamaño del negocio</td></tr>
 </table>
+<p style="font-size:13px;color:var(--muted)">El entrenamiento y el onboarding sí se pueden cobrar hoy como servicio manual, fuera de la suscripción — no dependen de código.</p>
 
-<h2 id="empleados">4. Empleados IA por plan</h2>
-<p>Cada plan desbloquea más "Empleados". Cada Empleado corre en el modelo de Claude adecuado a su costo/valor:</p>
-<table>
-<tr><th>Empleado IA</th><th>Modelo</th><th>Desde el plan</th></tr>
-<tr><td>🎧 Soporte (FAQs, pedidos, tickets)</td><td>Haiku 4.5</td><td>Básico</td></tr>
-<tr><td>💼 Ventas (recomienda, recupera conversaciones)</td><td>Sonnet 5</td><td>Avanzado</td></tr>
-<tr><td>📅 Recepcionista (agenda, reprograma, recuerda)</td><td>Haiku 4.5</td><td>Avanzado</td></tr>
-<tr><td>💰 Cobranzas (recordatorios, verifica recibos)</td><td>Haiku 4.5</td><td>Pro</td></tr>
-<tr><td>📣 Marketing (campañas, promociones, segmentos)</td><td>Haiku 4.5</td><td>Pro</td></tr>
-</table>
-<div class="callout key"><b>Palanca clave de margen:</b> el Empleado de Ventas usa <b>Sonnet 5</b> (más caro, pero vende — se paga solo). Los demás usan <b>Haiku 4.5</b>, que es suficiente para FAQs, agenda y cobranzas a ~⅓ del costo. Así el costo por mensaje se mantiene bajo sin sacrificar la experiencia donde importa.</div>
+<h2 id="empleados">4. Agentes IA</h2>
+<p>Los "agentes" son configurables por el negocio, no un catálogo fijo de personajes: el plan define <b>cuántos</b> puede tener (1 / 3 / 5 / ilimitados), no cuáles. Ninguno se desbloquea por plan.</p>
+<p><b>Sí existe escalado de modelo, pero por conversación, no por empleado.</b> Cada chat arranca en el modelo barato (<code>ai_model_default</code>, Haiku 4.5) y sube al modelo caro (<code>ai_model_sales</code>, Sonnet 5) recién cuando la propia IA etiqueta al contacto con intención de compra (<code>ai_sales_tag</code>, "interesado"). Un agente puede sobrescribir cualquiera de los dos modelos. Ver <code>apps/engine/src/ai/employee.ts</code> (~línea 170).</p>
+<div class="callout key">Ese es el verdadero motor de margen: se paga Sonnet solo en las conversaciones que están por convertir. Es mejor que el diseño original — escala con la <i>intención</i>, no con el organigrama.</div>
+<div class="callout warn">La tabla anterior de cinco "Empleados" con nombre propio (Soporte, Ventas, Recepcionista, Cobranzas, Marketing), cada uno desbloqueado por plan, <b>describía un diseño que no se construyó así</b>. Cobranzas, recordatorios y campañas sí existen, pero como funciones del producto disponibles en todos los planes, no como empleados que se desbloquean en Pro. La Recepcionista dependía de un módulo de citas que no existe.</div>
 
 <h2 id="costos">5. Estructura de costos real</h2>
 <p>Referencia cambiaria usada: <b>US$1 ≈ S/3.75</b>. Precios de Claude (por millón de tokens): Sonnet 5 = US$3 entrada / US$15 salida; Haiku 4.5 = US$1 / US$5. La caché de prompts abarata la entrada repetida a ~0.1× (el prompt del sistema — perfil + FAQs + catálogo — se cachea).</p>
@@ -162,9 +154,10 @@ footer{border-top:1px solid var(--line);padding:26px 24px;text-align:center;colo
 <tr><td>Pro</td><td>S/139</td><td>~S/45 (3,000 msgs)</td><td>~S/90 (6,000)</td><td>~S/25</td><td><b>~50%</b> (S/69)</td></tr>
 <tr><td>Empresarial</td><td>Desde S/379</td><td>Facturado por uso</td><td>—</td><td>Dedicada</td><td>Se fija por contrato</td></tr>
 </table>
-<div class="callout warn"><b>El riesgo está en el "tope lleno".</b> Un cliente Pro que consuma sus 6,000 mensajes en Sonnet sin caché costaría ~S/205 — más que el plan. Por eso son <b>obligatorios</b>: (1) caché de prompts, (2) Haiku por defecto (Sonnet solo en Ventas), (3) el debounce de 4 s que agrupa mensajes, y (4) el excedente facturable del §7. Sin estas cuatro palancas, el margen de Pro colapsa. La <b>meta operativa: costo de IA ≤ 30% del precio del plan</b> por cliente.</div>
+<div class="callout warn"><b>El riesgo está en el "tope lleno".</b> Un cliente Pro que consuma sus 6,000 mensajes en Sonnet sin caché costaría ~S/205 — más que el plan. Por eso son <b>obligatorios</b>: (1) caché de prompts, (2) Haiku por defecto con escalado a Sonnet solo en chats con intención de compra (§4), (3) el debounce que agrupa mensajes seguidos en una sola llamada, y (4) el tope duro de respuestas IA del §7. Sin estas cuatro palancas, el margen de Pro colapsa. Las cuatro están implementadas hoy. La <b>meta operativa: costo de IA ≤ 30% del precio del plan</b> por cliente.</div>
 
 <h2 id="overage">7. Excedentes y uso justo</h2>
+<div class="callout warn"><b>Hoy el excedente no se factura: se corta.</b> Al llegar al tope de respuestas IA del mes, el motor deja de auto-responder y los chats siguen en modo humano — no se cobra un bloque extra automáticamente. Trátalo como un límite duro al vender, y vigila <code>businessesAtCap</code> en la consola de admin.</div>
 <ul>
 <li>Al superar los <b>mensajes IA incluidos</b>, se factura <b>S/25 por cada 1,000 mensajes adicionales</b> (≈ S/0.025 c/u, con margen sobre el costo ~S/0.015). El cliente elige entre auto-recarga o pausar la IA hasta el siguiente ciclo.</li>
 <li>Las difusiones respetan siempre el <b>espaciado anti-baneo de 6–12 s por mensaje</b>, sin importar el plan. "Ilimitadas" nunca significa "instantáneas".</li>

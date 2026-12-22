@@ -1,0 +1,223 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WABOS &mdash; Estrategia de crecimiento</title>
+<style>
+:root{--wa:#25d366;--wa-dark:#128c7e;--ink:#0f172a;--muted:#64748b;--line:#e2e8f0;--bg:#f8fafc;--card:#fff}
+*{box-sizing:border-box}
+body{margin:0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:var(--ink);background:var(--bg);line-height:1.7}
+a{color:var(--wa-dark)}
+.topbar{position:sticky;top:0;z-index:20;background:#0f172a;color:#fff;display:flex;align-items:center;gap:18px;padding:10px 20px;flex-wrap:wrap}
+.topbar .brand{font-weight:800;font-size:17px}.topbar .brand span{color:var(--wa)}
+.topbar a{color:#cbd5e1;font-size:13.5px;text-decoration:none}.topbar a:hover,.topbar a.active{color:#fff}
+.hero{background:linear-gradient(135deg,#0f172a,#b45309);color:#fff;padding:44px 24px}
+.hero .wrap{max-width:1000px;margin:0 auto}.hero h1{margin:0;font-size:32px}.hero p{margin:10px 0 0;color:#fde68a;max-width:760px}
+.layout{max-width:1000px;margin:0 auto;display:grid;grid-template-columns:230px 1fr;gap:36px;padding:32px 24px}
+nav.toc{position:sticky;top:64px;align-self:start;font-size:13.5px;max-height:calc(100vh - 90px);overflow:auto}
+nav.toc a{display:block;color:var(--muted);text-decoration:none;padding:4px 0 4px 10px;border-left:2px solid transparent}nav.toc a:hover{color:var(--ink)}
+main{min-width:0}
+main h2{font-size:23px;margin:38px 0 10px;padding-top:8px;border-top:1px solid var(--line)}main h2:first-child{border-top:0;margin-top:0}
+main h3{font-size:17px;margin:22px 0 6px}
+p,li{font-size:15px}
+code{background:#eef2f7;padding:2px 6px;border-radius:5px;font-size:13px;font-family:ui-monospace,Menlo,monospace}
+table{border-collapse:collapse;width:100%;margin:14px 0;font-size:14px}
+th,td{border:1px solid var(--line);padding:9px 12px;text-align:left;vertical-align:top}th{background:#f1f5f9}
+.callout{border-left:4px solid var(--wa);background:#f0fdf4;padding:12px 16px;border-radius:8px;margin:16px 0;font-size:14.5px}
+.callout.warn{border-color:#f59e0b;background:#fffbeb}
+.callout.gold{border-color:#b45309;background:#fffbeb}
+.chat{background:#e5ddd5;border-radius:14px;padding:14px;margin:14px 0;max-width:460px}
+.b{max-width:80%;padding:8px 12px;border-radius:12px;margin:6px 0;font-size:14px;line-height:1.5;box-shadow:0 1px 1px rgba(0,0,0,.08)}
+.b.in{background:#fff}
+.b.out{background:#dcf8c6;margin-left:auto}
+.obj{border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin:12px 0;background:var(--card)}
+.obj .q{font-weight:700;color:#b45309}
+.obj .a{margin-top:4px}
+footer{border-top:1px solid var(--line);padding:26px 24px;text-align:center;color:var(--muted);font-size:13px;max-width:1000px;margin:0 auto}
+@media(max-width:840px){.layout{grid-template-columns:1fr}nav.toc{display:none}}
+@media print{.topbar,nav.toc{display:none}.layout{display:block}}
+</style>
+<style>
+.hero{background:linear-gradient(135deg,#0f172a,#4338ca)}
+.hero p{color:#c7d2fe}
+.callout.brand{border-color:#5b4bff;background:#f5f3ff}
+.step{border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin:12px 0;background:var(--card)}
+.step .n{display:inline-block;background:#4338ca;color:#fff;font-weight:700;font-size:12px;border-radius:999px;padding:2px 9px;margin-right:8px}
+.no li{margin:6px 0}
+.kpi{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin:16px 0}
+.kpi div{border:1px solid var(--line);border-radius:12px;padding:12px 14px;background:var(--card)}
+.kpi b{display:block;font-size:22px;color:#4338ca}
+.kpi span{font-size:13px;color:var(--muted)}
+.done{color:#15803d;font-weight:700}
+</style>
+</head>
+<body>
+<div class="topbar">
+  <span class="brand">WAB<span>OS</span></span>
+  <a href="index.html">Inicio</a><a href="user-manual.html">Usuario</a><a href="owner-manual.html">Propietario</a>
+  <a href="developer-manual.html">Desarrollador</a><a href="salesman-manual.html">Vendedor</a><a href="pricing.html">Precios</a>
+  <a href="gtm-strategy.html" class="active">Estrategia</a><a href="instagram-growth-system.html">Instagram</a><a href="v2-roadmap.html">v2</a>
+</div>
+<div class="hero"><div class="wrap">
+  <h1>🚀 Estrategia de crecimiento</h1>
+  <p>C&oacute;mo pasar de cero usuarios a los primeros 25 negocios pagando, en 90 d&iacute;as, solo, sin presupuesto y vendiendo a todo el Per&uacute;. Qu&eacute; hacer, en qu&eacute; orden, y qu&eacute; NO hacer todav&iacute;a.</p>
+</div></div>
+<div class="layout">
+<nav class="toc">
+  <a href="#punto">1. D&oacute;nde estamos</a>
+  <a href="#tesis">2. La tesis</a>
+  <a href="#posicionamiento">3. Posicionamiento y gancho</a>
+  <a href="#rubros">4. Dos rubros, no todo el mercado</a>
+  <a href="#mecanica">5. La mec&aacute;nica de captaci&oacute;n</a>
+  <a href="#fase0">Fase 0 &middot; Instrumentar</a>
+  <a href="#fase1">Fase 1 &middot; Los primeros 10</a>
+  <a href="#fase2">Fase 2 &middot; Prueba y contenido</a>
+  <a href="#fase3">Fase 3 &middot; Bucles y socios</a>
+  <a href="#nohacer">Qu&eacute; NO hacer</a>
+  <a href="#metas">Metas y n&uacute;meros</a>
+  <a href="#riesgos">Riesgos</a>
+  <a href="#pendiente">Qu&eacute; falta hacer</a>
+</nav>
+<main>
+
+<h2 id="punto">1. D&oacute;nde estamos</h2>
+<p>El producto est&aacute; vivo (<code>wabos.co</code> y <code>app.wabos.co</code>), tiene funciones de sobra para venderse, y tiene <b>cero usuarios reales</b>. Se construy&oacute; en unas seis semanas. Eres una sola persona, con menos de S/500 al mes de presupuesto, vendiendo de forma remota a todo el Per&uacute;.</p>
+
+<div class="callout brand"><b>Lo que ya tienes y no est&aacute;s usando:</b> un manual de vendedor bueno de verdad (pitch, ICP, ROI, objeciones), <b>STAND 120</b> como negocio real ya perfilado, una consola de admin que mide toda la plataforma, y un sitio web que <b>no miente</b> &mdash; sin logos falsos, sin &laquo;500 negocios&raquo; inventados. Esa honestidad es un activo; no la cambies por prueba social falsa.</p></div>
+
+<h2 id="tesis">2. La tesis: no compres tr&aacute;fico todav&iacute;a</h2>
+<p>El instinto en esta etapa es &laquo;m&aacute;s exposici&oacute;n&raquo;: anuncios, redes, lanzamientos. Es el movimiento equivocado, y la raz&oacute;n es aritm&eacute;tica.</p>
+<p>El ticket promedio es ~S/69 (unos US$24). Incluso un lead barato en Per&uacute; necesita un embudo que convierta &mdash; y ahora mismo <b>nadie sabe si el embudo convierte, porque nada se med&iacute;a y nadie lo ha completado nunca</b>. Meter tr&aacute;fico pagado en un embudo sin medir y sin prueba social quema el &uacute;nico presupuesto que tienes.</p>
+<div class="callout"><b>El orden correcto:</b> hacer medible el embudo &rarr; colocar a mano los primeros 10 clientes &rarr; convertirlos en prueba &rarr; que esa prueba alimente canales gratuitos que se acumulan &rarr; <i>reci&eacute;n ah&iacute;</i>, pauta.</div>
+
+<h2 id="posicionamiento">3. El posicionamiento se queda; el gancho cambia</h2>
+<p>La promesa paraguas es correcta y no se toca: <b>&laquo;tu empleado m&aacute;s inteligente&raquo;</b>, comparado contra <b>contratar a una persona</b>, no contra un CRM. Ese marco es la raz&oacute;n por la que S/69 suena barato frente a S/1,500.</p>
+<p>Pero &laquo;todo en uno&raquo; (inbox + IA + POS + caja + inventario + campa&ntilde;as + anal&iacute;tica) es un <b>problema de venta</b> viniendo de una marca desconocida: tanta amplitud se lee como humo. Entonces se entra por un solo filo y el resto se descubre en la demo:</p>
+<div class="callout gold"><b>Gancho: &laquo;Que no te metan un Yape falso.&raquo;</b><br>
+Es visceral, es una historia de <i>p&eacute;rdida</i> (y la p&eacute;rdida mueve m&aacute;s que la ganancia), es peruano hasta la m&eacute;dula, y ning&uacute;n competidor lo puede copiar. Detiene el scroll. Despu&eacute;s la demo revela al empleado.</div>
+<p>El empleado IA sigue siendo la <b>promesa del producto</b>. La verificaci&oacute;n de Yape/Plin es el <b>gancho de atenci&oacute;n</b>. No son lo mismo y no compiten.</p>
+
+<h2 id="rubros">4. Sin presupuesto y a nivel nacional &rArr; densidad por rubro</h2>
+<p>Vender a todo el Per&uacute; descarta caminar un distrito. El reemplazo del boca a boca geogr&aacute;fico es la <b>concentraci&oacute;n vertical</b>: eliges dos rubros y los saturas, porque un solo guion de demo, una sola plantilla de cat&aacute;logo y un solo caso de &eacute;xito te sirven para todos los prospectos &mdash; y los referidos viajan por las redes del propio rubro (proveedores, grupos de WhatsApp, gremios).</p>
+<p>Los rubros deben ser <b>con forma de cat&aacute;logo + intensivos en Yape + encontrables gratis en Instagram</b>:</p>
+<table>
+<tr><th>Rubro</th><th>Por qu&eacute; este</th></tr>
+<tr><td><b>A. Smokeshops / headshops</b></td><td>STAND 120 te da credibilidad inmediata y una lista de contactos tibios. Comunidad chica y habladora: una recomendaci&oacute;n corre r&aacute;pido.</td></tr>
+<tr><td><b>B. Tiendas de ropa / accesorios / deco que venden por Instagram + WhatsApp</b></td><td>Poblaci&oacute;n enorme, encaje exacto (cat&aacute;logo, delivery, Yape), y una lista de prospectos infinita y gratuita.</td></tr>
+</table>
+<div class="callout warn"><b>Despriorizados a prop&oacute;sito:</b> restaurantes (mucho volumen de mensajes, pero peor margen y peor encaje con inventario/cat&aacute;logo) y salones/cl&iacute;nicas (<b>compran &laquo;citas&raquo;, que el producto no tiene</b>).</div>
+
+<h2 id="mecanica">5. La mec&aacute;nica: s&eacute; el cliente primero</h2>
+<p>Todo microcomerciante peruano tiene un Instagram con un enlace <code>wa.me</code> en la bio. Esa es una lista de prospectos gratuita, infinita y perfectamente calificada. El mensaje se escribe solo:</p>
+<div class="step"><span class="n">1</span> Escr&iacute;beles <b>como escribir&iacute;a un cliente</b>, desde un n&uacute;mero dedicado, un martes a las 10 de la noche. Anota cu&aacute;nto demoran en contestar.</div>
+<div class="step"><span class="n">2</span> Al d&iacute;a siguiente, el seguimiento honesto:
+<div class="chat">
+<div class="b out">Hola &mdash; ayer te escrib&iacute; a las 10pm preguntando por precios y me contestaste hoy 9:40am. No es cr&iacute;tica, es lo normal cuando uno atiende solo. Justo hice algo para eso: un empleado de IA que contesta en tu WhatsApp con tu cat&aacute;logo, al toque, a cualquier hora. &iquest;Te muestro? Escr&iacute;bele t&uacute; mismo: wa.me/51XXXXXXXXX</div>
+</div>
+</div>
+<div class="step"><span class="n">3</span> El prospecto le escribe al n&uacute;mero demo y <b>vive el producto en 30 segundos</b>, sin registro, sin tarjeta, sin llamada. Ese momento es el que cierra.</div>
+<div class="callout warn"><b>Esto solo es valor y no spam si se mantiene as&iacute;:</b> manual, personalizado, m&aacute;ximo ~25 al d&iacute;a, y desde <b>un n&uacute;mero dedicado que no es el n&uacute;mero de tu producto</b>. <b>Nunca</b> uses las campa&ntilde;as de WABOS para prospectar: es riesgo de baneo real y contradice exactamente el discurso anti-spam que vendes.</div>
+
+<h2 id="fase0">Fase 0 &middot; Semana 1 &mdash; instrumentar y armar el embudo <span class="done">&#10003; hecho</span></h2>
+<p>Nada m&aacute;s vale la pena hasta que puedas <i>ver</i> el embudo y un desconocido pueda <i>probar</i> el producto.</p>
+<ol>
+<li><b>Anal&iacute;tica de producto</b> en el sitio y en la app (PostHog): <code>demo_clicked &rarr; register_started &rarr; register_done &rarr; wa_connected &rarr; checkout_started &rarr; subscribed</code>.</li>
+<li><b>Estrella polar:</b> negocios cuya IA le respondi&oacute; a un cliente <b>real</b> en los &uacute;ltimos 7 d&iacute;as. No registros. La activaci&oacute;n es <code>wa_connected</code>, y ah&iacute; es donde vas a perder a la mayor&iacute;a.</li>
+<li><b>Atribuci&oacute;n de origen</b> (UTM + referrer) guardada en el negocio, para saber qu&eacute; canal produjo a cada cliente.</li>
+<li><b>N&uacute;mero demo p&uacute;blico</b> con bot&oacute;n en la portada.</li>
+<li><b>Limpiar el material de venta</b> de todo lo que el producto no hace.</li>
+</ol>
+
+<h2 id="fase1">Fase 1 &middot; Semanas 2&ndash;6 &mdash; colocar 10 socios de dise&ntilde;o a mano</h2>
+<p>Haz cosas que no escalan. La meta no es facturar: es <b>encontrar qu&eacute; se rompe entre el registro y la primera respuesta de la IA</b>.</p>
+<ul>
+<li><b>Oferta fundadora (solo los primeros 20):</b> 3 meses gratis, luego <b>50% de por vida</b>, a cambio de (a) un video testimonial de 60 segundos, (b) una llamada de feedback semanal, (c) permiso para publicar sus n&uacute;meros reales.</li>
+<li><b>El onboarding lo haces t&uacute;, en vivo.</b> T&uacute; escaneas el QR con ellos, t&uacute; importas el cat&aacute;logo CSV, t&uacute; escribes las FAQs, t&uacute; te sientas con ellos la primera tarde. Cada fricci&oacute;n que encuentres es un arreglo de autoservicio para despu&eacute;s.</li>
+<li><b>De d&oacute;nde salen (gratis):</b> hashtags de Instagram (<code>#smokeshopperu</code>, <code>#tiendaperu</code>, <code>#gamarra</code>, <code>#emprendedoresperu</code>), la red de proveedores y colegas de STAND 120, grupos de WhatsApp de emprendedores, vendedores de Facebook Marketplace con enlace wa.me.</li>
+</ul>
+<div class="callout"><b>La cuenta:</b> ~25 contactos/d&iacute;a &times; 20 d&iacute;as &asymp; 500 toques &rarr; ~15% responde &rarr; ~75 conversaciones &rarr; ~20 demos &rarr; <b>10 socios</b>. Eso es un mes a tiempo completo. Es <i>todo</i> el trabajo del mes.</div>
+
+<h2 id="fase2">Fase 2 &middot; Semanas 6&ndash;12 &mdash; convertir la prueba en canales que se acumulan</h2>
+<h3>Casos de &eacute;xito con n&uacute;meros reales, en soles</h3>
+<p>&laquo;STAND 120 respondi&oacute; 412 mensajes en un mes sin tocar el celular.&raquo; Con nombre, cara y rubro del due&ntilde;o. <b>Nunca publiques un n&uacute;mero que no puedas sacar de la consola de admin.</b></p>
+
+<h3>Video vertical, grabado con tu celular</h3>
+<p>TikTok + Reels + Estados de WhatsApp, 4&ndash;5 por semana, grabados en tanda. En orden de rendimiento esperado:</p>
+<ol>
+<li><b>Yape falso</b> &mdash; &laquo;as&iacute; te meten un Yape falso, y as&iacute; lo detecta&raquo;. Este es el que va a viajar.</li>
+<li>La IA contestándole a un cliente real, en pantalla, en 3 segundos.</li>
+<li>&laquo;Cu&aacute;nto ganaste, no cu&aacute;nto vendiste&raquo; &mdash; ganancia neta vs. venta bruta.</li>
+<li>&laquo;Dej&eacute; de contestar WhatsApp a las 11pm&raquo; &mdash; en primera persona.</li>
+<li>Antes/despu&eacute;s de un negocio real (recorte del caso de &eacute;xito).</li>
+</ol>
+
+<h3>SEO &mdash; el canal gratuito que se acumula</h3>
+<p>Espec&iacute;fico de Per&uacute;, con casi nada de competencia y mucha intenci&oacute;n:</p>
+<ul>
+<li>P&aacute;ginas <code>/para/[rubro]</code>: smokeshops, tiendas de ropa, minimarkets, distribuidoras, veterinarias, gimnasios, florer&iacute;as, repuestos.</li>
+<li>Blog apuntando a: <i>chatbot whatsapp per&uacute;</i>, <i>c&oacute;mo verificar un yape falso</i>, <i>responder whatsapp autom&aacute;ticamente</i>, <i>cat&aacute;logo por whatsapp</i>, <i>cu&aacute;nto cuesta un asistente virtual per&uacute;</i>.</li>
+</ul>
+<div class="callout">El SEO paga reci&eacute;n en el mes 4&ndash;6. Esa es exactamente la raz&oacute;n por la que empieza <b>ahora</b>.</div>
+
+<h3>Correo de ciclo de vida</h3>
+<p>Registro &rarr; sin WhatsApp conectado en 24h &rarr; secuencia de 3 correos que termina en <i>&laquo;te lo conecto yo en 15 minutos, &iquest;te llamo?&raquo;</i>.</p>
+
+<h2 id="fase3">Fase 3 &middot; Mes 3+ &mdash; bucles, y reci&eacute;n entonces pauta</h2>
+<ul>
+<li><b>Referidos de doble lado:</b> &laquo;Recomienda WABOS &mdash; un mes gratis para ti y para &eacute;l.&raquo; El medio de reparto es WhatsApp; la invitaci&oacute;n es nativa al producto.</li>
+<li><b>Programa de socios / revendedores &mdash; el canal de mayor palanca en este mercado.</b> Vende a trav&eacute;s de quienes <i>ya</i> le venden a estos negocios: contadores, agencias de marketing digital, community managers, vendedores de POS e impresoras. 25&ndash;30% recurrente + una demo co-marcada. El manual del vendedor ya es el 80% del kit de socio. <b>Una agencia con 40 clientes PYME rinde m&aacute;s que cualquier pauta que puedas pagar.</b></li>
+<li><b>Pauta, solo cuando el CAC sea conocible:</b> Meta (Facebook e Instagram es donde est&aacute;n estos due&ntilde;os), arrancando en S/30/d&iacute;a, apuntando al <b>n&uacute;mero demo</b>, no al registro. Retargeting a quien visit&oacute; el sitio. Lookalike a partir de los que s&iacute; convirtieron.</li>
+</ul>
+
+<h2 id="nohacer">Qu&eacute; NO hacer</h2>
+<div class="callout warn"><ul class="no" style="margin:0">
+<li>&#10060; <b>Product Hunt / Hacker News.</b> Programadores angloparlantes, cero PYMEs peruanas. Vanidad.</li>
+<li>&#10060; <b>Google Ads todav&iacute;a.</b> Poco volumen de intenci&oacute;n en es-PE y caro frente a un ticket de S/69.</li>
+<li>&#10060; <b>Perseguir el plan Empresarial de S/379</b> antes de tener 20 clientes de autoservicio.</li>
+<li>&#10060; <b>Env&iacute;os masivos en fr&iacute;o por WhatsApp usando WABOS.</b> Riesgo de baneo, y es exactamente el spam que les dices a tus clientes que no hagan.</li>
+<li>&#10060; <b>&laquo;Powered by WABOS&raquo; pegado a las respuestas de la IA.</b> Molesta al cliente final <i>y</i> hace m&aacute;s f&aacute;cil atribuir baneos. Ponlo en el enlace web del cat&aacute;logo o del comprobante, no en el chat.</li>
+</ul></div>
+
+<h2 id="metas">Metas y n&uacute;meros</h2>
+<div class="kpi">
+  <div><b>10</b><span>socios activados &mdash; d&iacute;a 30</span></div>
+  <div><b>25</b><span>negocios pagando &mdash; d&iacute;a 90</span></div>
+  <div><b>S/2,200</b><span>MRR &mdash; d&iacute;a 90</span></div>
+  <div><b>60%</b><span>activaci&oacute;n &mdash; d&iacute;a 90</span></div>
+</div>
+<table>
+<tr><th>M&eacute;trica</th><th>30 d&iacute;as</th><th>60 d&iacute;as</th><th>90 d&iacute;as</th></tr>
+<tr><td>Socios activados (WhatsApp conectado)</td><td>10</td><td>18</td><td>30</td></tr>
+<tr><td>Negocios pagando</td><td>0 (gratis)</td><td>8</td><td><b>25</b></td></tr>
+<tr><td>MRR</td><td>&mdash;</td><td>~S/700</td><td><b>~S/2,200</b></td></tr>
+<tr><td>Visitante &rarr; registro</td><td>medir</td><td>3%</td><td>5%</td></tr>
+<tr><td>Registro &rarr; WhatsApp conectado (<b>activaci&oacute;n</b>)</td><td>50% (a mano)</td><td>55%</td><td>60%</td></tr>
+<tr><td>Activado &rarr; pagando (d&iacute;a 30)</td><td>&mdash;</td><td>25%</td><td>35%</td></tr>
+<tr><td>Contenido publicado</td><td>20 videos</td><td>40 videos + 6 posts</td><td>60 videos + 12 posts</td></tr>
+</table>
+<div class="callout brand"><b>Los cinco n&uacute;meros que lees cada semana</b> (todos en <code>/admin</code>): registros nuevos en 7d, WhatsApp conectados, activos 7d, negocios pagando, y costo estimado de IA del mes. Ese es el tablero completo. Lo dem&aacute;s es decoraci&oacute;n.</div>
+
+<h2 id="riesgos">Riesgos, dichos con honestidad</h2>
+<table>
+<tr><th>Riesgo</th><th>C&oacute;mo se maneja</th></tr>
+<tr><td><b>Baileys es una conexi&oacute;n no oficial.</b> Es riesgo de plataforma existencial, y hacer mucho ruido de marketing lo hace m&aacute;s visible.</td><td>Mant&eacute;n la respuesta honesta del manual (&laquo;nunca cero riesgo, as&iacute; se maneja&raquo;), sigue empujando n&uacute;meros dedicados, y ten un camino a la Cloud API oficial para quien la necesite. <b>Nunca prometas inmunidad al baneo.</b></td></tr>
+<tr><td><b>El plan gratis no vence</b> y cada respuesta de IA te cuesta tokens.</td><td>200 mensajes/mes es barato por cuenta pero es un subsidio real a escala. Vigila el costo estimado en <code>/admin</code>; considera convertirlo en prueba de 14 d&iacute;as cuando la activaci&oacute;n sea autoservicio.</td></tr>
+<tr><td><b>T&uacute; eres el onboarding.</b></td><td>Acompa&ntilde;ar a 10 negocios est&aacute; bien; a 100, no. El tour y la lista de Primeros pasos tienen que sostener la activaci&oacute;n solos <i>antes</i> de escalar cualquier canal.</td></tr>
+<tr><td><b>El cobro con tarjeta es un supuesto sin probar</b> con compradores reales.</td><td>Ya cobraste una tarjeta, pero ning&uacute;n due&ntilde;o de tienda ha completado el checkout todav&iacute;a. Mira los tres primeros cierres de cerca y ten lista la alternativa de Yape/transferencia activada a mano desde admin.</td></tr>
+</table>
+
+<h2 id="pendiente">Qu&eacute; falta construir</h2>
+<table>
+<tr><th>Cu&aacute;ndo</th><th>Qu&eacute;</th></tr>
+<tr><td>Semanas 2&ndash;6</td><td>Correo de ciclo de vida sobre <code>mailer.ts</code>; alternativa de pago manual (Yape/transferencia) activada desde la consola de admin.</td></tr>
+<tr><td>Semanas 6&ndash;12</td><td>P&aacute;ginas <code>/para/[rubro]</code>, <code>/blog</code>, y <code>/casos/[slug]</code> con testimonios reales.</td></tr>
+<tr><td>Mes 3+</td><td>C&oacute;digos de referido (mes gratis de doble lado) y portal de socios con reporte de comisiones.</td></tr>
+</table>
+<div class="callout warn"><b>Criterio de abandono:</b> si despu&eacute;s de 6 semanas y ~500 contactos personalizados no logras activar 10 negocios, el problema es el precipicio de activaci&oacute;n del producto, no el canal. Deja de vender y arregla el onboarding.</div>
+
+</main>
+</div>
+<footer>WABOS &middot; Estrategia de crecimiento &middot; Primero medir, despu&eacute;s colocar diez a mano, despu&eacute;s la prueba. La pauta va al final, no al principio.</footer>
+</body>
+</html>

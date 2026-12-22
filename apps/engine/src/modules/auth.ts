@@ -125,10 +125,17 @@ export async function createBusinessForUser(userId: number, name: string): Promi
   return { ...business, role: 'owner' };
 }
 
+// Verified against when the email is unknown, so a login for a missing
+// account costs the same argon2 work as a real one (no timing oracle for
+// which emails are registered).
+let dummyHash: Promise<string> | null = null;
+const getDummyHash = () => (dummyHash ??= argon2.hash(randomUUID()));
+
 export async function loginUser(email: string, password: string): Promise<{ token: string; user: User }> {
   const row = await one<{ id: number; email: string; password_hash: string }>(
     'SELECT id, email, password_hash FROM users WHERE lower(email) = $1', [email.trim().toLowerCase()],
   );
+  if (!row) await argon2.verify(await getDummyHash(), password).catch(() => false);
   if (!row || !(await argon2.verify(row.password_hash, password))) {
     throw Object.assign(new Error('Correo o contraseña incorrectos'), { code: 'INVALID_CREDENTIALS' });
   }

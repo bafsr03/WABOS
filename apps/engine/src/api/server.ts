@@ -69,7 +69,8 @@ import { getKardex, getRestockInsights, setMinStock } from '../modules/kardex.js
 import { suggestSku, findSkuOwner, type SkuProduct } from '../modules/sku.js';
 import { DocumentError, getDocumentProfile, saveDocumentProfile, getSaleDocument, saveSaleDocument, profileInput, documentInput } from '../modules/documents.js';
 import { isStorageConfigured, uploadProductImage } from '../modules/storage.js';
-import { safeEqual } from '../security/index.js';
+import { safeEqual, clientIp } from '../security/index.js';
+import { RateLimiter, TOO_MANY } from '../security/rate-limit.js';
 import { role } from '../roles.js';
 import fs from 'node:fs';
 
@@ -223,7 +224,7 @@ export async function buildApi() {
       return reply.code(401).send({ error: 'Unauthorized' });
     }
 
-    const ip = String(req.headers['x-forwarded-for'] ?? '').split(',')[0].trim() || req.ip;
+    const ip = clientIp(req);
     if (contactRateLimited(ip)) {
       return reply.code(429).send({ error: 'Demasiados intentos' });
     }
@@ -267,6 +268,28 @@ ${body.telefono ? `<tr><td><b>Teléfono</b></td><td>${esc(body.telefono)}</td></
     return { ok: true, delivered: true };
   });
 
+  // ---- abuse limits ---------------------------------------------------------
+  // Per buildApi() so each test app starts clean. Keys are the client IP
+  // (security/clientIp) and, where an account is named, the email too — IP
+  // headers can be forged by a client that reaches the engine directly, the
+  // per-account counter cannot. Login and webhooks count FAILURES only.
+  const limits = {
+    loginIp: new RateLimiter(30, 15 * 60_000),
+    loginEmail: new RateLimiter(10, 15 * 60_000),
+    register: new RateLimiter(10, 60 * 60_000),
+    google: new RateLimiter(30, 15 * 60_000),
+    forgotIp: new RateLimiter(10, 60 * 60_000),
+    forgotEmail: new RateLimiter(3, 60 * 60_000),
+    reset: new RateLimiter(20, 15 * 60_000),
+    changePassword: new RateLimiter(10, 15 * 60_000),
+    webhookFail: new RateLimiter(20, 15 * 60_000),
+    // AI-spending endpoints, per business (they also check the spend ceiling).
+    aiTest: new RateLimiter(120, 60 * 60_000),
+    aiVision: new RateLimiter(600, 60 * 60_000),
+  };
+  const tooMany = (reply: any, limiter: RateLimiter, key: string) =>
+    reply.code(429).header('Retry-After', String(limiter.retryAfter(key))).send({ error: TOO_MANY });
+
   // ---- auth routes ----------------------------------------------------------
   // First-touch attribution, sent by the dashboard's signup forms. Optional and
   // strictly advisory: a bad or absent blob must never block a registration, so
@@ -283,10 +306,12 @@ ${body.telefono ? `<tr><td><b>Teléfono</b></td><td>${esc(body.telefono)}</td></
   }).optional().catch(undefined);
 
   app.post('/api/auth/register', async (req, reply) => {
+    const ip = clientIp(req);
+    if (limits.register.hit(ip)) return tooMany(reply, limits.register, ip);
     const body = z.object({
       email: z.string().email(),
-      password: z.string().min(8, 'La contraseña debe tener al menos 8 caracteres'),
-      business_name: z.string().min(1),
+      password: z.string().min(8, 'La contraseña debe tener al menos 8 caracteres').max(256),
+      business_name: z.string().min(1).max(120),
       attribution: attributionSchema,
     }).parse(req.body);
     try {
@@ -299,17 +324,29 @@ ${body.telefono ? `<tr><td><b>Teléfono</b></td><td>${esc(body.telefono)}</td></
   });
 
   app.post('/api/auth/login', async (req, reply) => {
-    const body = z.object({ email: z.string().email(), password: z.string().min(1) }).parse(req.body);
+    const body = z.object({ email: z.string().email(), password: z.string().min(1).max(256) }).parse(req.body);
+    const ip = clientIp(req);
+    const email = body.email.trim().toLowerCase();
+    if (limits.loginIp.isLimited(ip)) return tooMany(reply, limits.loginIp, ip);
+    if (limits.loginEmail.isLimited(email)) return tooMany(reply, limits.loginEmail, email);
     try {
-      return await loginUser(body.email, body.password);
+      const result = await loginUser(body.email, body.password);
+      limits.loginEmail.reset(email);
+      return result;
     } catch (err: any) {
-      if (err.code === 'INVALID_CREDENTIALS') return reply.code(401).send({ error: err.message });
+      if (err.code === 'INVALID_CREDENTIALS') {
+        limits.loginIp.hit(ip);
+        limits.loginEmail.hit(email);
+        return reply.code(401).send({ error: err.message });
+      }
       throw err;
     }
   });
 
   app.post('/api/auth/google', async (req, reply) => {
-    const body = z.object({ credential: z.string().min(1), attribution: attributionSchema }).parse(req.body);
+    const ip = clientIp(req);
+    if (limits.google.hit(ip)) return tooMany(reply, limits.google, ip);
+    const body = z.object({ credential: z.string().min(1).max(8192), attribution: attributionSchema }).parse(req.body);
     try {
       return await loginWithGoogle(body.credential, body.attribution);
     } catch (err: any) {
@@ -320,8 +357,13 @@ ${body.telefono ? `<tr><td><b>Teléfono</b></td><td>${esc(body.telefono)}</td></
   });
 
   // Request a reset link. Always 200 (never reveal whether the email exists).
-  app.post('/api/auth/forgot', async (req) => {
+  app.post('/api/auth/forgot', async (req, reply) => {
     const body = z.object({ email: z.string().email() }).parse(req.body);
+    const ip = clientIp(req);
+    if (limits.forgotIp.hit(ip)) return tooMany(reply, limits.forgotIp, ip);
+    // Per-address cap answers 200 like any other request (no enumeration) but
+    // stops anyone from flooding a mailbox with reset emails.
+    if (limits.forgotEmail.hit(body.email.trim().toLowerCase())) return { ok: true };
     const result = await requestPasswordReset(body.email);
     if (result) {
       const link = `${config.dashboardUrl}/reset?token=${result.token}`;
@@ -332,7 +374,9 @@ ${body.telefono ? `<tr><td><b>Teléfono</b></td><td>${esc(body.telefono)}</td></
 
   // Consume a reset token and set a new password.
   app.post('/api/auth/reset', async (req, reply) => {
-    const body = z.object({ token: z.string().min(1), password: z.string().min(8, 'La contraseña debe tener al menos 8 caracteres') }).parse(req.body);
+    const ip = clientIp(req);
+    if (limits.reset.hit(ip)) return tooMany(reply, limits.reset, ip);
+    const body = z.object({ token: z.string().min(1).max(200), password: z.string().min(8, 'La contraseña debe tener al menos 8 caracteres').max(256) }).parse(req.body);
     const ok = await resetPassword(body.token, body.password);
     if (!ok) return reply.code(400).send({ error: 'El enlace es inválido o expiró. Solicita uno nuevo.' });
     return { ok: true };
@@ -354,14 +398,19 @@ ${body.telefono ? `<tr><td><b>Teléfono</b></td><td>${esc(body.telefono)}</td></
     const uid = (req as any).uid as number | undefined;
     if (!uid) return reply.code(401).send({ error: 'Unauthorized' });
     const body = z.object({
-      current_password: z.string().min(1),
-      new_password: z.string().min(8, 'La nueva contraseña debe tener al menos 8 caracteres'),
+      current_password: z.string().min(1).max(256),
+      new_password: z.string().min(8, 'La nueva contraseña debe tener al menos 8 caracteres').max(256),
     }).parse(req.body);
+    const key = String(uid);
+    if (limits.changePassword.isLimited(key)) return tooMany(reply, limits.changePassword, key);
     try {
       await changePassword(uid, body.current_password, body.new_password);
       return { ok: true };
     } catch (err: any) {
-      if (err.code === 'INVALID_CREDENTIALS') return reply.code(400).send({ error: err.message });
+      if (err.code === 'INVALID_CREDENTIALS') {
+        limits.changePassword.hit(key); // a stolen session must not brute-force the current password
+        return reply.code(400).send({ error: err.message });
+      }
       throw err;
     }
   });
@@ -641,7 +690,9 @@ ${body.telefono ? `<tr><td><b>Teléfono</b></td><td>${esc(body.telefono)}</td></
   // reply is delivered socket-free and streams back over the websocket.
   app.post('/api/conversations/:id/test-messages', async (req, reply) => {
     const id = Number((req.params as any).id);
-    const body = z.object({ text: z.string().min(1) }).parse(req.body);
+    const body = z.object({ text: z.string().min(1).max(4000) }).parse(req.body);
+    const biz = String(currentBusinessId());
+    if (limits.aiTest.hit(biz)) return tooMany(reply, limits.aiTest, biz);
     const result = await sendTestMessage(id, body.text);
     if (!result.ok) return reply.code(result.error === 'Not a test conversation' ? 400 : 404).send({ error: result.error });
     return { ok: true };
@@ -664,6 +715,8 @@ ${body.telefono ? `<tr><td><b>Teléfono</b></td><td>${esc(body.telefono)}</td></
     const buffer = Buffer.from(body.image_base64.replace(/^data:[^,]+,/, ''), 'base64');
     if (buffer.length === 0) return reply.code(400).send({ error: 'La imagen está vacía.' });
     if (buffer.length > 5 * 1024 * 1024) return reply.code(413).send({ error: 'La imagen supera los 5 MB.' });
+    const biz = String(currentBusinessId());
+    if (limits.aiTest.hit(biz)) return tooMany(reply, limits.aiTest, biz);
 
     const result = await sendTestReceipt(id, { buffer, mime: body.mime });
     if (!result.ok) return reply.code(result.error === 'Not a test conversation' ? 400 : 404).send({ error: result.error });
@@ -1423,6 +1476,8 @@ ${body.telefono ? `<tr><td><b>Teléfono</b></td><td>${esc(body.telefono)}</td></
     if (!isIdentifierAvailable()) {
       return reply.code(409).send({ error: 'La IA no está configurada (falta ANTHROPIC_API_KEY)' });
     }
+    const biz = String(currentBusinessId());
+    if (limits.aiVision.hit(biz)) return tooMany(reply, limits.aiVision, biz);
     const catalog = await many<CatalogEntry>(
       `SELECT id, name, sku, category, description, image_path FROM products
         WHERE business_id = $1 AND active = 1 ORDER BY name LIMIT 2000`,
@@ -1615,11 +1670,19 @@ ${body.telefono ? `<tr><td><b>Teléfono</b></td><td>${esc(body.telefono)}</td></
   app.post('/api/webhooks/payment', async (req, reply) => {
     // The webhook runs outside the auth hook, so resolve the tenant from the
     // secret: it's the business whose payments_webhook_secret matches.
+    // Failed secrets are counted per IP: the lookup spans every tenant, so an
+    // unthrottled endpoint would let anyone guess a weak secret of any shop.
+    const ip = clientIp(req);
+    if (limits.webhookFail.isLimited(ip)) return tooMany(reply, limits.webhookFail, ip);
     const provided = String(req.headers['x-wabos-secret'] ?? '');
-    if (!provided) return reply.code(401).send({ error: 'Unauthorized' });
-    const owner = await one<{ business_id: number }>(
-      "SELECT business_id FROM settings WHERE key = 'payments_webhook_secret' AND value = $1 LIMIT 1", [provided]);
-    if (!owner) return reply.code(401).send({ error: 'Unauthorized' });
+    const owner = provided
+      ? await one<{ business_id: number }>(
+        "SELECT business_id FROM settings WHERE key = 'payments_webhook_secret' AND value = $1 LIMIT 1", [provided])
+      : undefined;
+    if (!owner) {
+      limits.webhookFail.hit(ip);
+      return reply.code(401).send({ error: 'Unauthorized' });
+    }
 
     const body = z.object({
       provider: z.enum(['yape', 'plin', 'transfer', 'other']).nullable().optional(),

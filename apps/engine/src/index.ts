@@ -7,6 +7,14 @@ import { startEventBridge } from './events.js';
 import { role, runsWhatsapp } from './roles.js';
 import { assertProductionSecrets } from './security/boot-check.js';
 
+// A stray promise rejection must not take the whole store down. Baileys in
+// particular rejects from inside its own retry loops (e.g. sendRetryRequest →
+// 'bad-request' after a failed decrypt) where no caller can catch it; with
+// Node's default (throw) that crash-looped production on 2026-12-22.
+process.on('unhandledRejection', (err) => {
+  logger.error({ err }, 'unhandled promise rejection (kept running)');
+});
+
 async function main() {
   assertProductionSecrets(process.env, role); // never boot production on dev secrets
   await initDb();            // run migrations + idempotent seeds before anything queries

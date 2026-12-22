@@ -1,6 +1,7 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { z } from 'zod';
 import { config } from '../config.js';
+import { costUsd, usageOf } from './pricing.js';
 import { logger } from '../logger.js';
 import { normalizeText, searchTerms } from './text-search.js';
 
@@ -268,10 +269,16 @@ export function unverified(shortlist: Candidate[]): Candidate[] {
 const SUPPORTED_MEDIA = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'] as const;
 type SupportedMedia = (typeof SUPPORTED_MEDIA)[number];
 
-interface Usage { inputTokens: number; outputTokens: number }
-const addUsage = (acc: Usage, u: Anthropic.Usage) => {
-  acc.inputTokens += u.input_tokens + (u.cache_creation_input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0);
-  acc.outputTokens += u.output_tokens;
+interface Usage { inputTokens: number; outputTokens: number; cacheWriteTokens: number; cacheReadTokens: number; costUsd: number }
+// inputTokens is UNCACHED input only (as the API reports it); cache writes and
+// reads are kept apart so costUsd prices each at its own rate.
+const addUsage = (acc: Usage, u: Anthropic.Usage, model: string) => {
+  const t = usageOf(u);
+  acc.inputTokens += t.inputTokens;
+  acc.outputTokens += t.outputTokens;
+  acc.cacheWriteTokens += t.cacheWriteTokens;
+  acc.cacheReadTokens += t.cacheReadTokens;
+  acc.costUsd += costUsd(model, t);
 };
 
 function toolInput(response: Anthropic.Message, name: string): unknown {
@@ -292,7 +299,7 @@ export async function identifyProduct(
   const model = opts.model ?? config.aiPosVisionModel;
   const mediaType = (SUPPORTED_MEDIA as readonly string[]).includes(mime) ? (mime as SupportedMedia) : 'image/jpeg';
   const shot: Anthropic.ImageBlockParam = { type: 'image', source: { type: 'base64', media_type: mediaType, data: imgBase64 } };
-  const usage: Usage = { inputTokens: 0, outputTokens: 0 };
+  const usage: Usage = { inputTokens: 0, outputTokens: 0, cacheWriteTokens: 0, cacheReadTokens: 0, costUsd: 0 };
   const started = Date.now();
 
   // A forced tool call. On Haiku 5.5 it skips thinking, which keeps a scan fast.
@@ -310,7 +317,7 @@ export async function identifyProduct(
     tool_choice: { type: 'tool', name: 'report_identification' },
     messages: [{ role: 'user', content: [shot, { type: 'text', text: '¿Qué producto del catálogo podría ser este?' }] }],
   });
-  addUsage(usage, first.usage);
+  addUsage(usage, first.usage, model);
   const raw = rawSchema.parse(toolInput(first, 'report_identification'));
   const pass1 = resolveIdentification(raw, catalog);
   const t1 = Date.now() - started;
@@ -351,7 +358,7 @@ export async function identifyProduct(
         tool_choice: { type: 'tool', name: 'report_match' },
         messages: [{ role: 'user', content }],
       });
-      addUsage(usage, second.usage);
+      addUsage(usage, second.usage, model);
       candidates = applyVerdict(pass1.candidates, verdictSchema.parse(toolInput(second, 'report_match')), catalog);
     } catch (err) {
       // A catalog photo the API can't fetch, or a bad answer: fall back to the

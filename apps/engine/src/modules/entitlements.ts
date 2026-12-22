@@ -21,14 +21,20 @@ export type PlanTier = keyof typeof FEATURE_MATRIX;
 // Structural per-tier caps. `contacts`/`agents` are enforced on the create
 // endpoints; `aiMessagesPerMonth` is the hard cap on auto-replies; `numbers` is
 // informational (a WhatsApp number == a workspace/subscription, not enforced here).
-export interface PlanLimits { numbers: number; contacts: number; agents: number; products: number; aiMessagesPerMonth: number }
+//
+// `aiCostUsdPerMonth` is a second, invisible ceiling on Claude spend: ~40% of the
+// plan's net revenue (price ÷ 1.18 IGV ÷ ~3.5 PEN/USD). At normal cost per reply
+// (~$0.002) the message cap is reached first; this only trips when something
+// goes wrong (a runaway chat, a bloated prompt, an expensive model override), so
+// one business can never cost more than it pays.
+export interface PlanLimits { numbers: number; contacts: number; agents: number; products: number; aiMessagesPerMonth: number; aiCostUsdPerMonth: number }
 const INF = Number.POSITIVE_INFINITY;
 const LIMITS: Record<string, PlanLimits> = {
-  free: { numbers: 1, contacts: 100, agents: 1, products: 20, aiMessagesPerMonth: 200 },
-  basico: { numbers: 1, contacts: 1000, agents: 1, products: 200, aiMessagesPerMonth: 1000 },
-  avanzado: { numbers: 1, contacts: 5000, agents: 3, products: 1000, aiMessagesPerMonth: 3000 },
-  pro: { numbers: 2, contacts: 20000, agents: 5, products: 5000, aiMessagesPerMonth: 6000 },
-  enterprise: { numbers: INF, contacts: INF, agents: INF, products: INF, aiMessagesPerMonth: INF },
+  free: { numbers: 1, contacts: 100, agents: 1, products: 20, aiMessagesPerMonth: 200, aiCostUsdPerMonth: 1 },
+  basico: { numbers: 1, contacts: 1000, agents: 1, products: 200, aiMessagesPerMonth: 1000, aiCostUsdPerMonth: 2.8 },
+  avanzado: { numbers: 1, contacts: 5000, agents: 3, products: 1000, aiMessagesPerMonth: 3000, aiCostUsdPerMonth: 6.7 },
+  pro: { numbers: 2, contacts: 20000, agents: 5, products: 5000, aiMessagesPerMonth: 6000, aiCostUsdPerMonth: 13.5 },
+  enterprise: { numbers: INF, contacts: INF, agents: INF, products: INF, aiMessagesPerMonth: INF, aiCostUsdPerMonth: INF },
 };
 
 export async function getLimits(): Promise<PlanLimits> {
@@ -54,7 +60,7 @@ export async function getPlanTier(): Promise<string> {
   return row?.plan_tier ?? 'free';
 }
 
-export interface AiUsage { messages: number; limit: number; period: string; inputTokens: number; outputTokens: number }
+export interface AiUsage { messages: number; limit: number; period: string; inputTokens: number; outputTokens: number; costUsd: number; costLimitUsd: number }
 
 // Current business's AI-message usage this period alongside its tier cap. Feeds
 // the hard-cap check and the dashboard usage meter (/api/status).
@@ -66,15 +72,20 @@ export async function getAiUsage(): Promise<AiUsage> {
     period: row.period,
     inputTokens: row.input_tokens,
     outputTokens: row.output_tokens,
+    costUsd: Number(row.cost_usd) || 0,
+    costLimitUsd: limits.aiCostUsdPerMonth,
   };
 }
 
 // True while the business is under its monthly AI-message allotment. Consulted
 // before the AI auto-replies; at the cap the AI pauses (hard cap) until the
 // period rolls over or the plan is upgraded. ∞ tiers are always within limit.
+// The spend ceiling pauses it the same way (see aiCostUsdPerMonth above).
 export async function isAiWithinLimit(): Promise<boolean> {
-  const { messages, limit } = await getAiUsage();
-  return limit === INF || messages < limit;
+  const { messages, limit, costUsd, costLimitUsd } = await getAiUsage();
+  const underMessages = limit === INF || messages < limit;
+  const underSpend = costLimitUsd === INF || costUsd < costLimitUsd;
+  return underMessages && underSpend;
 }
 
 export async function isFeatureEnabled(feature: string): Promise<boolean> {

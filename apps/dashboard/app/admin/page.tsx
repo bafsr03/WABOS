@@ -23,7 +23,9 @@ interface Overview {
     model: string; priceInputPerM: number; priceOutputPerM: number;
     messagesMonth: number; tokensInMonth: number; tokensOutMonth: number;
     tokensInAll: number; tokensOutAll: number;
-    estCostMonthUsd: number; estCostAllUsd: number; businessesAtCap: number;
+    cacheReadMonth: number; cacheWriteMonth: number;
+    estCostMonthUsd: number; estCostAllUsd: number; costPerReplyMonthUsd: number | null;
+    businessesAtCap: number;
   };
   subscriptions: { paying: number; byStatus: Record<string, number> };
   list: BizRow[];
@@ -121,14 +123,14 @@ export default function AdminPage() {
           <span className="text-xs text-subtle">modelo: {data.ai.model}</span>
         </div>
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-          <Stat label="Costo estimado (mes)" value={usd(data.ai.estCostMonthUsd)} sub={`${int(data.ai.messagesMonth)} respuestas IA`} />
-          <Stat label="Costo estimado (total)" value={usd(data.ai.estCostAllUsd)} />
-          <Stat label="Tokens este mes" value={`${compact(data.ai.tokensInMonth)} → ${compact(data.ai.tokensOutMonth)}`} sub="entrada → salida" />
+          <Stat label="Costo (mes)" value={usd(data.ai.estCostMonthUsd)} sub={`${int(data.ai.messagesMonth)} respuestas IA`} />
+          <Stat label="Costo por respuesta (mes)" value={data.ai.costPerReplyMonthUsd == null ? '—' : usd(data.ai.costPerReplyMonthUsd)} sub={`total histórico ${usd(data.ai.estCostAllUsd)}`} />
+          <Stat label="Tokens este mes" value={`${compact(data.ai.tokensInMonth)} → ${compact(data.ai.tokensOutMonth)}`} sub={`sin caché → salida · caché leída ${compact(data.ai.cacheReadMonth)}`} />
           <Stat label="Negocios en tope IA" value={int(data.ai.businessesAtCap)} sub="alcanzaron su límite mensual" />
         </div>
         <p className="mt-2 text-xs text-subtle">
-          Estimado: tokens × precio configurable (${data.ai.priceInputPerM}/M entrada · ${data.ai.priceOutputPerM}/M salida).
-          Ajusta con <code className="rounded bg-surface-3 px-1">AI_PRICE_INPUT_PER_M</code> / <code className="rounded bg-surface-3 px-1">AI_PRICE_OUTPUT_PER_M</code> según la consola de Anthropic.
+          Costo medido por llamada con el modelo real y la caché (precios en <code className="rounded bg-surface-3 px-1">ai/pricing.ts</code>).
+          Solo los registros anteriores a la migración 0024 se estiman con ${data.ai.priceInputPerM}/M entrada · ${data.ai.priceOutputPerM}/M salida.
         </p>
       </div>
 

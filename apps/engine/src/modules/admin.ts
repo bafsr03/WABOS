@@ -27,14 +27,16 @@ export interface AdminOverview {
   businesses: { total: number; waConnected: number; byTier: Record<string, number> };
   activity: { messagesTotal: number; messages24h: number; messages7d: number; aiMessages30d: number };
   commerce: { contacts: number; products: number; sales: number; revenue: number; revenue30d: number };
-  // Claude API spend estimate. Cost is derived from token counts × configurable
-  // prices (ai_usage doesn't record which model produced the tokens), so it's an
-  // estimate, not an invoice.
+  // Claude API spend. Rows since migration 0024 carry cost_usd priced per call
+  // with the real model and cache split (ai/pricing.ts); older rows fall back to
+  // tokens × the configured price, so the all-time figure is partly an estimate.
   ai: {
     model: string; priceInputPerM: number; priceOutputPerM: number;
     messagesMonth: number; tokensInMonth: number; tokensOutMonth: number;
     tokensInAll: number; tokensOutAll: number;
-    estCostMonthUsd: number; estCostAllUsd: number; businessesAtCap: number;
+    cacheReadMonth: number; cacheWriteMonth: number;
+    estCostMonthUsd: number; estCostAllUsd: number; costPerReplyMonthUsd: number | null;
+    businessesAtCap: number;
   };
   subscriptions: { paying: number; byStatus: Record<string, number> };
   list: AdminBusinessRow[];
@@ -49,7 +51,10 @@ export async function getAdminOverview(): Promise<AdminOverview> {
   const period = currentPeriod();                 // 'YYYY-MM' for the AI-usage rows
   const priceIn = config.aiPriceInputPerM;
   const priceOut = config.aiPriceOutputPerM;
-  const cost = (inTok: number, outTok: number) => (inTok / 1e6) * priceIn + (outTok / 1e6) * priceOut;
+  // Per row: the metered cost when we have it, else the legacy token estimate.
+  const COST_SQL = `CASE WHEN cost_usd > 0 THEN cost_usd
+    ELSE input_tokens / 1e6 * $PIN + output_tokens / 1e6 * $POUT END`;
+  const costSql = (pin: number, pout: number) => COST_SQL.replace('$PIN', `$${pin}`).replace('$POUT', `$${pout}`);
 
   const count = async (q: string, p: any[] = []) => (await one<{ n: number }>(q, p))?.n ?? 0;
   const sum = async (q: string, p: any[] = []) => (await one<{ s: number }>(q, p))?.s ?? 0;
@@ -60,6 +65,7 @@ export async function getAdminOverview(): Promise<AdminOverview> {
     messagesTotal, messages24h, messages7d, aiMessages30d,
     contacts, products, sales, revenue, revenue30d,
     tokensInMonth, tokensOutMonth, messagesMonth, tokensInAll, tokensOutAll,
+    cacheReadMonth, cacheWriteMonth, estCostMonthUsd, estCostAllUsd,
     businessesAtCap, paying,
   ] = await Promise.all([
     count('SELECT COUNT(*)::int AS n FROM users'),
@@ -82,6 +88,10 @@ export async function getAdminOverview(): Promise<AdminOverview> {
     sum('SELECT COALESCE(SUM(messages),0)::float8 AS s FROM ai_usage WHERE period = $1', [period]),
     sum('SELECT COALESCE(SUM(input_tokens),0)::float8 AS s FROM ai_usage'),
     sum('SELECT COALESCE(SUM(output_tokens),0)::float8 AS s FROM ai_usage'),
+    sum('SELECT COALESCE(SUM(cache_read_tokens),0)::float8 AS s FROM ai_usage WHERE period = $1', [period]),
+    sum('SELECT COALESCE(SUM(cache_write_tokens),0)::float8 AS s FROM ai_usage WHERE period = $1', [period]),
+    sum(`SELECT COALESCE(SUM(${costSql(2, 3)}),0)::float8 AS s FROM ai_usage WHERE period = $1`, [period, priceIn, priceOut]),
+    sum(`SELECT COALESCE(SUM(${costSql(1, 2)}),0)::float8 AS s FROM ai_usage`, [priceIn, priceOut]),
     // Businesses that hit their tier's monthly AI-message cap this period (caps
     // mirror entitlements.LIMITS.aiMessagesPerMonth; enterprise = ∞ so excluded).
     count(`SELECT COUNT(*)::int AS n FROM businesses b
@@ -112,7 +122,8 @@ export async function getAdminOverview(): Promise<AdminOverview> {
        (SELECT COUNT(*)::int FROM sales s WHERE s.business_id = b.id AND s.status = 'completed') AS sales,
        (SELECT COALESCE(SUM(total),0)::float FROM sales s WHERE s.business_id = b.id AND s.status = 'completed') AS revenue,
        COALESCE(au.messages, 0)::int AS ai_messages_month,
-       (COALESCE(au.input_tokens,0) / 1e6 * $2 + COALESCE(au.output_tokens,0) / 1e6 * $3)::float AS ai_cost_month_usd,
+       COALESCE(CASE WHEN au.cost_usd > 0 THEN au.cost_usd
+         ELSE au.input_tokens / 1e6 * $2 + au.output_tokens / 1e6 * $3 END, 0)::float AS ai_cost_month_usd,
        GREATEST(
          (SELECT MAX(s.sold_at) FROM sales s WHERE s.business_id = b.id),
          (SELECT MAX(c.last_message_at) FROM conversations c WHERE c.business_id = b.id)
@@ -128,10 +139,11 @@ export async function getAdminOverview(): Promise<AdminOverview> {
     activity: { messagesTotal, messages24h, messages7d, aiMessages30d },
     commerce: { contacts, products, sales, revenue, revenue30d },
     ai: {
-      model: config.aiModel, priceInputPerM: priceIn, priceOutputPerM: priceOut,
+      model: `${config.aiModelDefault} → ${config.aiModelSales}`, priceInputPerM: priceIn, priceOutputPerM: priceOut,
       messagesMonth, tokensInMonth, tokensOutMonth, tokensInAll, tokensOutAll,
-      estCostMonthUsd: cost(tokensInMonth, tokensOutMonth),
-      estCostAllUsd: cost(tokensInAll, tokensOutAll),
+      cacheReadMonth, cacheWriteMonth,
+      estCostMonthUsd, estCostAllUsd,
+      costPerReplyMonthUsd: messagesMonth > 0 ? estCostMonthUsd / messagesMonth : null,
       businessesAtCap,
     },
     subscriptions: { paying, byStatus },

@@ -191,6 +191,11 @@ export async function searchCatalog(query: string, limit = 8): Promise<CatalogHi
   return [...hits.filter((h) => !h.sold_out).slice(0, limit), ...hits.filter((h) => h.sold_out).slice(0, limit)];
 }
 
+function clip(text: string, max: number): string {
+  const t = text.replace(/\s+/g, ' ').trim();
+  return t.length <= max ? t : `${t.slice(0, max - 1).trimEnd()}…`;
+}
+
 export async function executeTool(name: string, input: any, ctx: ToolContext): Promise<string> {
   switch (name) {
     case 'search_catalog': {
@@ -209,11 +214,15 @@ export async function executeTool(name: string, input: any, ctx: ToolContext): P
           return `The business carries these but they are OUT OF STOCK right now (do not charge for them; say they are sold out, not that the store doesn't sell them, and offer to notify or hand off):\n` +
             soldOut.map((p) => `- ${p.name}`).join('\n');
         }
-        return 'No products matched that search. Before telling the customer the store does not carry it, try again with a shorter or singular term (e.g. "bong" instead of "bongs completos").';
+        // Every word is already matched on its own, accent- and plural-free, so
+        // retrying with a shorter term costs a full API round for nothing.
+        return 'No products matched that search (each word was already tried on its own, singular and plural). Only search again with a DIFFERENT word (a synonym, brand or category); otherwise say you will check with the team and use handoff_to_human.';
       }
       // The #id prefix is what create_charge's items expect — without it the AI
       // has no way to say which products a charge is for.
-      return available.map((p) => `- #${p.id} ${p.name}: ${p.currency} ${p.price.toFixed(2)}${p.description ? ` — ${p.description}` : ''}`).join('\n');
+      // Descriptions trimmed: enough to tell items apart, and this text is re-sent
+      // on every later iteration of the turn.
+      return available.map((p) => `- #${p.id} ${p.name}: ${p.currency} ${p.price.toFixed(2)}${p.description ? ` — ${clip(p.description, 80)}` : ''}`).join('\n');
     }
     case 'search_knowledge': {
       const rows = await searchKnowledge(String(input.query ?? ''));

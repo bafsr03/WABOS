@@ -10,6 +10,7 @@ import { sendText } from '../wa/outbound.js';
 import { executeTool, buildToolDefinitions, type ToolContext } from './tools.js';
 import { isAiWithinLimit } from '../modules/entitlements.js';
 import { recordAiUsage } from '../modules/usage.js';
+import { costUsd, usageOf } from './pricing.js';
 import { bus } from '../events.js';
 
 // How the AI reply is delivered. Real conversations send over WhatsApp (default);
@@ -19,6 +20,22 @@ export type ReplyDeliverer = (conversationId: number, text: string) => Promise<v
 
 // maxRetries 4 (SDK default 2): absorb transient 529 overloaded_error transparently.
 const client = config.anthropicApiKey ? new Anthropic({ apiKey: config.anthropicApiKey, maxRetries: 4 }) : null;
+
+// Cache breakpoint on the newest message, so each tool-loop iteration (and the
+// customer's next turn) reads the whole conversation so far from cache instead of
+// re-paying for it. Applied to a shallow copy per request: only ONE message
+// breakpoint at a time (the API allows 4; system uses 1), and the stored
+// `messages` array stays clean. String contents become a single text block.
+export function withMessageCacheBreakpoint(messages: Anthropic.MessageParam[]): Anthropic.MessageParam[] {
+  if (messages.length === 0) return messages;
+  const last = messages[messages.length - 1];
+  const blocks: any[] = typeof last.content === 'string'
+    ? [{ type: 'text', text: last.content }]
+    : last.content.map((b) => ({ ...b }));
+  if (blocks.length === 0) return messages;
+  blocks[blocks.length - 1] = { ...blocks[blocks.length - 1], cache_control: { type: 'ephemeral' } };
+  return [...messages.slice(0, -1), { role: last.role, content: blocks }];
+}
 
 export function isAiAvailable(): boolean {
   return client !== null;
@@ -135,7 +152,9 @@ export async function runAiEmployee(conversationId: number, routeDepth = 0, deli
   const agent = await resolveAgentForConversation(conversationId);
   if (!agent) return;
 
-  const history = await listMessages(conversationId, 20);
+  // 12 recent messages is plenty of context for a WhatsApp sale; every extra one
+  // is re-sent on each tool-loop iteration.
+  const history = await listMessages(conversationId, 12);
   if (history.length === 0 || history[history.length - 1].direction !== 'in') return;
 
   // Collapse consecutive same-direction messages so roles strictly alternate
@@ -175,25 +194,29 @@ export async function runAiEmployee(conversationId: number, routeDepth = 0, deli
     ? (agent.model_sales || await getSetting('ai_model_sales', config.aiModelSales))
     : (agent.model_default || await getSetting('ai_model_default', config.aiModelDefault));
 
-  let inputTokens = 0;
-  let outputTokens = 0;
+  // Accumulated across the tool loop; inputTokens is uncached input only.
+  const spent = { inputTokens: 0, outputTokens: 0, cacheWriteTokens: 0, cacheReadTokens: 0, costUsd: 0 };
 
-  for (let iteration = 0; iteration < 5; iteration++) {
+  for (let iteration = 0; iteration < 4; iteration++) {
     const response = await client.messages.create({
       model,
       max_tokens: 1024,
       system,
-      messages,
+      messages: withMessageCacheBreakpoint(messages),
       tools,
     });
 
-    const u = response.usage;
-    inputTokens += u.input_tokens;
-    outputTokens += u.output_tokens;
+    const t = usageOf(response.usage);
+    const callCost = costUsd(model, t);
+    spent.inputTokens += t.inputTokens;
+    spent.outputTokens += t.outputTokens;
+    spent.cacheWriteTokens += t.cacheWriteTokens;
+    spent.cacheReadTokens += t.cacheReadTokens;
+    spent.costUsd += callCost;
     logger.info({
       conversationId, agent: agent.slug, model,
-      input: u.input_tokens, output: u.output_tokens,
-      cacheWrite: u.cache_creation_input_tokens ?? 0, cacheRead: u.cache_read_input_tokens ?? 0,
+      input: t.inputTokens, output: t.outputTokens,
+      cacheWrite: t.cacheWriteTokens, cacheRead: t.cacheReadTokens, costUsd: Number(callCost.toFixed(6)),
     }, 'AI usage');
 
     const textBlocks = response.content.filter((b): b is Anthropic.TextBlock => b.type === 'text');
@@ -216,7 +239,7 @@ export async function runAiEmployee(conversationId: number, routeDepth = 0, deli
     // agent reply now. Depth-guarded so agents can't ping-pong forever.
     if (ctx.routedToAgentId && routeDepth < 2) {
       logger.info({ conversationId, from: agent.slug, toAgentId: ctx.routedToAgentId }, 'conversation routed to agent');
-      if (!isTest) await recordAiUsage({ inputTokens, outputTokens }); // this turn's tokens; the routed run meters the reply
+      if (!isTest) await recordAiUsage(spent); // this turn's tokens; the routed run meters the reply
       return runAiEmployee(conversationId, routeDepth + 1, deliver);
     }
   }
@@ -230,6 +253,6 @@ export async function runAiEmployee(conversationId: number, routeDepth = 0, deli
   // Meter one delivered AI reply (plus accumulated tokens for cost visibility).
   // Test traffic is free. Routed turns count under the answering agent's run.
   if (!isTest) {
-    await recordAiUsage({ messages: replyText && !ctx.routedToAgentId ? 1 : 0, inputTokens, outputTokens });
+    await recordAiUsage({ ...spent, messages: replyText && !ctx.routedToAgentId ? 1 : 0 });
   }
 }

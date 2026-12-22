@@ -1272,7 +1272,7 @@ ${body.telefono ? `<tr><td><b>Teléfono</b></td><td>${esc(body.telefono)}</td></
     try {
       const { usage, passes: _passes, ...result } = await identifyProduct(body.image, body.mime, catalog);
       // Tokens only: a scan is metered for cost, never against the auto-reply cap.
-      await recordAiUsage({ inputTokens: usage.inputTokens, outputTokens: usage.outputTokens }).catch(() => {});
+      await recordAiUsage(usage).catch(() => {});
       return result;
     } catch (err) {
       logger.error({ err }, 'product identification failed');

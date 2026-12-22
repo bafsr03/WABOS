@@ -48,6 +48,22 @@ describe('ai usage metering', () => {
     });
   });
 
+  it('pauses the AI once metered spend reaches the tier ceiling, even under the message cap', async () => {
+    const biz = (await db.one<{ id: number }>("INSERT INTO businesses (name, plan_tier) VALUES ('Spendy Co', 'basico') RETURNING id"))!;
+    await ctx.runWithBusiness(biz.id, async () => {
+      await usage.recordAiUsage({ messages: 5, inputTokens: 100, outputTokens: 50, cacheReadTokens: 900, cacheWriteTokens: 10, costUsd: 2.79 });
+      let u = await ent.getAiUsage();
+      expect(u.costUsd).toBeCloseTo(2.79, 6);
+      expect(u.costLimitUsd).toBe(2.8);
+      expect(await ent.isAiWithinLimit()).toBe(true);
+
+      await usage.recordAiUsage({ messages: 1, costUsd: 0.02 });
+      u = await ent.getAiUsage();
+      expect(u.messages).toBe(6); // far under 1000…
+      expect(await ent.isAiWithinLimit()).toBe(false); // …but $2.81 ≥ $2.80 → paused
+    });
+  });
+
   it('applies the free-trial cap and falls back to free for an unknown tier', async () => {
     const free = (await db.one<{ id: number }>("INSERT INTO businesses (name, plan_tier) VALUES ('Trial Co', 'free') RETURNING id"))!;
     const bogus = (await db.one<{ id: number }>("INSERT INTO businesses (name, plan_tier) VALUES ('Weird Co', 'mystery') RETURNING id"))!;

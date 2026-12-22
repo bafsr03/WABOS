@@ -93,14 +93,15 @@ export const config = {
   aiPosVisionModel: process.env.AI_POS_VISION_MODEL ?? 'claude-haiku-5-5',
   // Per-conversation model tiering: everyone runs on the cheaper default model
   // until a conversation carries the sales tag, then it upgrades to the stronger
-  // model. Halves blended cost while keeping quality where it closes sales.
-  aiModelDefault: process.env.AI_MODEL_DEFAULT ?? 'claude-haiku-4-5',
-  aiModelSales: process.env.AI_MODEL_SALES ?? 'claude-sonnet-5',
-  // Anthropic prices (USD per million tokens) — used only for the admin console's
-  // AI-spend estimate. Token usage doesn't record which model produced it, so this
-  // is an estimate; keep these in sync with the Anthropic console for accuracy.
-  aiPriceInputPerM: Number(process.env.AI_PRICE_INPUT_PER_M ?? '3'),
-  aiPriceOutputPerM: Number(process.env.AI_PRICE_OUTPUT_PER_M ?? '15'),
+  // model. Haiku 5.5 is ~10x cheaper than Haiku 4.5 and caches from 512 tokens
+  // (Haiku 4.5 needs 4,096, which our prompt never reached — so it never cached).
+  aiModelDefault: process.env.AI_MODEL_DEFAULT ?? 'claude-haiku-5-5',
+  aiModelSales: process.env.AI_MODEL_SALES ?? 'claude-sonnet-5-5',
+  // Fallback prices (USD per million tokens) for the admin console, used ONLY for
+  // ai_usage rows recorded before cost_usd existed (migration 0024). New usage is
+  // priced per call with the real model in ai/pricing.ts. Sonnet 5 is $2/$10.
+  aiPriceInputPerM: Number(process.env.AI_PRICE_INPUT_PER_M ?? '2'),
+  aiPriceOutputPerM: Number(process.env.AI_PRICE_OUTPUT_PER_M ?? '10'),
   // Web push (VAPID). Empty keys = push disabled (subscribe endpoint returns 503).
   // Generate a pair once with `npx web-push generate-vapid-keys`.
   vapidPublicKey: process.env.VAPID_PUBLIC_KEY ?? '',

@@ -179,9 +179,17 @@ export default function ProductList({ products, lowStockAt, onNew, onOpen, onDel
               </div>
               <div className="min-w-0 flex-1">
                 <p className={cn('line-clamp-2 text-sm font-medium text-fg', !p.active && 'opacity-60')}>{p.name}</p>
+                {/* Price always shows — it used to give way to the description, and
+                    on a phone (where the stock badges are hidden) a row could end up
+                    with neither price nor stock. */}
                 <p className="mt-0.5 truncate text-xs text-muted">
                   {p.category && <span className="mr-1.5 rounded bg-surface-3 px-1.5 py-0.5 text-[11px] font-medium text-subtle">{p.category}</span>}
-                  {p.description || money(p)}
+                  <span className="tabular font-medium text-fg/80">{money(p)}</span>
+                  <span className="sm:hidden">
+                    {isOutOfStock(p) ? <span className="text-danger"> · Agotado</span>
+                      : p.track_stock === 1 ? ` · ${p.stock} en stock` : null}
+                  </span>
+                  {p.description && <span> · {p.description}</span>}
                 </p>
               </div>
               <div className="hidden shrink-0 items-center gap-2 sm:flex">
@@ -193,7 +201,7 @@ export default function ProductList({ products, lowStockAt, onNew, onOpen, onDel
               <button
                 onClick={(e) => { e.stopPropagation(); onDelete(p); }}
                 title="Eliminar"
-                className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-subtle opacity-0 transition hover:bg-danger/12 hover:text-danger group-hover:opacity-100"
+                className="hidden h-8 w-8 shrink-0 place-items-center rounded-lg text-subtle opacity-0 transition hover:bg-danger/12 hover:text-danger group-hover:opacity-100 sm:grid"
               >
                 <Trash2 size={15} />
               </button>

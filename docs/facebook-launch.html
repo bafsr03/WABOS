@@ -1,0 +1,681 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WABOS — Lanzamiento en Facebook</title>
+<style>
+:root{--wa:#25d366;--wa-dark:#128c7e;--ink:#0f172a;--muted:#64748b;--line:#e2e8f0;--bg:#f8fafc;--card:#fff}
+*{box-sizing:border-box}
+body{margin:0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:var(--ink);background:var(--bg);line-height:1.7}
+a{color:var(--wa-dark)}
+.topbar{position:sticky;top:0;z-index:20;background:#0f172a;color:#fff;display:flex;align-items:center;gap:18px;padding:10px 20px;flex-wrap:wrap}
+.topbar .brand{font-weight:800;font-size:17px}.topbar .brand span{color:var(--wa)}
+.topbar a{color:#cbd5e1;font-size:13.5px;text-decoration:none}.topbar a:hover,.topbar a.active{color:#fff}
+.hero{background:linear-gradient(135deg,#0f172a,#b45309);color:#fff;padding:44px 24px}
+.hero .wrap{max-width:1000px;margin:0 auto}.hero h1{margin:0;font-size:32px}.hero p{margin:10px 0 0;color:#fde68a;max-width:760px}
+.layout{max-width:1000px;margin:0 auto;display:grid;grid-template-columns:230px 1fr;gap:36px;padding:32px 24px}
+nav.toc{position:sticky;top:64px;align-self:start;font-size:13.5px;max-height:calc(100vh - 90px);overflow:auto}
+nav.toc a{display:block;color:var(--muted);text-decoration:none;padding:4px 0 4px 10px;border-left:2px solid transparent}nav.toc a:hover{color:var(--ink)}
+main{min-width:0}
+main h2{font-size:23px;margin:38px 0 10px;padding-top:8px;border-top:1px solid var(--line)}main h2:first-child{border-top:0;margin-top:0}
+main h3{font-size:17px;margin:22px 0 6px}
+p,li{font-size:15px}
+code{background:#eef2f7;padding:2px 6px;border-radius:5px;font-size:13px;font-family:ui-monospace,Menlo,monospace}
+table{border-collapse:collapse;width:100%;margin:14px 0;font-size:14px}
+th,td{border:1px solid var(--line);padding:9px 12px;text-align:left;vertical-align:top}th{background:#f1f5f9}
+.callout{border-left:4px solid var(--wa);background:#f0fdf4;padding:12px 16px;border-radius:8px;margin:16px 0;font-size:14.5px}
+.callout.warn{border-color:#f59e0b;background:#fffbeb}
+.callout.gold{border-color:#b45309;background:#fffbeb}
+.chat{background:#e5ddd5;border-radius:14px;padding:14px;margin:14px 0;max-width:460px}
+.b{max-width:80%;padding:8px 12px;border-radius:12px;margin:6px 0;font-size:14px;line-height:1.5;box-shadow:0 1px 1px rgba(0,0,0,.08)}
+.b.in{background:#fff}
+.b.out{background:#dcf8c6;margin-left:auto}
+.obj{border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin:12px 0;background:var(--card)}
+.obj .q{font-weight:700;color:#b45309}
+.obj .a{margin-top:4px}
+footer{border-top:1px solid var(--line);padding:26px 24px;text-align:center;color:var(--muted);font-size:13px;max-width:1000px;margin:0 auto}
+@media(max-width:840px){.layout{grid-template-columns:1fr}nav.toc{display:none}}
+@media print{.topbar,nav.toc{display:none}.layout{display:block}}
+</style>
+<style>
+.hero{background:linear-gradient(135deg,#0f172a,#5b4bff)}
+.hero p{color:#ddd6fe}
+.callout.brand{border-color:#5b4bff;background:#f5f3ff}
+.step{border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin:12px 0;background:var(--card)}
+.step .n{display:inline-block;background:#4338ca;color:#fff;font-weight:700;font-size:12px;border-radius:999px;padding:2px 9px;margin-right:8px}
+.no li{margin:6px 0}
+.kpi{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin:16px 0}
+.kpi div{border:1px solid var(--line);border-radius:12px;padding:12px 14px;background:var(--card)}
+.kpi b{display:block;font-size:22px;color:#4338ca}
+.kpi span{font-size:13px;color:var(--muted)}
+.done{color:#15803d;font-weight:700}
+sup a{text-decoration:none;font-size:11px}
+.flag{display:inline-block;background:#fef3c7;color:#92400e;font-weight:700;font-size:11.5px;padding:0 6px;border-radius:5px;white-space:nowrap}
+.g{background:#f0fdf4}.y{background:#fffbeb}.r{background:#fef2f2}
+.small{font-size:13px;color:var(--muted)}
+td.c,th.c{text-align:center}
+td.nw{white-space:nowrap}
+.cal td:first-child{white-space:nowrap;font-weight:600}
+.src li{font-size:13.5px;margin:4px 0}
+pre{background:#0f172a;color:#e2e8f0;padding:12px 14px;border-radius:10px;overflow:auto;font-size:12.5px;line-height:1.5}
+</style>
+</head>
+<body>
+<div class="topbar">
+  <span class="brand">WAB<span>OS</span></span>
+  <a href="index.html">Inicio</a><a href="user-manual.html">Usuario</a><a href="owner-manual.html">Propietario</a>
+  <a href="developer-manual.html">Desarrollador</a><a href="salesman-manual.html">Vendedor</a><a href="pricing.html">Precios</a>
+  <a href="gtm-strategy.html">Estrategia</a><a href="facebook-launch.html" class="active">Facebook</a><a href="instagram-growth-system.html">Instagram</a><a href="v2-roadmap.html">v2</a>
+</div>
+<div class="hero"><div class="wrap">
+  <h1>📣 Lanzamiento en Facebook</h1>
+  <p>El plan para abrir WABOS al público en Facebook con unos S/500 al mes: anuncios que abren el WhatsApp demo, a quién apuntar, cuándo cortar y cuándo escalar, la Página, los grupos, los Lives y el calendario de las cuatro primeras semanas. Escrito para ejecutarlo el lunes.</p>
+</div></div>
+<div class="layout">
+<nav class="toc">
+  <a href="#resumen">Resumen en una página</a>
+  <a href="#mensaje">1. Mensaje y objeciones</a>
+  <a href="#campanas">2. Campañas y presupuesto</a>
+  <a href="#audiencia">3. Audiencia</a>
+  <a href="#creatividades">4. Ubicaciones y creatividades</a>
+  <a href="#horarios">5. Horarios</a>
+  <a href="#reglas">6. Cortar o escalar</a>
+  <a href="#organico">7. Facebook orgánico</a>
+  <a href="#semana-1">8. Semana &minus;1: preparar</a>
+  <a href="#calendario">9. Calendario semanas 1&ndash;4</a>
+  <a href="#medicion">10. Medición</a>
+  <a href="#cumplimiento">11. Reglas y cumplimiento</a>
+  <a href="#riesgos">12. Riesgos</a>
+  <a href="#fuentes">Fuentes</a>
+</nav>
+<main>
+
+<!-- ============================================================ RESUMEN -->
+<h2 id="resumen">Resumen en una página</h2>
+
+<div class="callout brand"><b>Cómo encaja con la <a href="gtm-strategy.html">estrategia de crecimiento</a>.</b> La estrategia dice «no compres tráfico todavía» hasta medir el embudo y tener los primeros clientes. Desde entonces cambió algo: la Fase 0 está hecha (UTM guardado por negocio y visible en <code>/admin</code>, PostHog, botón del demo y Pixel ya en el código), y tú decidiste salir al público ahora. Lo que <b>no</b> cambió es que todavía no hay clientes ni prueba social. Por eso la pauta se diseña como <b>una prueba medida de 30 días con presupuesto de aprendizaje</b>: el anuncio no compra registros, compra conversaciones con el demo; hay reglas de corte en soles; y la colocación a mano de los primeros 10 (Fase 1, ~25 contactos personalizados al día) sigue igual en paralelo. Si la prueba falla, se apaga y el resto del plan sigue intacto.</div>
+
+<h3>La estrategia en cinco puntos</h3>
+<ol>
+<li><b>El anuncio es la demo.</b> Una sola campaña de mensajes a WhatsApp (Click-to-WhatsApp) abre el número demo, donde responde nuestra propia IA. La conversación sirve para calificar y tu hermano toma los chats calientes. Nadie tiene que llenar un formulario para entender el producto.</li>
+<li><b>Entramos por la plata, no por la IA.</b> Meta ya ofrece su propio agente de IA en WhatsApp Business <sup><a href="#f5">[5]</a></sup>, así que «una IA que responde» ya no te diferencia. El mensaje es <i>vende, cobra y cuadra</i>: cada pago verificado contra la notificación real, la caja y el stock al día. La IA es la ayudante.</li>
+<li><b>Lima primero: un solo conjunto de anuncios, tres videos y Advantage+ con sugerencias.</b> Con S/16 al día no se puede dividir más. Desde el día 15 se suma un retargeting chico.</li>
+<li><b>Es una prueba, con reglas.</b> Cada umbral está en soles. Se revisa una vez por semana (lunes) y se mide por <b>costo por cuenta activada</b>, no por likes ni por clics.</li>
+<li><b>Lo gratis corre al lado y pesa igual.</b> La Página, unos 10 grupos (primero aportar, después mencionar), un Live cada dos semanas, tu perfil personal contando cómo lo construyes y el ritmo de ventas de tu hermano.</li>
+</ol>
+
+<h3>Presupuesto de enero 2027 (~S/500)</h3>
+<table>
+<tr><th>Bloque</th><th>Días</th><th>Fechas</th><th class="c">S/ al día</th><th class="c">Total</th></tr>
+<tr><td><b>Prospección</b>: Click-to-WhatsApp, Lima, 3 videos</td><td class="nw">1&ndash;14</td><td class="nw">4&ndash;17 ene</td><td class="c">16</td><td class="c">S/224</td></tr>
+<tr><td><b>Prospección</b> (mismo conjunto)</td><td class="nw">15&ndash;28</td><td class="nw">18&ndash;31 ene</td><td class="c">12</td><td class="c">S/168</td></tr>
+<tr><td><b>Retargeting</b>: Click-to-WhatsApp a quien vio o interactuó</td><td class="nw">15&ndash;28</td><td class="nw">18&ndash;31 ene</td><td class="c">4</td><td class="c">S/56</td></tr>
+<tr><td><b>Reserva</b>: +20% al ganador en la semana 4, o cubrir el sobregasto</td><td>&mdash;</td><td>sem. 4</td><td class="c">&mdash;</td><td class="c">S/52</td></tr>
+<tr><th>Total</th><th></th><th></th><th class="c">~16</th><th class="c">S/500</th></tr>
+</table>
+<p class="small">Impuestos: desde el D. Leg. 1623, las plataformas extranjeras le cobran IGV a quien compra sin RUC <sup><a href="#f22">[22]</a></sup>. Revisa tu primera factura de Meta: si el IGV aparece aparte, baja todo ~15% (S/16 &rarr; S/13.50) para que el cargo total siga siendo S/500. Si compras con RUC, pregúntale a tu contador por el formulario 1662 y el crédito fiscal.</p>
+
+<h3>Los primeros 7 días (lunes 4 &ndash; domingo 10 de enero)</h3>
+<ul>
+<li><b>Lunes 4, 6:00.</b> Los anuncios se activan solos (los subes el sábado 2 con inicio programado). Publicas la presentación en la Página y fijas el video v2. Publicas tu post personal F1. Tu hermano empieza a tomar chats.</li>
+<li><b>Todos los días, tres chequeos de 10 minutos.</b> 9:00: ¿el demo está conectado y gastó lo esperado? 13:00: lees 5 chats del demo (¿la IA dijo algo falso?). 21:00: ¿quedan traspasos sin atender?</li>
+<li><b>No tocas el conjunto de anuncios en 7 días.</b> Solo pausas un anuncio si está roto (rechazado o el video sale mal). Cada edición reinicia el aprendizaje.</li>
+<li><b>Orgánico:</b> 4 publicaciones en la Página, te unes a 10 grupos (solo a leer las reglas), 3 comentarios útiles en grupos.</li>
+<li><b>Tu hermano:</b> toma cada traspaso en menos de 15 minutos (de 9 a.m. a 9 p.m.), hace sus ~25 contactos a mano al día y anota cada chat en la hoja.</li>
+<li><b>Domingo 10:</b> llenas la hoja. <b>Lunes 11, 9:00:</b> primera revisión semanal (§10).</li>
+</ul>
+
+<!-- ============================================================ 1 -->
+<h2 id="mensaje">1. Mensaje y objeciones</h2>
+
+<h3>Por qué en Facebook se entra por el dinero</h3>
+<p>La estrategia y el sistema de Instagram ya usan como gancho «que no te metan un Yape falso» y como promesa «tu empleado más inteligente». En Facebook la promesa tiene que moverse un paso, por dos hechos:</p>
+<ul>
+<li><b>Meta lanzó su propio agente.</b> El 3 de junio de 2026 presentó Meta Business Agent: responde preguntas, recomienda productos del catálogo, agenda citas, califica clientes y le pasa el chat a una persona. Dijo que empezar es gratis y que en los próximos meses llegarán planes de pago <sup><a href="#f5">[5]</a></sup>. Si el anuncio vende «una IA que responde», la respuesta es «WhatsApp ya lo hace gratis».</li>
+<li><b>La plata digital es el día a día.</b> Yape tenía ~17 millones de usuarios activos al mes al cierre del tercer trimestre de 2026 <sup><a href="#f6">[6]</a></sup>. Cada venta pagada así termina en una captura que alguien revisa a ojo. Meta no anunció nada sobre verificar pagos, llevar caja ni stock <sup><a href="#f5">[5]</a></sup>, y eso es lo que WABOS hace.</li>
+</ul>
+<div class="callout gold"><b>Posicionamiento para Facebook, en una línea:</b><br>Para la tienda que vende por WhatsApp y cobra por billetera o transferencia, WABOS es el sistema que <b>verifica cada pago contra la notificación real y te cuadra la caja y el stock</b>, con una IA que además contesta por ti.</div>
+
+<table>
+<tr><th>Capa</th><th>Qué dice</th><th>Dónde aparece</th></tr>
+<tr><td><b>Gancho</b> (detener el dedo)</td><td>El momento de dolor: las 23:47 con chats sin responder; «¿esa captura es real?»; «¿cuánto entró de verdad hoy?»</td><td>Los primeros 3 segundos del video y la primera línea del texto</td></tr>
+<tr><td><b>Promesa</b></td><td><i>Vende, cobra y cuadra tu caja en WhatsApp.</i></td><td>El cierre de los tres videos y la portada de la Página</td></tr>
+<tr><td><b>Prueba</b></td><td>«Escríbele y hazle de cliente: el que te contesta es nuestra IA.»</td><td>El botón del anuncio y el saludo del demo</td></tr>
+<tr><td><b>Diferencia</b></td><td>«La IA contesta. WABOS además revisa la plata.»</td><td>El texto C de cada video, el retargeting y la publicación 3</td></tr>
+<tr><td><b>Precio</b></td><td>Desde S/29 al mes, menos de S/1 al día. Se compara contra un sueldo (RMV ~S/1,130 según <a href="pricing.html">Precios</a>), no contra otra app</td><td>Retargeting, servicios de la Página y la conversación</td></tr>
+</table>
+
+<table>
+<tr><th>Usa</th><th>Evita</th></tr>
+<tr><td>tú · tu tienda · tu caja · tu catálogo · la caserita · al toque · chamba · «te yapearon» · cuadrar · S/ con céntimos</td><td>«escala tu negocio» · «revoluciona» · «automatización omnicanal» · «CRM» · cifras de clientes · «WhatsApp Business Operating System» · «¿Eres emprendedor?» (ver §11)</td></tr>
+</table>
+<p class="small">Habla a la dueña tanto como al dueño: en Gamarra (~45,000 empresas), más del 65% las lideran mujeres, según la Asociación Empresarial de Gamarra <sup><a href="#f4">[4]</a></sup>.</p>
+
+<h3>Objeciones</h3>
+<p>Las respuestas salen del <a href="salesman-manual.html#objeciones">manual del vendedor</a> cuando existen. La IA del demo, tu hermano y tú las dicen igual. Las versiones para copiar y pegar están en <code>content/facebook/ad-copy.md</code>.</p>
+
+<div class="obj"><div class="q">«¿WhatsApp ya tiene IA gratis? ¿Para qué pagaría?»</div><div class="a">«Sí, y para contestar preguntas está bien. Meta presentó su agente en junio: responde, recomienda productos y agenda. Dijo que empezar es gratis y que vendrán planes de pago. Lo que no anunció es lo que más duele en una tienda: revisar si la plata entró de verdad, llevar tu caja y tu stock, el punto de venta. WABOS es esa parte. La IA es la ayudante; lo que te llevas es que la caja cuadre. <b>Si solo necesitas que alguien conteste, prueba primero la de WhatsApp. Si cobras por Yape o Plin y cierras caja cada noche, pruébanos.</b>»<br><span class="small">Esa última frase filtra a los curiosos y genera confianza. No hables mal de Meta y no digas «la de Meta es mala».</span></div></div>
+
+<div class="obj"><div class="q">«¿Y si me bloquean el número?»</div><div class="a">La respuesta del manual, completa: «WABOS usa una conexión no oficial de WhatsApp, así que el riesgo existe si se abusa, sobre todo con envíos masivos. Por eso trae frenos automáticos: espacia los envíos, humaniza los tiempos e ignora los grupos. Te recomendamos un número dedicado y no hacer spam. Nunca te voy a decir "cero riesgo"; te digo cómo se maneja.» <span class="small">No prometas inmunidad y no digas «API oficial»: todavía no está integrada.</span></div></div>
+
+<div class="obj"><div class="q">«No tengo tiempo para configurar nada.»</div><div class="a">«Justamente: esto te quita chamba, no te la pone. Lo configuramos contigo en una videollamada: escaneas un QR, subimos tu lista de productos desde un Excel y escribimos tus respuestas frecuentes. Desde ahí, lo tuyo es mirar.» <span class="flag">CONFIRMAR</span> <span class="small">No prometas minutos exactos («4 minutos») hasta haberlo cronometrado con 3 clientes reales.</span></div></div>
+
+<div class="obj"><div class="q">«Está caro.»</div><div class="a">«Básico cuesta S/29 al mes, menos de S/1 al día. Un solo pedido entregado con una captura que no era real te puede costar más que varios meses del plan. Y si lo comparas con alguien que te ayude a contestar, un sueldo mínimo anda por S/1,130. Empieza con lo gratis o con Básico y subes cuando lo veas funcionar.» <span class="small">Para el que tiene volumen, ancla en Avanzado (S/69): es donde está el margen (§6).</span></div></div>
+
+<div class="obj"><div class="q">«¿La IA no suena a robot? Mis clientes se van a dar cuenta.»</div><div class="a">«Escríbele tú mismo al demo y júzgalo. El tono se configura para tu negocio, y cuando algo se pone serio te pasa el chat al toque.»</div></div>
+
+<div class="obj"><div class="q">«¿Y mis datos? ¿Los de mis clientes?»</div><div class="a">«Las conversaciones son tuyas. Los mensajes pasan por la IA solo para generar la respuesta y no se usan para entrenar. Hay política de privacidad y cumplimos la Ley 29733.»</div></div>
+
+<div class="obj"><div class="q">«¿Me da boleta o factura?» · «¿Tiene agenda de citas?» · «¿Pueden entrar mis 3 vendedoras?»</div><div class="a">«Hoy no.» WABOS emite nota de venta. No tiene boleta ni factura electrónica, agenda de citas ni varios usuarios por cuenta. Decirlo cierra más ventas de las que pierde y evita que el cliente se vaya en el mes 2.</div></div>
+
+<!-- ============================================================ 2 -->
+<h2 id="campanas">2. Campañas y presupuesto</h2>
+
+<h3>Por qué Click-to-WhatsApp y no tráfico al sitio ni formularios</h3>
+<ul>
+<li><b>El anuncio es la demo.</b> Este público compra por WhatsApp, no por formulario (ya lo dice la estrategia de Instagram). Quien toca el botón vive el producto en 30 segundos, en su propio WhatsApp.</li>
+<li><b>La conversación califica.</b> La IA pregunta qué vende, cuántos chats recibe y cómo le pagan. Tu hermano solo atiende a los que encajan.</li>
+<li><b>Los eventos del sitio son muy pocos para optimizar.</b> Para salir del aprendizaje, Meta necesita del orden de 50 eventos por conjunto en 7 días <sup><a href="#f15">[15]</a></sup>. No vamos a tener 50 registros por semana. Conversaciones sí podría haber.</li>
+<li><b>Meta lo permite directo:</b> los anuncios Click-to-WhatsApp funcionan con los objetivos Interacción, Clientes potenciales, Ventas y Tráfico, optimizando por «conversaciones». Solo piden una Página con un número de WhatsApp vinculado <sup><a href="#f12">[12]</a></sup>.</li>
+</ul>
+
+<h3>La arquitectura</h3>
+<table>
+<tr><th>Campaña</th><th>Objetivo y optimización</th><th>Presupuesto</th><th>Conjuntos</th><th>Anuncios</th></tr>
+<tr><td><b>WABOS | CTWA | Lima | 2027-01</b><br><span class="small">prospección</span></td><td>Interacción &rarr; ubicación de la conversión: <b>apps de mensajes &rarr; WhatsApp</b> &rarr; objetivo de rendimiento: <b>maximizar el número de conversaciones</b></td><td>Del conjunto (ABO): S/16/día en los días 1&ndash;14, S/12/día en los días 15&ndash;28</td><td><b>1</b>: <code>LIM_23+_adv+_sugerencias</code></td><td><b>3</b>: v2, v4, v1 (§4)</td></tr>
+<tr><td><b>WABOS | CTWA | Retarget | 2027-01</b></td><td>Igual</td><td>Del conjunto: S/4/día desde el día 15</td><td><b>1</b>: <code>RT_video50_interaccion_web_30d</code></td><td><b>2</b>: RT1 («WhatsApp ya tiene IA») y RT2 (precio)</td></tr>
+</table>
+<ul>
+<li><b>Presupuesto por conjunto (ABO), no CBO.</b> Con un solo conjunto por campaña, CBO no aporta nada. Y meter prospección y retargeting en una sola campaña con CBO dejaría que Meta se lleve casi todo al más barato. Con dos campañas, el reparto lo decides tú.</li>
+<li><b>Puja: «volumen más alto», sin límite de costo.</b> Con S/16 al día, un tope de costo ahoga la entrega.</li>
+<li><b>Advantage+ creative: apaga las variaciones de texto, la música agregada y los retoques automáticos del video.</b> Pueden reescribir un claim o tapar el aviso «Simulación». Deja solo los ajustes de tamaño por ubicación.</li>
+<li><b>Saludo, preguntas rápidas y mensaje autocompletado:</b> se configuran en el anuncio (saludo, autocompletado y preguntas rápidas) <sup><a href="#f12">[12]</a></sup>. Usa un autocompletado distinto por anuncio («vi el video de las 23:47…») para saber de qué anuncio vino cada chat. Textos en <code>ad-copy.md</code>.</li>
+<li><b>Cuántos anuncios:</b> 3 en prospección y 2 en retargeting, nunca más de 3 activos por conjunto. A este presupuesto, cada anuncio extra deja a todos con muy poca data.</li>
+</ul>
+
+<div class="callout warn"><b>La cuenta del aprendizaje, con honestidad.</b> S/16 al día son S/112 a la semana. Para juntar las ~50 conversaciones semanales que suelen sacar a un conjunto del aprendizaje, cada conversación tendría que costar <b>S/2.24 o menos</b>. Puede pasar (ver la tabla de abajo), pero lo más probable es que Ads Manager muestre <b>«Aprendizaje limitado»</b>. Está bien: no es un castigo, solo indica que los resultados van a ser menos estables <sup><a href="#f15">[15]</a></sup>. Qué hacer: un solo conjunto, ediciones solo los lunes y todas juntas, optimizar por el evento más frecuente (conversaciones) y no por registros, y juzgar con ventanas de 7 días, nunca un solo día.</div>
+
+<h3>Qué pueden comprar S/500 (supuestos para medir, no promesas)</h3>
+<p>No hay un benchmark público de costo por conversación en Perú. Dos análisis de 2026 dicen que no existe uno independiente para Click-to-WhatsApp en ninguna región <sup><a href="#f10">[10]</a><a href="#f11">[11]</a></sup>. El único rango citado es de €1.50 a €8 por conversación según la industria, con una muestra que no se explica <sup><a href="#f10">[10]</a></sup>. Así que se estima con aritmética: un CPM de S/5&ndash;15 (§6), un CTR al WhatsApp de 0.5&ndash;1.5% y 50&ndash;70% de los clics que envían el mensaje dan entre <b>~S/0.50 y S/6 por conversación</b>. Con eso:</p>
+<table>
+<tr><th>Escenario</th><th class="c">Costo por conversación</th><th class="c">Conversaciones</th><th class="c">Calificadas (35%)</th><th class="c">Registros (30%)</th><th class="c">Activadas (50%)</th><th class="c">Pagando (30%)</th></tr>
+<tr class="g"><td>Bueno</td><td class="c">S/2</td><td class="c">~250</td><td class="c">~85</td><td class="c">~25</td><td class="c">~12</td><td class="c">~4</td></tr>
+<tr class="y"><td>Medio</td><td class="c">S/4</td><td class="c">~125</td><td class="c">~45</td><td class="c">~13</td><td class="c">~6</td><td class="c">~2</td></tr>
+<tr class="r"><td>Malo</td><td class="c">S/8</td><td class="c">~60</td><td class="c">~20</td><td class="c">~6</td><td class="c">~3</td><td class="c">~1</td></tr>
+</table>
+<p class="small">Las tasas entre pasos son metas nuestras para medir, no datos de mercado. «Activadas» = WhatsApp conectado. «Pagando» puede caer en febrero por el espacio gratis o la prueba. Si Meta cobra IGV aparte, todo baja ~15%. <b>Conclusión honesta: en enero, S/500 compran aprendizaje y unas 3 a 12 cuentas activadas, no rentabilidad.</b> Las conversaciones calificadas además alimentan a tu hermano, y eso vale aunque no se registren el mismo día.</p>
+
+<h3>El retargeting (desde el día 15)</h3>
+<ul>
+<li><b>Quién entra:</b> los que vieron 50% o más de cualquiera de los tres videos (30 días), los que interactuaron con la Página o con Instagram (30 días) y los que visitaron wabos.co (30 días, cuando el Pixel esté activo).</li>
+<li><b>Quién se excluye:</b> los que ya se registraron (público web con el evento <code>CompleteRegistration</code>, 180 días) y los clientes actuales.</li>
+<li><b>Qué ven:</b> no el mismo video. Ven la objeción respondida (RT1: «la IA contesta, WABOS cuadra») y el precio claro (RT2). Si el Live #1 sale bien, un clip de 30 segundos del Live.</li>
+<li>Si el público todavía es muy chico para entregar, Ads Manager te avisa. En ese caso deja esos S/4 en prospección una semana más.</li>
+</ul>
+
+<!-- ============================================================ 3 -->
+<h2 id="audiencia">3. Audiencia</h2>
+
+<h3>Por qué Lima Metropolitana primero</h3>
+<ul>
+<li><b>Ahí está casi la mitad del mercado formal:</b> Lima concentra el 43.8% de las mypes formales del país (~1.02 millones). Le siguen Arequipa (5.9%), La Libertad (5.3%), Cusco (4.2%) y Piura (4.1%) <sup><a href="#f3">[3]</a></sup>.</li>
+<li><b>Ahí están los rubros que elegimos:</b> Gamarra (~45,000 empresas <sup><a href="#f4">[4]</a></sup>), Mesa Redonda, Polvos Azules y las tiendas de Instagram que entregan en Lima. STAND 120 está en Surco.</li>
+<li><b>Tu hermano puede ir en persona.</b> Una demo en el mostrador cierra más que diez chats, y en Lima se puede.</li>
+<li><b>Un presupuesto chico concentrado se recuerda.</b> S/16 al día repartidos en cinco ciudades dan muy pocas impresiones por persona en cada una.</li>
+</ul>
+
+<h3>Configuración del conjunto (cómo funciona en 2026)</h3>
+<p>Con <b>Advantage+ audience</b> activo, Meta separa dos cosas <sup><a href="#f16">[16]</a></sup>:</p>
+<table>
+<tr><th>Tipo</th><th>Qué es</th><th>Qué poner</th></tr>
+<tr><td><b>Controles</b> (Meta los respeta)</td><td>Ubicación, edad mínima (con Advantage+ solo puede ser de 18 a 25), idioma y exclusiones de públicos personalizados</td><td><b>Lima (provincia) + Callao</b>, «personas que viven en esta ubicación». <b>Edad mínima: 23.</b> Idioma: español. Exclusiones: las de arriba.</td></tr>
+<tr><td><b>Sugerencias</b> (Meta empieza por ahí y después amplía)</td><td>Rango de edad, género, intereses y comportamientos</td><td>Edad sugerida <b>25&ndash;54</b>. Género: todos. Intereses: la lista de abajo.</td></tr>
+</table>
+<ul>
+<li><b>Por qué 25&ndash;54:</b> es donde están los dueños, y es la parte grande de Facebook en Perú (25&ndash;34: 31.7%; 35&ndash;44: 19.8%; 45&ndash;54: 13.5% de los usuarios, nov 2026) <sup><a href="#f2">[2]</a></sup>. La edad mínima de 23 deja fuera a la mayoría de estudiantes que escriben por curiosidad. Facebook llega a 24.7 millones de personas en Perú, contra 11.3 millones de Instagram <sup><a href="#f1">[1]</a></sup>.</li>
+<li><b>Intereses sugeridos</b> (búscalos en la caja de segmentación y agrega los que existan; Meta viene fusionando y retirando opciones <sup><a href="#f17">[17]</a></sup>): Emprendimiento · Pequeña empresa · Propietarios de pequeñas empresas · Administradores de páginas de empresa · Comercio electrónico · Venta al por mayor · Moda / Ropa · WhatsApp Business · Billeteras digitales / pagos móviles · Gamarra (si aparece).</li>
+<li><b>Las sugerencias no filtran.</b> Desde 2025, Meta también quitó las <i>exclusiones</i> por intereses <sup><a href="#f17">[17]</a></sup>: solo puedes excluir con públicos personalizados. Lo que de verdad decide quién te ve es el <b>video y el texto</b>. Por eso los textos dicen «para tiendas que venden por WhatsApp» y el saludo filtra.</li>
+<li><b>Prueba alternativa (mes 2, si hay presupuesto):</b> el mismo conjunto sin intereses, solo Lima + edad, para ver si Meta encuentra mejor gente sin ayuda.</li>
+</ul>
+
+<h3>Después de Lima</h3>
+<table>
+<tr><th>Orden</th><th>Región</th><th>Por qué</th></tr>
+<tr><td>2</td><td>Arequipa</td><td>La segunda en mypes formales (5.9%) <sup><a href="#f3">[3]</a></sup></td></tr>
+<tr><td>3</td><td>La Libertad (Trujillo)</td><td>5.3% <sup><a href="#f3">[3]</a></sup></td></tr>
+<tr><td>4</td><td>Piura</td><td>4.1% <sup><a href="#f3">[3]</a></sup></td></tr>
+<tr><td>5</td><td>Lambayeque (Chiclayo)</td><td>Polo comercial del norte, pero no está entre las 5 primeras en mypes formales. Cusco (4.2%) tiene más, aunque con un perfil más turístico. Pruébala al final.</td></tr>
+</table>
+<p><b>Cómo expandir sin fragmentar:</b> no crees un conjunto por ciudad. Si Lima funciona y empieza a cansarse (la frecuencia sube de ~3 por semana y el CPM sube), agrega las ciudades <i>al mismo conjunto</i>. Un conjunto aparte por región solo tiene sentido con S/8 o más al día para ese conjunto, y eso ya pasa los S/500 (es tu decisión).</p>
+
+<!-- ============================================================ 4 -->
+<h2 id="creatividades">4. Ubicaciones y creatividades</h2>
+
+<h3>Qué video va dónde</h3>
+<table>
+<tr><th>Film</th><th>Formato hoy</th><th>Ubicaciones</th><th>Rol</th></tr>
+<tr><td><b>v2 · «23:47»</b> (15 s, dembow)</td><td>9:16</td><td>Reels e Historias de Facebook e Instagram, y <b>Estados de WhatsApp</b></td><td>El candidato a ganador: tiene el dolor nocturno y es tu favorito</td></tr>
+<tr><td><b>v4 · «Caja cuadrada»</b> (20 s, la app real)</td><td>16:9 &rarr; pedir 4:5</td><td>Feed de Facebook e Instagram</td><td>El más «producto»: se ve la app y la caja</td></tr>
+<tr><td><b>v1 · «Venta pagada»</b> (12.5 s, estilo Stripe)</td><td>16:9 &rarr; pedir 1:1 o 4:5</td><td>Feed</td><td>Solo como anuncio (no va en el sitio). Prueba de estilo</td></tr>
+</table>
+<ul>
+<li><b>Ubicaciones Advantage+ activadas</b> (que Meta busque lo barato), pero con el formato asignado a cada ubicación: 9:16 para Historias, Reels y Estados; 4:5 o 1:1 para Feed. Mientras no existan los cortes, el 16:9 corre en Feed tal cual.</li>
+<li><b>Estados de WhatsApp:</b> están disponibles en Perú y aceptan anuncios que abren un chat de WhatsApp. Si eliges ubicaciones manuales, Meta exige marcar también Historias de Instagram <sup><a href="#f18">[18]</a></sup>.</li>
+<li><b>Si aparece Audience Network, quítalo.</b> Trae clics accidentales de apps de terceros, y para un chat de calificación eso es ruido.</li>
+<li><b>La música de los tres films es original</b> (se generó con <code>score.py</code>). No le pongas una canción con derechos: Meta pide licencia de la grabación y de la composición <sup><a href="#f20">[20]</a></sup>.</li>
+</ul>
+
+<h3>Lista de cortes para la parte de motion (a pedir ya)</h3>
+<table>
+<tr><th>#</th><th>Pieza</th><th>Qué hacer</th><th>Cuándo</th></tr>
+<tr><td>1</td><td>v4 en 4:5 (1080&times;1350)</td><td>Teléfono centrado, titulares arriba y abajo. <b>No abrir con el logo:</b> el primer fotograma debe ser el inbox con «¿Tienes la polera en M?» sin leer, y el texto «¿Y quién responde a las 23:47?». El logo va al final.</td><td>Antes del día 8</td></tr>
+<tr><td>2</td><td>v1 en 1:1 y 4:5</td><td>Al contador «500 cobros verificados» ponerle «ejemplo» al lado, o sacarlo. Hoy puede leerse como «500 clientes».</td><td>Antes del día 8</td></tr>
+<tr><td>3</td><td>v2 en 4:5</td><td>Recortar respetando el texto. Sirve si v2 gana y queremos llevarlo al Feed.</td><td>Semana 2</td></tr>
+<tr><td>4</td><td>Cortes de 6 s de cada film</td><td>v2: pantalla de bloqueo 23:47 &rarr; «¿Y quién responde?» &rarr; respuesta de la IA &rarr; logo. v4: tarjeta de pago &rarr; «Verificado con la notificación real» &rarr; logo. v1: «Cobrar S/ 90» &rarr; check &rarr; «Caja cuadrada.»</td><td>Semana 3 (ronda 3)</td></tr>
+<tr><td>5</td><td>Primeros 3 segundos</td><td>Cada corte debe abrir con el gancho (dolor o pregunta) y nunca con el logo ni con una pantalla vacía. Una portada (miniatura) por video.</td><td>Con cada corte</td></tr>
+<tr><td>6</td><td>Sin sonido</td><td>Todo lo importante va escrito en pantalla, porque la mayoría lo ve en silencio. Si algún día se agrega voz, con subtítulos quemados.</td><td>Siempre</td></tr>
+<tr><td>7</td><td>Zonas seguras</td><td>En 9:16, nada de texto en la franja de abajo ni en la de arriba, donde Reels pone botones y nombre. Revisa cada pieza con la vista previa de Ads Manager.</td><td>Siempre</td></tr>
+<tr><td>8</td><td>Aviso «Simulación · nombres y cifras ilustrativos»</td><td>Legible en todos los cortes, incluido el de 6 s y el de 1:1, no solo en el cierre.</td><td>Siempre</td></tr>
+<tr><td>9</td><td>2 imágenes fijas 1080&times;1350</td><td>«Cobra sin dudas» (tarjeta de verificación) y «Caja cuadrada · diferencia S/ 0.00». Para retargeting y para la ronda 3.</td><td>Semana 2</td></tr>
+<tr><td>10</td><td>«¿Esa captura es real?» (9:16)</td><td>La pieza forense del sistema de Instagram (pilar P1), con una interfaz de pago genérica. Sin logo de Yape ni de bancos.</td><td>Semana 3&ndash;4</td></tr>
+<tr><td>11</td><td>Tú a cámara, 20 s (opcional)</td><td>«Hola, soy [nombre], hice WABOS…». En Facebook la gente le compra a personas. Para probar en el mes 2.</td><td>Mes 2</td></tr>
+</table>
+
+<h3>Plan de pruebas de creatividad</h3>
+<table>
+<tr><th>Ronda</th><th>Días</th><th>Qué se prueba (una sola variable)</th><th>Qué decide</th></tr>
+<tr><td>1</td><td>1&ndash;7</td><td>Los <b>3 videos</b> con el mismo texto (B, medio)</td><td rowspan="4"><b>Costo por chat calificado</b> (la hoja). Si hay empate, costo por conversación iniciada. Nunca el CTR solo.<br><br>Mínimo por anuncio para juzgar: S/40 gastados o 10 conversaciones.</td></tr>
+<tr><td>2</td><td>8&ndash;14</td><td>El video ganador con <b>3 textos</b>: A dinero/verificación · B la noche · C «WhatsApp ya tiene IA»</td></tr>
+<tr><td>3</td><td>15&ndash;21</td><td>La mejor combinación contra su <b>corte de 6 s</b> y contra una <b>imagen fija</b></td></tr>
+<tr><td>4</td><td>22&ndash;28</td><td>La mejor contra una pieza nueva: la forense, o el clip del Live</td></tr>
+</table>
+<ul>
+<li>Los perdedores se <b>pausan</b>, no se borran, para guardar la data.</li>
+<li>Los cambios se hacen <b>solo en la revisión del lunes</b> y todos juntos. Agregar un anuncio cuenta como un cambio grande y reinicia el aprendizaje.</li>
+<li>Meta va a repartir el gasto de forma desigual entre los 3 anuncios. Si uno no llega a S/15 en 7 días, Meta ya «decidió» que rinde menos. Acéptalo, o pruébalo después contra el ganador.</li>
+</ul>
+
+<!-- ============================================================ 5 -->
+<h2 id="horarios">5. Horarios (programación de anuncios)</h2>
+<p><b>La regla de Meta:</b> la programación por horas solo funciona con <b>presupuesto total</b> (no diario), se define en el conjunto y va en bloques de al menos una hora <sup><a href="#f14">[14]</a></sup>. Las horas se rigen por la zona horaria de la cuenta publicitaria, así que créala en hora de Lima (§8).</p>
+
+<div class="callout"><b>Recomendación: los días 1&ndash;14 sin horario, las 24 horas, con presupuesto diario.</b> Tres razones. (1) No sabemos a qué hora aparecen los chats buenos, y esto lo va a decir. (2) La IA responde a cualquier hora, y la noche es el mejor momento para la demo: el video v2 cuenta literalmente las 23:47. (3) Con S/16 al día, cerrar horas mete todo el gasto en las franjas más disputadas, y eso tiende a subir el CPM.</div>
+
+<p><b>Desde el día 15, solo si la hoja lo justifica.</b> Si los chats de ciertas horas nunca califican (por ejemplo, de 1 a 6 a.m.), pasa la prospección a un <b>presupuesto total de S/168 del 18 al 31 de enero</b> con este horario, que es una hipótesis:</p>
+<table>
+<tr><th>Franja</th><th>Días</th><th>Por qué (razonamiento, no estadística)</th></tr>
+<tr><td>7:00&ndash;10:00</td><td>Lun&ndash;sáb</td><td>Antes de abrir: revisan el celular y planifican el día. Tienen la cabeza libre.</td></tr>
+<tr><td>12:00&ndash;15:00</td><td>Lun&ndash;sáb</td><td>Hora de almuerzo y hora muerta en tienda.</td></tr>
+<tr><td>19:00&ndash;24:00</td><td>Lun&ndash;sáb</td><td>Después de cerrar: contestan lo pendiente y cuentan la caja. El dolor está fresco. Es el momento de v2.</td></tr>
+<tr><td>10:00&ndash;24:00</td><td>Domingo</td><td>Gamarra y muchas tiendas abren el domingo, y la noche del domingo es para planificar la semana.</td></tr>
+</table>
+<ul>
+<li><b>Ritmo de gasto:</b> con presupuesto total, Meta reparte lo que queda entre las horas programadas. Revisa cada mañana que el gasto ande cerca de S/12 al día. Si gasta de menos dos días seguidos, abre más horas.</li>
+<li><b>La parte humana tiene horario aunque el anuncio no lo tenga:</b> tu hermano atiende de 9 a.m. a 9 p.m. Después de las 9 p.m., la IA dice «[nombre] te escribe mañana a primera hora», y esos chats son lo primero que él atiende a las 9.</li>
+<li>Para ver las horas: el desglose por hora de Ads Manager si tu cuenta lo muestra, y si no, la hora de cada chat en el inbox del demo (WABOS la guarda).</li>
+</ul>
+
+<!-- ============================================================ 6 -->
+<h2 id="reglas">6. Cortar, iterar o escalar (en soles)</h2>
+
+<h3>Referencias de mercado (débiles; sirven solo como guía)</h3>
+<ul>
+<li><b>CPM en Perú:</b> un ranking de 2026 lo pone entre US$1.40 y US$3.40, sin explicar su método <sup><a href="#f7">[7]</a></sup>. Perú no aparece en el dataset de Lebesgue de 2026 (e-commerce). Sus vecinos sí: Colombia US$2.00, Chile US$2.44, Brasil US$2.63, México US$3.92 <sup><a href="#f8">[8]</a></sup>. Al tipo de cambio de referencia de <a href="pricing.html">Precios</a> (US$1 &asymp; S/3.75) da <b>~S/5&ndash;15</b>. Un anuncio dirigido a dueños de negocio puede salir más caro que el promedio de e-commerce.</li>
+<li><b>CTR:</b> no encontré un CTR confiable para Perú. Como techo, el informe de WordStream/LocaliQ 2026 da 1.93% para campañas de tráfico y 1.64% para «servicios empresariales». No es de Perú ni de anuncios a WhatsApp <sup><a href="#f9">[9]</a></sup>.</li>
+<li><b>Costo por conversación:</b> no hay benchmark público independiente (ver §2) <sup><a href="#f10">[10]</a><a href="#f11">[11]</a></sup>. Los umbrales de abajo salen de nuestra aritmética y de lo que podemos pagar, no de un promedio de mercado. <b>Después de 14 días, tu propia data reemplaza todo esto.</b></li>
+</ul>
+
+<h3>La tabla de decisiones</h3>
+<table>
+<tr><th>Métrica</th><th class="c">Verde</th><th class="c">Amarillo</th><th class="c">Rojo</th><th>Se juzga…</th><th>Si sale rojo</th></tr>
+<tr><td>CPM</td><td class="c g">&le; S/15</td><td class="c y">S/15&ndash;25</td><td class="c r">&gt; S/25</td><td>Conjunto, después de S/50</td><td>Quita intereses y deja que Advantage+ busque. Mira la calidad del anuncio.</td></tr>
+<tr><td>Reproducciones de 3 s &divide; impresiones</td><td class="c g">&ge; 25%</td><td class="c y">15&ndash;25%</td><td class="c r">&lt; 15%</td><td>Anuncio, después de 2,000 impresiones</td><td>Rehacer los primeros 3 segundos</td></tr>
+<tr><td>CTR de enlace (clics al WhatsApp)</td><td class="c g">&ge; 1.0%</td><td class="c y">0.5&ndash;1.0%</td><td class="c r">&lt; 0.5%</td><td>Anuncio, después de S/40 o 2,000 impresiones</td><td>Pausar el anuncio. Otro gancho u otro texto.</td></tr>
+<tr><td>Clic &rarr; conversación iniciada</td><td class="c g">&ge; 60%</td><td class="c y">40&ndash;60%</td><td class="c r">&lt; 40%</td><td>Después de 30 clics</td><td>¿El demo está conectado? Revisa el saludo y el autocompletado.</td></tr>
+<tr><td>Costo por conversación</td><td class="c g">&le; S/4</td><td class="c y">S/4&ndash;8</td><td class="c r">&gt; S/8</td><td>Anuncio después de S/40; conjunto después de 7 días</td><td>Pausar el anuncio. Si es todo el conjunto, creatividad nueva.</td></tr>
+<tr><td>% de chats calificados</td><td class="c g">&ge; 35%</td><td class="c y">20&ndash;35%</td><td class="c r">&lt; 20%</td><td>Después de 20 conversaciones</td><td>Texto más explícito («para tiendas que…») y un saludo que filtre</td></tr>
+<tr><td>Costo por chat calificado</td><td class="c g">&le; S/12</td><td class="c y">S/12&ndash;25</td><td class="c r">&gt; S/25</td><td>Después de S/100</td><td>Cambiar el ángulo (ronda de textos)</td></tr>
+<tr><td>Costo por registro (<code>utm_source=facebook</code>)</td><td class="c g">&le; S/40</td><td class="c y">S/40&ndash;80</td><td class="c r">&gt; S/80</td><td>Acumulado de 14 días</td><td>El problema está entre el chat y el registro: el enlace, la IA o la velocidad de tu hermano</td></tr>
+<tr><td>Costo por cuenta activada (WhatsApp conectado)</td><td class="c g">&le; S/80</td><td class="c y">S/80&ndash;160</td><td class="c r">&gt; S/160</td><td>Acumulado de 21&ndash;28 días</td><td>El problema es el onboarding, no el anuncio: acompañar a mano</td></tr>
+<tr><td>Costo por cliente pagando</td><td class="c g">&le; S/250 (meses 1&ndash;2) &rarr; &le; S/150 (mes 3)</td><td class="c y">S/250&ndash;400</td><td class="c r">&gt; S/400</td><td>Día 60</td><td>Apagar la pauta y volver al 100% a la colocación a mano</td></tr>
+</table>
+
+<h3>Cómo se escala</h3>
+<ul>
+<li><b>+20% al presupuesto del conjunto, como máximo cada 3&ndash;4 días</b>, y solo si se cumplen las tres: (1) el costo por cuenta activada está en verde hace 7 días; (2) tu hermano toma los traspasos en menos de 15 minutos; (3) hay plata: la reserva de S/52 o, por encima de S/500, tu decisión explícita.</li>
+<li>No dupliques el presupuesto de un día para otro: lo devuelve al aprendizaje.</li>
+<li><b>Por qué el tope de S/150 por cliente pagando:</b> son ~2 meses de Avanzado (S/69), pero ~4.4 meses de su margen bruto (~S/34 al mes según <a href="pricing.html#margenes">Precios §6</a>). En Básico el margen es ~S/8 al mes, así que pagar S/150 por un cliente de Básico tarda ~19 meses en recuperarse. Por eso, en la conversación, <b>ancla en Avanzado</b> a quien tenga volumen. Esos márgenes pueden haber mejorado con el cambio de modelo de IA; recalcúlalos con el costo real de <code>/admin</code>.</li>
+</ul>
+
+<div class="callout warn"><b>Criterio de apagado de la prueba (día 30):</b> si la pauta no activó ninguna cuenta, o si el costo por chat calificado sigue en rojo después de probar 3 creatividades y 3 textos, en febrero la pauta se apaga. Siguen lo orgánico y la colocación a mano. Es el mismo criterio de abandono de la <a href="gtm-strategy.html#pendiente">estrategia</a>: si no se activa nadie, el problema es el producto o el onboarding, no el canal.</div>
+
+<!-- ============================================================ 7 -->
+<h2 id="organico">7. Facebook orgánico (corre al mismo tiempo)</h2>
+
+<h3>La Página</h3>
+<table>
+<tr><th>Campo</th><th>Qué poner</th></tr>
+<tr><td>Nombre</td><td><b>WABOS</b></td></tr>
+<tr><td>Usuario</td><td>El mismo de Instagram si está libre (<code>@wabos</code>); si no, <code>@wabos.pe</code></td></tr>
+<tr><td>Categoría</td><td><b>Software</b> (principal)</td></tr>
+<tr><td>Presentación</td><td>Vende, cobra y cuadra tu caja en WhatsApp. IA que responde + pagos verificados. Hecho en Perú.</td></tr>
+<tr><td>Botón de acción</td><td><b>Enviar mensaje de WhatsApp</b> &rarr; número demo</td></tr>
+<tr><td>Foto de perfil</td><td>El logo de WABOS (<code>logo.png</code> de v2/v4)</td></tr>
+<tr><td>Portada</td><td>Fotograma de v4 con «Caja cuadrada · diferencia S/ 0.00» y «Vende, cobra y cuadra tu caja en WhatsApp.», con «Simulación» en chico. Deja libre la zona de la foto de perfil y revisa cómo se ve en el celular, donde se recorta distinto.</td></tr>
+<tr><td>Publicación fijada</td><td>Video v2 con el texto B</td></tr>
+<tr><td>Servicios</td><td>Básico S/29 · Avanzado S/69 · Pro S/139 · Empresarial desde S/379, al mes, IGV incluido <span class="flag">CONFIRMAR</span></td></tr>
+<tr><td>Sitio web</td><td>wabos.co con UTM (§10)</td></tr>
+<tr><td>Ubicación y horario</td><td>Sin dirección física; zona de servicio: Perú. Chat «siempre abierto» (es verdad: la IA responde). Aclara «atención humana de 9 a.m. a 9 p.m.» en el saludo.</td></tr>
+<tr><td>Vincular</td><td>Instagram @wabos y el número demo de WhatsApp</td></tr>
+<tr><td>Recomendaciones</td><td>Activadas. Nunca pedirlas a cambio de algo ni a familiares.</td></tr>
+</table>
+<p><b>Publicaciones:</b> 4 a 5 por semana, la mayoría reciclada del sistema de Instagram (el mismo Reel el mismo día) más las 5 de <code>ad-copy.md</code>. Usa los mismos pilares: P1 defensa del dinero 40%, P2 la IA contestando 20%, P3 números del negocio 20%, P4 la vida del que atiende solo 10%, P5 detrás del producto 10%.</p>
+
+<h3>Grupos de emprendedores: primero aportar, después mencionar</h3>
+<div class="callout warn"><b>Honestidad sobre la lista:</b> los grupos de Facebook casi no aparecen en buscadores. Solo pude verificar en fuentes públicas lo que está en esta tabla. Los demás los encuentras tú dentro de Facebook en ~20 minutos, con el método de abajo.</div>
+<table>
+<tr><th>Grupo o página</th><th>Qué es</th><th>Tamaño visible</th><th>Cómo usarlo</th></tr>
+<tr><td><b>Gamarra Mayorista venta ropa y accesorios</b> (grupo)</td><td>Compraventa de ropa</td><td>783 mil miembros en 2022, según El Popular <sup><a href="#f23">[23]</a></sup>. Es un dato viejo: verifícalo.</td><td>Los que publican ahí son nuestro cliente ideal vendiendo. <b>No publiques.</b> Anota quién vende con <code>wa.me</code> y pásaselo a tu hermano para el contacto «como cliente» (personalizado, menos de 25 al día).</td></tr>
+<tr><td><a href="https://www.facebook.com/AsepPeru/">ASEP · Asociación de Emprendedores de Perú</a> (página)</td><td>Asociación</td><td>~52 mil seguidores*</td><td>Proponer un Live o una charla: «cómo evitar pagos falsos»</td></tr>
+<tr><td><a href="https://www.facebook.com/MujerEmprendedoraPeruOficial/">Mujer Emprendedora Perú</a> (página)</td><td>Comunidad</td><td>~17 mil seguidores*</td><td>Live conjunto o colaboración</td></tr>
+<tr><td><a href="https://www.facebook.com/ClubdelemprendedorPeru">Club del Emprendedor PERÚ</a> (página)</td><td>Comunidad</td><td>~4.9 mil seguidores*</td><td>Colaboración</td></tr>
+<tr><td><a href="https://www.facebook.com/MujeresDigitalesPeruanas/">Cámara de Comercio de Mujeres Peruanas</a> (página)</td><td>Gremio</td><td>~4.6 mil seguidores*</td><td>Charla</td></tr>
+<tr><td><a href="https://www.facebook.com/somosemprendedoresperu/">Somos Emprendedores Perú</a> (página, Lima)</td><td>Ferias y espacios para emprendedores</td><td>~4.5 mil seguidores*</td><td>Ferias presenciales: demo en el mostrador</td></tr>
+</table>
+<p class="small">* Seguidores según los resultados del buscador, diciembre de 2026. Son <b>páginas</b>, no grupos: sirven para colaborar, no para publicar.</p>
+
+<p><b>Cómo encontrar los grupos en 20 minutos (semana &minus;1):</b> en el buscador de Facebook, filtro «Grupos», busca: <i>emprendedores Lima · emprendedoras Perú · mypes Perú · Gamarra mayorista · Mesa Redonda · Polvos Azules · tiendas online Perú · ropa por mayor Lima · smoke shop Perú · decoración emprendedores Lima · emprendedores Arequipa · Trujillo · Chiclayo · Piura</i>. Quédate con los que cumplan: <b>grupo peruano, 5,000 miembros o más, 5 o más publicaciones al día, reglas escritas y admins activos</b>. Mejor si los miembros son vendedores y no compradores, y mejor si tienen un «día de promoción». Anota en la hoja: nombre, enlace, miembros, público o privado, qué permiten y la fecha en que entraste. Meta: 10 grupos.</p>
+
+<p><b>Reglas de conducta en grupos:</b></p>
+<ul class="no">
+<li>Lee las reglas antes de escribir nada. Si un admin dice que no, se respeta y no se vuelve a publicar.</li>
+<li><b>4 aportes por cada mención.</b> Responde preguntas sobre cobros, caja, WhatsApp o stock con algo útil, aunque nunca lleguen a WABOS.</li>
+<li>Publica solo contenido de valor (las publicaciones 2 y 4 de <code>ad-copy.md</code>), máximo 1 por grupo por semana, y nunca el mismo texto en varios grupos el mismo día.</li>
+<li>Enlace solo si el grupo lo permite. Si no, nada de enlace: que te busquen.</li>
+<li>Cuando hables de WABOS, di siempre que tú lo hiciste.</li>
+<li><b>No le escribas por interno a nadie que no te escribió primero.</b></li>
+<li>Ofrécele a los admins un Live gratis para su grupo sobre «cómo revisar pagos antes de entregar». Les das contenido y te ganas el permiso.</li>
+</ul>
+
+<h3>Tu perfil personal: construir en público</h3>
+<p>En Instagram, @wabos sigue sin rostro (decisión del <code>brief.md</code>). <b>En Facebook propongo lo contrario</b>, porque ahí la confianza la da una persona: el fundador que lo construye y su hermano que lo vende. Es tu decisión; si no quieres, se salta y el resto del plan no cambia.</p>
+<ul>
+<li>1 a 2 publicaciones por semana, en primera persona: por qué lo hiciste, qué se rompió, qué aprendiste, con números reales aunque sean chicos. Los borradores F1&ndash;F3 están en <code>ad-copy.md</code>.</li>
+<li>Comparte los Lives y la publicación 2 desde tu perfil. Responde cada comentario.</li>
+<li>Nunca una cifra que no salga de <code>/admin</code>, de la hoja o de Ads Manager.</li>
+</ul>
+
+<h3>Lives: «así se verifica un pago»</h3>
+<p>Uno cada dos semanas: jueves 14 y jueves 28 de enero, a las 8 p.m., de 20 a 25 minutos, desde la Página. Tu hermano modera los comentarios.</p>
+<table>
+<tr><th>Minuto</th><th>Qué pasa</th></tr>
+<tr><td>0&ndash;2</td><td>Quién eres y qué van a ver</td></tr>
+<tr><td>2&ndash;8</td><td>Tu hermano, desde su celular, le escribe al demo como cliente. La IA responde en pantalla.</td></tr>
+<tr><td>8&ndash;14</td><td>Pide 1 producto y paga un <b>Yape real de S/1</b> a la cuenta conectada al demo. WABOS cruza la captura con la notificación &rarr; «Pago verificado».</td></tr>
+<tr><td>14&ndash;18</td><td>Manda <b>la misma captura otra vez</b> para otro pedido &rarr; «N° ya usado» y pasa a revisión. <b>No enseñes cómo se falsifica una captura</b>: muestra solo lo que pasa cuando no cuadra.</td></tr>
+<tr><td>18&ndash;22</td><td>Cierras la caja en vivo (el Live #2 se dedica completo a esto)</td></tr>
+<tr><td>22&ndash;25</td><td>Preguntas y cierre: «escríbele al demo, el botón está en la Página»</td></tr>
+</table>
+<p class="small">Para el Live necesitas el puente de notificaciones del tenant demo apuntando al celular que recibe el Yape (ver <a href="yape-bridge.html">Conectar Yape/Plin</a>). Usa solo datos del demo, nunca los de un cliente. Después del Live, saca 3 clips de 30 a 60 segundos para la Página, los Reels y los Estados. Si uno funciona, entra al retargeting.</p>
+
+<h3>El ritmo de ventas de tu hermano</h3>
+<table>
+<tr><th>Cuándo</th><th>Qué</th><th>Meta</th></tr>
+<tr><td>Siempre, de 9 a 21 h</td><td>Tomar los traspasos del demo (respuesta rápida 1)</td><td>&lt; 15 min</td></tr>
+<tr><td>Diario, 10:00&ndash;11:00</td><td>Seguimientos del día 1, 3 y 7 que marca la hoja (respuestas 3, 4 y 5)</td><td>0 pendientes</td></tr>
+<tr><td>Diario, en bloques</td><td><b>Colocación a mano (Fase 1):</b> ~25 contactos personalizados «como cliente», desde su número dedicado. Nunca desde el demo y nunca con campañas de WABOS.</td><td>~25 al día</td></tr>
+<tr><td>Diario, 21:00</td><td>Estado de cada chat en la hoja (frío, tibio o caliente; registrado; conectado)</td><td>Hoja al día</td></tr>
+<tr><td>Martes y sábado</td><td>Visita en persona (Gamarra, Polvos Azules, Mesa Redonda) con el demo en el celular</td><td>2 por semana</td></tr>
+<tr><td>Al activar a un cliente contento</td><td>Pedir un referido (respuesta 6). Sin «mes gratis» hasta confirmar que se puede aplicar.</td><td>&mdash;</td></tr>
+</table>
+
+<!-- ============================================================ 8 -->
+<h2 id="semana-1">8. Semana &minus;1: preparar todo (28 dic &ndash; 3 ene)</h2>
+<table>
+<tr><th>#</th><th>Qué</th><th>Quién</th><th>Listo cuando…</th><th class="c">¿Bloquea?</th></tr>
+<tr><td>1</td><td><b>Portafolio comercial</b> en Meta Business Suite (business.facebook.com; antes «Business Manager»). Dos administradores, tú y tu hermano, ambos con verificación en dos pasos. Así no pierdes la cuenta si se cae un acceso.</td><td>Tú</td><td>Ambos entran</td><td class="c">Sí</td></tr>
+<tr><td>2</td><td><b>Página WABOS</b> completa (§7), con Instagram @wabos vinculado</td><td>Tú</td><td>Se ve bien en el celular</td><td class="c">Sí</td></tr>
+<tr><td>3</td><td><b>Cuenta publicitaria:</b> moneda <b>soles (PEN)</b>, zona horaria <b>Lima</b>. Elígelas bien desde el inicio, porque cambiarlas después es engorroso.</td><td>Tú</td><td>&mdash;</td><td class="c">Sí</td></tr>
+<tr><td>4</td><td><b>Medio de pago:</b> tarjeta habilitada para compras por internet y datos de facturación (con RUC si tienes). Pregúntale a tu contador por el IGV <sup><a href="#f22">[22]</a></sup>.</td><td>Tú</td><td>Medio de pago aceptado</td><td class="c">Sí</td></tr>
+<tr><td>5</td><td><b>Número demo:</b> chip prepago nuevo (que no sea el del producto ni el tuyo personal), celular dedicado, siempre cargado y con internet, y <b>WhatsApp Business</b> con perfil «WABOS · Demo», descripción («Demo del empleado IA de WABOS. Hazme de cliente 🙂»), sitio wabos.co y horario «siempre abierto».</td><td>Tú</td><td>&mdash;</td><td class="c">Sí</td></tr>
+<tr><td>6</td><td>En el WhatsApp Business del demo, <b>apaga</b> el mensaje de bienvenida, el de ausencia, las respuestas automáticas y <b>cualquier IA de Meta</b> si aparece en Herramientas. Así solo responde WABOS.</td><td>Tú</td><td>Un mensaje de prueba recibe una sola respuesta</td><td class="c">Sí</td></tr>
+<tr><td>7</td><td><b>Vincula el número demo a la Página</b> (desde la Página: configuración &rarr; WhatsApp; o desde la app: herramientas para la empresa) <sup><a href="#f12">[12]</a><a href="#f13">[13]</a></sup></td><td>Tú</td><td>La Página muestra el botón de WhatsApp</td><td class="c">Sí</td></tr>
+<tr><td>8</td><td><b>Tenant demo en WABOS:</b> catálogo de prueba con los productos de los videos (Polera Oversize S/45 en S/M/L con stock, Casaca Jean S/129, Gorra S/25, Correa S/30, hasta unos 20), perfil del negocio, instrucciones del agente y FAQ (de <code>ad-copy.md</code>), regla de traspaso a modo Humano, número conectado por QR y notificaciones push activadas en el celular de tu hermano.</td><td>Tú</td><td>&mdash;</td><td class="c">Sí</td></tr>
+<tr><td>9</td><td><b>Examen de la IA:</b> 30 preguntas guionadas, incluidas las trampas: «¿tienen citas?», «¿dan factura?», «¿me van a banear?», «¿eres una persona?», «quiero comprar la polera de verdad», «¿hay chamba?», un insulto, «WhatsApp ya tiene IA gratis».</td><td>Tú + hermano</td><td><b>0 respuestas falsas</b> en 30</td><td class="c">Sí</td></tr>
+<tr><td>10</td><td><code>NEXT_PUBLIC_DEMO_WA_PHONE=51…</code> en <code>apps/web</code> y <b>rebuild</b> (el valor se graba al compilar)</td><td>Tú</td><td>Aparece el botón «Pruébalo en WhatsApp» del sitio</td><td class="c">No*</td></tr>
+<tr><td>11</td><td><b>Verificar el dominio wabos.co</b> (configuración del negocio &rarr; seguridad de la marca &rarr; dominios; registro TXT en Cloudflare)</td><td>Tú</td><td>«Verificado»</td><td class="c">No</td></tr>
+<tr><td>12</td><td><b>Pixel</b> (conjunto de datos) en el Administrador de eventos &rarr; <code>NEXT_PUBLIC_META_PIXEL_ID</code> en <code>apps/web</code> <b>y</b> en el dashboard (para <code>CompleteRegistration</code>), rebuild de los dos. Prueba con «Probar eventos».</td><td>Tú</td><td>Llegan PageView, ViewContent (/pricing), Contact (demo), Lead (registro) y CompleteRegistration</td><td class="c">No**</td></tr>
+<tr><td>13</td><td><b>Política de privacidad</b> actualizada: Meta Pixel, PostHog y las conversaciones del demo procesadas por IA (Ley 29733)</td><td>Tú</td><td>Publicada</td><td class="c">Sí, si el Pixel está activo</td></tr>
+<tr><td>14</td><td>Respuestas rápidas de traspaso cargadas y <b>ensayo con 3 chats</b> de prueba</td><td>Hermano</td><td>Toma un traspaso en menos de 15 min</td><td class="c">Sí</td></tr>
+<tr><td>15</td><td><b>Hoja de seguimiento</b> (Google Sheets) con 4 pestañas: <i>Ads diario</i> (fecha, gasto, impresiones, CPM, reproducciones de 3 s, clics, CTR, conversaciones, costo por conversación, por anuncio) · <i>Chats</i> (fecha, últimos 4 dígitos, anuncio, rubro, ciudad, chats al día, cobra digital, estado, hora de traspaso, registrado, conectado, plan, próximo paso) · <i>Grupos</i> · <i>Decisiones</i> (fecha, qué cambiaste, por qué, qué esperas ver)</td><td>Tú</td><td>Compartida con tu hermano</td><td class="c">Sí</td></tr>
+<tr><td>16</td><td>Enlaces con UTM armados (§10)</td><td>Tú</td><td>&mdash;</td><td class="c">Sí</td></tr>
+<tr><td>17</td><td><b>Anuncios subidos el sábado 2</b> con inicio programado el lunes 4 a las 6:00: v2 9:16, v4 16:9, v1 16:9; aviso de simulación legible; textos, titulares, saludo, preguntas rápidas y autocompletado por anuncio. Así la revisión de Meta termina antes del lanzamiento.</td><td>Tú</td><td>«Activo» o «programado»</td><td class="c">Sí</td></tr>
+<tr><td>18</td><td><b>Chip de respaldo</b> con WhatsApp Business configurado (sin vincular), por si el demo se cae</td><td>Tú</td><td>&mdash;</td><td class="c">No</td></tr>
+<tr><td>19</td><td>Resolver las tres <span class="flag">CONFIRMAR</span>: gratis/tarjeta, IGV en el checkout y la oferta fundadora</td><td>Tú + QA</td><td>&mdash;</td><td class="c">Sí, para usar esas frases</td></tr>
+</table>
+<p class="small">* El anuncio abre el WhatsApp directo y no depende del sitio. ** El retargeting del día 15 puede arrancar solo con quienes vieron los videos e interactuaron; el Pixel suma a los visitantes del sitio.</p>
+
+<div class="callout warn"><b>Semáforo de salida (sábado 2 de enero):</b> si algún punto marcado «Sí» no está listo, <b>todo se corre una semana</b> (la semana 1 pasa a ser del 11 al 17 de enero). No se lanzan anuncios con un demo que no pasó el examen: el anuncio es el demo.</div>
+
+<h3>Cómo se ve la conversación del demo</h3>
+<div class="chat">
+  <div class="b in">Hola 👋 vi el video de las 23:47 y quiero probar</div>
+  <div class="b out">¡Hola! 👋 Soy el empleado IA de WABOS. Esto es una demo: hazme de cliente de una tienda de ropa (pregúntame precio, talla o delivery) y mira cómo respondo.</div>
+  <div class="b in">¿Tienes la polera oversize en M?</div>
+  <div class="b out">¡Sí! Polera Oversize a S/45, en talla M nos quedan 12. ¿La quieres en negro o en blanco? 🙌</div>
+  <div class="b in">ok, ¿y cómo sabes si me pagan de verdad?</div>
+  <div class="b out">Cuando tu cliente te manda la captura, la comparo con la notificación real que te llega al celular. Si cuadra, confirmo solo; si no, pasa a revisión para que tú decidas. ¿Puedo hacerte 3 preguntas rápidas para ver si te sirve? Primero: ¿qué vendes y por dónde vendes más?</div>
+  <div class="b in">ropa, por Instagram y WhatsApp</div>
+  <div class="b out">Bacán. Más o menos, ¿cuántos chats te llegan al día?</div>
+</div>
+<p class="small">Ejemplo ilustrativo del flujo. El guion completo y las respuestas obligatorias están en <code>content/facebook/ad-copy.md</code>.</p>
+
+<!-- ============================================================ 9 -->
+<h2 id="calendario">9. Calendario de las semanas 1&ndash;4</h2>
+<p class="small">Todos los días, además de lo de cada fila: los 3 chequeos de 10 minutos (9:00, 13:00, 21:00), tu hermano con los traspasos, los seguimientos y ~25 contactos a mano, y la hoja al día.</p>
+
+<h3>Semana 1 · 4&ndash;10 ene · que todo funcione y juntar los primeros datos</h3>
+<table class="cal">
+<tr><th>Día</th><th>Pauta</th><th>Facebook orgánico</th><th>Ventas (tu hermano)</th><th>Revisión</th></tr>
+<tr><td>Lun 4</td><td>Prospección activa a las 6:00: S/16 al día, v2, v4 y v1 con el texto B. <b>No se toca hasta el lunes 11.</b></td><td>Página: publicación 1 (presentación) y fijar v2. Tu perfil: F1.</td><td>Primeros traspasos</td><td>Los 3 chequeos, con atención extra</td></tr>
+<tr><td>Mar 5</td><td>&mdash;</td><td>Página: publicación 2 (5 cosas que revisar). Unirte a 10 grupos (solo leer).</td><td>Seguimiento del día 1</td><td>Leer 10 chats del demo</td></tr>
+<tr><td>Mié 6</td><td>Solo pausar un anuncio si está roto</td><td>Página: v4 como video orgánico</td><td>&mdash;</td><td>&mdash;</td></tr>
+<tr><td>Jue 7</td><td>&mdash;</td><td>Página: publicación 4 (cerrar caja). Grupos: 3 comentarios útiles.</td><td>Seguimiento del día 3</td><td>&mdash;</td></tr>
+<tr><td>Vie 8</td><td>&mdash;</td><td>Página: Reel del sistema de Instagram (P1)</td><td>&mdash;</td><td>Anotar a mitad de semana, sin cambiar nada</td></tr>
+<tr><td>Sáb 9</td><td>&mdash;</td><td>Tanda de grabación (la misma del Instagram)</td><td>Visita en persona</td><td>&mdash;</td></tr>
+<tr><td>Dom 10</td><td>&mdash;</td><td>Historias y Estados; responder comentarios</td><td>&mdash;</td><td>Llenar la hoja de la semana</td></tr>
+</table>
+
+<h3>Semana 2 · 11&ndash;17 ene · elegir el video ganador y primer Live</h3>
+<table class="cal">
+<tr><th>Día</th><th>Pauta</th><th>Facebook orgánico</th><th>Ventas</th><th>Revisión</th></tr>
+<tr><td>Lun 11</td><td><b>Revisión #1.</b> Pausar los videos en rojo. Ronda 2: el ganador con 3 textos (A, B, C).</td><td>Página: publicación 5 (anuncio del Live)</td><td>&mdash;</td><td>Revisión semanal (45 min)</td></tr>
+<tr><td>Mar 12</td><td>&mdash;</td><td>Grupos: primer aporte (publicación 2) en 1 o 2 grupos que lo permitan</td><td>Visita en persona</td><td>&mdash;</td></tr>
+<tr><td>Mié 13</td><td>&mdash;</td><td>Tu perfil: comparte el Live</td><td>&mdash;</td><td>&mdash;</td></tr>
+<tr><td>Jue 14</td><td>&mdash;</td><td><b>20:00 Live #1</b>: «Así se verifica un pago en 3 segundos»</td><td>Modera los comentarios</td><td>&mdash;</td></tr>
+<tr><td>Vie 15</td><td>Crear públicos: video 50% (30 días), interacción con Página e Instagram (30 días), visitas a la web (si hay Pixel) y la exclusión de registrados</td><td>Página: 2 clips del Live</td><td>&mdash;</td><td>&mdash;</td></tr>
+<tr><td>Sáb 16</td><td>&mdash;</td><td>Tanda de grabación</td><td>Visita en persona</td><td>&mdash;</td></tr>
+<tr><td>Dom 17</td><td>&mdash;</td><td>Tu perfil: F2 (lo aprendido, con números reales)</td><td>&mdash;</td><td><b>Checkpoint del día 14</b> (§10)</td></tr>
+</table>
+
+<h3>Semana 3 · 18&ndash;24 ene · retargeting, horario y bajar el costo por chat calificado</h3>
+<table class="cal">
+<tr><th>Día</th><th>Pauta</th><th>Facebook orgánico</th><th>Ventas</th><th>Revisión</th></tr>
+<tr><td>Lun 18</td><td><b>Revisión #2.</b> Prospección a S/12 al día, o presupuesto total de S/168 con horario (§5). <b>Retargeting activo</b> a S/4 al día (RT1 + RT2). Ronda 3 si ya están los cortes.</td><td>Página: publicación 3 («¿WhatsApp ya tiene IA gratis?»)</td><td>&mdash;</td><td>Revisión semanal</td></tr>
+<tr><td>Mar 19</td><td>&mdash;</td><td>Grupos: aporte (publicación 4)</td><td>Visita en persona</td><td>&mdash;</td></tr>
+<tr><td>Mié 20</td><td>&mdash;</td><td>Página: clip del Live o Reel de Instagram</td><td>&mdash;</td><td>&mdash;</td></tr>
+<tr><td>Jue 21</td><td>&mdash;</td><td>Página: un caso real <b>solo con permiso escrito</b> del cliente; si no lo hay, una publicación de «cómo funciona»</td><td>Pedir referidos a los activados contentos</td><td>&mdash;</td></tr>
+<tr><td>Vie 22</td><td>&mdash;</td><td>Grupos: 3 comentarios útiles</td><td>&mdash;</td><td>&mdash;</td></tr>
+<tr><td>Sáb 23</td><td>Subir los cortes de 6 s, el 4:5 y las imágenes fijas (sin activarlos hasta el lunes)</td><td>Tanda de grabación</td><td>Visita en persona</td><td>&mdash;</td></tr>
+<tr><td>Dom 24</td><td>&mdash;</td><td>Tu perfil: F3 («busco tiendas») <span class="flag">CONFIRMAR oferta</span></td><td>&mdash;</td><td>&mdash;</td></tr>
+</table>
+
+<h3>Semana 4 · 25&ndash;31 ene · probar ganchos y decidir el mes 2</h3>
+<table class="cal">
+<tr><th>Día</th><th>Pauta</th><th>Facebook orgánico</th><th>Ventas</th><th>Revisión</th></tr>
+<tr><td>Lun 25</td><td><b>Revisión #3.</b> Ronda 3 o 4. Si hay un ganador claro en verde, +20% con la reserva.</td><td>Página: los planes explicados (qué cambia entre uno y otro)</td><td>&mdash;</td><td>Revisión semanal</td></tr>
+<tr><td>Mar 26</td><td>&mdash;</td><td>Grupos: aporte</td><td>Visita en persona</td><td>&mdash;</td></tr>
+<tr><td>Mié 27</td><td>&mdash;</td><td>Página: anuncio del Live #2</td><td>&mdash;</td><td>&mdash;</td></tr>
+<tr><td>Jue 28</td><td>&mdash;</td><td><b>20:00 Live #2</b>: «Cerramos la caja en vivo»</td><td>Modera</td><td>&mdash;</td></tr>
+<tr><td>Vie 29</td><td>&mdash;</td><td>Página: clips del Live #2</td><td>&mdash;</td><td>&mdash;</td></tr>
+<tr><td>Sáb 30</td><td>&mdash;</td><td>Tanda de grabación</td><td>Visita en persona</td><td>&mdash;</td></tr>
+<tr><td>Dom 31</td><td>Se termina el presupuesto de enero</td><td>Historias</td><td>Hoja al día</td><td>Preparar la revisión del día 30</td></tr>
+<tr><td>Lun 1 feb</td><td colspan="4"><b>Revisión del día 30 (60 min):</b> seguir, cambiar o apagar (§10). Se escribe en la pestaña <i>Decisiones</i>, junto con el presupuesto de febrero.</td></tr>
+</table>
+
+<!-- ============================================================ 10 -->
+<h2 id="medicion">10. Medición</h2>
+
+<h3>Convención de UTM</h3>
+<p>Reglas: todo en minúsculas, sin tildes ni espacios, con guion bajo. <b><code>utm_source=facebook</code> para todo lo que nace en Facebook</b>, incluidos los anuncios de esta campaña que Meta muestre en Instagram, porque son de esta campaña. El Instagram orgánico sigue con <code>utm_source=instagram</code> (<code>brief.md</code>).</p>
+<table>
+<tr><th>Dónde</th><th>utm_medium</th><th>utm_campaign</th><th>utm_content</th></tr>
+<tr><td>Enlace que manda la IA del demo (prospección)</td><td><code>paid_social</code></td><td><code>fb_lanzamiento_2027_01</code></td><td><code>v2_9x16</code> · <code>v4_4x5</code> · <code>v1_1x1</code> · <code>ctwa_otro</code></td></tr>
+<tr><td>Enlace que manda la IA (retargeting)</td><td><code>paid_social</code></td><td><code>fb_retarget_2027_01</code></td><td><code>rt</code></td></tr>
+<tr><td>Anuncios con enlace al sitio (si algún día)</td><td><code>paid_social</code></td><td><code>{{campaign.name}}</code></td><td><code>{{ad.name}}</code> y <code>utm_term={{placement}}</code></td></tr>
+<tr><td>Página: campo «sitio web»</td><td><code>organic_social</code></td><td><code>fb_pagina</code></td><td><code>sitio_web</code></td></tr>
+<tr><td>Página: publicaciones</td><td><code>organic_social</code></td><td><code>fb_pagina</code></td><td><code>post_0105_5cosas</code> (mmdd_tema)</td></tr>
+<tr><td>Lives</td><td><code>organic_social</code></td><td><code>fb_live</code></td><td><code>live_0114</code></td></tr>
+<tr><td>Tu perfil personal</td><td><code>organic_social</code></td><td><code>fb_fundador</code></td><td><code>post_0104</code></td></tr>
+<tr><td>Grupos</td><td><code>group</code></td><td><code>fb_grupos</code></td><td><code>grupo_[slug]_[mmdd]</code></td></tr>
+<tr><td>Tu hermano (chat directo)</td><td><code>dm</code></td><td><code>fb_ventas</code></td><td><code>[nombre]</code> (source = donde encontró al prospecto)</td></tr>
+</table>
+<p>Ejemplo completo: <code>https://app.wabos.co/register?utm_source=facebook&amp;utm_medium=paid_social&amp;utm_campaign=fb_lanzamiento_2027_01&amp;utm_content=v2_9x16</code>. La IA manda el registro directo a los chats calientes, porque es un paso menos. A quien quiere «ver más» le manda <code>https://wabos.co/?…</code> con los mismos parámetros.</p>
+<div class="callout"><b>Por qué hace falta:</b> el anuncio abre WhatsApp, no el sitio, así que Meta no sabe quién se registró después. El puente es el enlace con UTM que manda la IA más el autocompletado de cada anuncio. Sin eso, en <code>/admin</code> todo aparece como «directo».</div>
+
+<h3>El embudo y sus metas</h3>
+<table>
+<tr><th>Paso</th><th>Dónde se ve</th><th class="c">Meta</th></tr>
+<tr><td>Impresión &rarr; clic al WhatsApp</td><td>Ads Manager (CTR de enlace)</td><td class="c">&ge; 1%</td></tr>
+<tr><td>Clic &rarr; conversación iniciada</td><td>Ads Manager (conversaciones con mensajes iniciadas)</td><td class="c">&ge; 60%</td></tr>
+<tr><td>Conversación &rarr; calificada</td><td>Hoja, pestaña <i>Chats</i></td><td class="c">&ge; 35%</td></tr>
+<tr><td>Calificada &rarr; registro</td><td><code>/admin</code> (por fuente: facebook) + hoja</td><td class="c">&ge; 30%</td></tr>
+<tr><td>Registro &rarr; WhatsApp conectado (<b>activación</b>)</td><td><code>/admin</code> (conectados)</td><td class="c">&ge; 50%</td></tr>
+<tr><td>Activado &rarr; pagando (día 30)</td><td><code>/admin</code> (suscripciones por estado: <code>active</code>)</td><td class="c">&ge; 30%</td></tr>
+<tr><td><b>Estrella polar</b>: su IA respondió a un cliente real en 7 días</td><td><code>/admin</code> (activos 7d)</td><td class="c">&mdash;</td></tr>
+</table>
+<div class="callout warn"><b>Dos trampas de <code>/admin</code>:</b> (1) La tabla «por fuente» agrupa solo por <code>utm_source</code>, así que pauta, Página y grupos salen juntos como «facebook». Para separarlos, usa la consulta de abajo (o pide que <code>/admin</code> desglose por medium/campaign/content). (2) «Pagando» cuenta los planes de pago <b>incluidas las pruebas</b> (<code>on_trial</code> da el plan). Para clientes que ya pagan, mira el estado <code>active</code> en las suscripciones.</div>
+<pre>SELECT COALESCE(utm_medium,'-')   AS medium,
+       COALESCE(utm_campaign,'-') AS campaign,
+       COALESCE(utm_content,'-')  AS content,
+       COUNT(*)                                                     AS registros,
+       COUNT(*) FILTER (WHERE wa_phone IS NOT NULL AND wa_phone &lt;&gt; '') AS conectados,
+       COUNT(*) FILTER (WHERE subscription_status = 'active')       AS pagando
+FROM businesses
+WHERE utm_source = 'facebook'
+GROUP BY 1,2,3
+ORDER BY registros DESC;</pre>
+
+<h3>El ritual del lunes (9:00, 45 minutos)</h3>
+<div class="step"><span class="n">1</span><b>Ads Manager (10 min).</b> Los últimos 7 días por anuncio: gasto, CPM, reproducciones de 3 s, CTR de enlace, conversaciones y costo por conversación. Lo copias a la hoja. Agrega esas columnas una vez y guárdalas como vista.</div>
+<div class="step"><span class="n">2</span><b>La hoja de chats (10 min).</b> Calificadas, calientes, traspasos y el tiempo de respuesta de tu hermano. Con eso calculas el costo por chat calificado de cada anuncio.</div>
+<div class="step"><span class="n">3</span><b><code>/admin</code> (10 min).</b> Registros de los últimos 7 días, la fuente facebook (más la consulta), conectados, activos 7d, suscripciones activas y el costo de IA del mes. Ojo: el demo también gasta IA.</div>
+<div class="step"><span class="n">4</span><b>Leer 10 chats del demo al azar (10 min).</b> ¿La IA dijo algo falso? ¿Alguien creyó que era una tienda real? ¿Qué preguntaron que no supo contestar? Eso va a las FAQ del demo.</div>
+<div class="step"><span class="n">5</span><b>Una decisión (5 min),</b> escrita en <i>Decisiones</i>: qué cambias, por qué y qué esperas ver el lunes siguiente. Una sola por semana, o no sabrás qué movió el número.</div>
+
+<h3>Qué es «funcionar»</h3>
+<table>
+<tr><th>Momento</th><th>Va bien si…</th></tr>
+<tr><td><b>Día 14</b> (dom 17 ene)<br><span class="small">al menos 4 de 5</span></td><td>&bull; 40 conversaciones iniciadas o más<br>&bull; al menos 1 anuncio con costo por conversación &le; S/4 y CTR de enlace &ge; 1%<br>&bull; 14 chats calificados o más<br>&bull; 4 registros o más con <code>utm_source=facebook</code><br>&bull; tu hermano tomó el 90% de los traspasos en menos de 15 minutos (en su horario)</td></tr>
+<tr><td><b>Día 30</b> (lun 1 feb)</td><td>&bull; 12 registros o más desde Facebook (pauta + orgánico), con 6 o más activados<br>&bull; costo por cuenta activada de la pauta &le; S/80<br>&bull; al menos 1 negocio pagando (o en una prueba que vaya a convertir), con su caso documentado y permiso para contarlo<br>&bull; cero respuestas falsas de la IA en las revisiones<br>&bull; la colocación a mano no se cayó (~25 contactos al día)</td></tr>
+<tr><td><b>Resultado mixto</b></td><td>Chats baratos pero pocos registros &rarr; arreglar el paso del demo al registro (el enlace, la oferta, la velocidad del traspaso). Registros sin activación &rarr; es el «precipicio de activación» de la estrategia: acompañar a mano y arreglar el onboarding, no tocar los anuncios.</td></tr>
+</table>
+
+<!-- ============================================================ 11 -->
+<h2 id="cumplimiento">11. Reglas y cumplimiento</h2>
+
+<h3>Políticas de anuncios de Meta</h3>
+<p><b>Atributos personales.</b> Un anuncio no puede afirmar ni insinuar que sabe algo personal de quien lo ve. La lista incluye la <i>situación financiera vulnerable</i>, la salud, la edad y otros, y el ejemplo prohibido de Meta es justamente «¿Estás en bancarrota? Mira nuestros servicios» <sup><a href="#f19">[19]</a></sup>. El oficio no está en la lista, pero los revisores son inconsistentes con el formato «¿Eres…?», y un rechazo te cuesta días. Mejor evitarlo:</p>
+<table>
+<tr><th>❌ Evita</th><th>✅ Usa</th></tr>
+<tr><td>¿Eres emprendedor?</td><td>Para tiendas que venden por WhatsApp</td></tr>
+<tr><td>¿Te estafaron con un Yape falso?</td><td>Una captura se edita fácil. Tu notificación, no.</td></tr>
+<tr><td>¿Estás perdiendo plata? · ¿Tienes deudas?</td><td>¿Tu caja cuadra al final del día?</td></tr>
+<tr><td>Emprendedores como tú…</td><td>Tiendas de Lima que venden por WhatsApp… (mencionar la ciudad está permitido <sup><a href="#f19">[19]</a></sup>)</td></tr>
+</table>
+<ul>
+<li><b>Lo que se afirma del producto:</b> «compara cada captura con la notificación real» sí. «Detecta el 100% de las estafas», «cero riesgo de baneo» y «la IA nunca se equivoca» nunca. «Responde en segundos» sí; «en 3 segundos garantizado» no.</li>
+<li><b>Antes/después:</b> la restricción fuerte de Meta es para salud y peso. Aquí la regla es la nuestra: no insinuar resultados garantizados.</li>
+<li><b>Categoría especial de anuncios: ninguna.</b> WABOS no es un producto financiero (crédito, seguros, inversiones). Si Meta marca un anuncio por hablar de «pagos», apela explicando que es software para tiendas.</li>
+<li><b>Propiedad intelectual:</b> nada de logos de terceros ni contenido que infrinja marcas. Meta puede rechazar un anuncio aunque nadie lo haya denunciado <sup><a href="#f20">[20]</a></sup>. Con las marcas de Meta, usa «WhatsApp» solo como palabra que describe dónde funciona. No uses su logo fuera de las guías de Meta y <b>no escribas «WhatsApp Business Operating System»</b> en la Página ni en los anuncios: WABOS es WABOS.</li>
+</ul>
+
+<h3>Perú: INDECOPI y la Ley 29571</h3>
+<ul>
+<li><b>Aunque le vendemos a negocios, aplica.</b> El Código protege como consumidor al microempresario que tiene asimetría informativa frente a productos que no son de su giro (art. IV, 1.2) <sup><a href="#f21">[21]</a></sup>. Una tienda de ropa que compra software encaja. Además, toda publicidad está sujeta a la Ley de Represión de la Competencia Desleal (D. Leg. 1044). Escribe como si la ley del consumidor aplicara siempre.</li>
+<li><b>Nada que induzca a error</b> sobre precio, características o condiciones (arts. 3 y 13) <sup><a href="#f21">[21]</a></sup>. Por eso los videos llevan «Simulación · nombres y cifras ilustrativos», el texto C de v1 aclara el contador y nunca damos cifras de clientes.</li>
+<li><b>Precio total con impuestos.</b> El precio que se exhibe debe ser el total, con tributos, comisiones y cargos (art. 4.1) <sup><a href="#f21">[21]</a></sup>. «S/29 al mes, IGV incluido» solo vale si el checkout cobra S/29 en total. <span class="flag">CONFIRMAR</span> con una compra de prueba desde Perú, porque Lemon Squeezy calcula impuestos por país.</li>
+<li><b>«Gratis», pruebas y promociones (art. 14)</b> <sup><a href="#f21">[21]</a></sup>:
+  <ul>
+  <li>Las condiciones y restricciones (límites del espacio gratis, si piden tarjeta, si se renueva solo) se informan <b>en cada anuncio</b>, o en una fuente gratuita y fácil de encontrar, siempre que cada anuncio diga que hay condiciones y dónde verlas. Fórmula práctica: <i>«Hay un espacio gratis con límites. Condiciones en wabos.co/pricing.»</i> Y esa página tiene que decir lo mismo que el anuncio (14.4).</li>
+  <li>Si una promoción se publicita (la oferta fundadora), cada anuncio debe decir <b>cuánto dura y cuántos cupos hay</b> (14.1): «20 cupos, hasta el [fecha]». Mejor aún: no la pongas en pauta. Déjala para el perfil personal y el trato directo.</li>
+  <li><b>Nada de escasez falsa:</b> «quedan 5» solo si quedan 5.</li>
+  </ul></li>
+<li><b>Guarda evidencia:</b> captura de cada anuncio con sus fechas y la versión de <code>/pricing</code> de ese día. Si hay un reclamo, eso es tu prueba.</li>
+<li><b>Datos personales (Ley 29733):</b> la política de privacidad debe mencionar el Meta Pixel, PostHog y que los chats del demo los procesa una IA. <b>No subas listas de teléfonos ni correos a Meta</b> (públicos de clientes) sin consentimiento informado. Para excluir a los registrados, usa el evento del Pixel. En la hoja de chats, solo los últimos 4 dígitos del teléfono.</li>
+<li><b>Si algún día le pagas a un creador,</b> su publicación lleva «Publicidad» o «#Publicidad». INDECOPI lo vigila en redes.</li>
+</ul>
+
+<h3>Yape, Plin y los bancos</h3>
+<ul>
+<li><b>Describe, no insinúes alianza.</b> «Si te pagan por Yape o Plin» en el texto está bien: describe cómo le pagan al cliente. Lo que no va: sus logos, capturas reales de sus apps en anuncios pagados, sus colores imitados, ni «aliado», «oficial» o «certificado por».</li>
+<li>Nunca el nombre de Yape, Plin, BCP, Interbank, BBVA o Scotiabank en un titular ni en el nombre de una campaña visible.</li>
+<li>En los videos, la pantalla de pago ya es genérica («Pago enviado», «Transferencias y billeteras»). Que siga así en los cortes nuevos.</li>
+<li>En lo orgánico (el Live) se puede mostrar un Yape real de S/1 hecho por ti, porque es una demostración honesta. Aun así, sin mostrar datos de nadie más.</li>
+</ul>
+
+<!-- ============================================================ 12 -->
+<h2 id="riesgos">12. Riesgos y notas honestas</h2>
+<table>
+<tr><th>Riesgo</th><th>Qué hacer</th></tr>
+<tr><td><b>Pauta antes de tener prueba.</b> No hay testimonios ni casos, y la tasa de conversión del embudo es desconocida.</td><td>Tratar enero como compra de aprendizaje, con éxito definido por costo por cuenta activada (§10) y criterio de apagado (§6). Las conversaciones calificadas alimentan la venta a mano aunque no conviertan solas.</td></tr>
+<tr><td><b>Presupuesto chico.</b> Lo más probable es «Aprendizaje limitado» y datos ruidosos día a día.</td><td>Un conjunto, ediciones solo los lunes, ventanas de 7 días y mínimos de gasto antes de juzgar (§6).</td></tr>
+<tr><td><b>Todo depende del número demo.</b> Si se desconecta o lo bloquean, los anuncios mandan gente a un chat muerto. La conexión es no oficial, y mucha visibilidad la hace más notoria.</td><td>El demo <b>solo responde</b>: nunca escribe primero ni manda masivos. Chequeo de conexión 3 veces al día. Chip de respaldo listo. <b>Regla: si el demo cae, pausas las dos campañas al instante</b> y las reactivas cuando vuelva. Cambiar de número obliga a revincular la Página y revisar los anuncios.</td></tr>
+<tr><td><b>La IA del demo dice algo falso,</b> promete algo que no existe o confunde (gente que cree que es una tienda real y quiere comprar la polera).</td><td>Examen de 30 preguntas antes de lanzar. Saludo que dice «es una demo». Lectura de 10 chats a diario la semana 1 y de 10 por semana después. Cada pregunta que falle se agrega a las FAQ el mismo día.</td></tr>
+<tr><td><b>El agente gratis de Meta.</b> Trae curiosos de «IA gratis», y Meta podría sumar funciones de cobro con el tiempo; su plan incluye «cerrar ventas» <sup><a href="#f5">[5]</a></sup>.</td><td>El mensaje va por la plata, no por la IA. Revisar cada trimestre qué anuncia Meta. Si un día verifica pagos, nuestro filo pasa a ser la caja, el stock, el punto de venta y que entendemos al comerciante peruano.</td></tr>
+<tr><td><b>Leads flojos de Click-to-WhatsApp:</b> estudiantes, gente buscando chamba, compradores de ropa.</td><td>Edad mínima de 23, textos explícitos («para tiendas…») y saludo que filtra. Si después de S/100 hay menos de 20% calificados: (1) texto más B2B, (2) primera pregunta rápida «Tengo una tienda y quiero ver cómo funciona», (3) en el mes 2, probar el objetivo Clientes potenciales con conversaciones y la definición de «buen cliente» que ofrece Meta <sup><a href="#f13">[13]</a></sup>.</td></tr>
+<tr><td><b>Capacidad.</b> Tú eres el producto, el soporte y el onboarding; tu hermano es toda la venta.</td><td>Si los traspasos pasan de 15 minutos, no escales aunque los números estén en verde. Los 25 contactos a mano no se cortan para atender pauta: si no alcanza el tiempo, se baja el presupuesto.</td></tr>
+<tr><td><b>Atribución incompleta.</b> Algunos chats se registran días después, desde otro dispositivo y sin UTM.</td><td>Autocompletado por anuncio y enlaces con UTM, y tu hermano anota el anuncio en la hoja. Acepta que una parte va a aparecer como «directo».</td></tr>
+<tr><td><b>Meta rechaza anuncios o restringe la cuenta</b> (es nueva y el tema es «pagos»).</td><td>Seguir §11, verificar el dominio, tener dos administradores y no cambiar 10 cosas a la vez. Si rechazan algo, apelar con calma y explicar qué es.</td></tr>
+<tr><td><b>Parte de los vendedores de Gamarra se mueve a TikTok</b> (lives de venta) <sup><a href="#f4">[4]</a></sup>.</td><td>Facebook sigue teniendo la mayor audiencia publicitaria entre los adultos en Perú <sup><a href="#f1">[1]</a></sup>, pero el sistema de Instagram ya recicla cada Reel a TikTok. Si en el mes 2 los dueños dicen «yo vendo por TikTok», TikTok es la siguiente prueba.</td></tr>
+<tr><td><b>El costo real es mayor que S/500</b> si Meta cobra IGV aparte o se mueve el tipo de cambio.</td><td>Revisar la primera factura y ajustar los presupuestos diarios (§ Resumen).</td></tr>
+</table>
+
+<div class="callout brand"><b>La nota más honesta:</b> lo más probable es que en enero la pauta deje entre 3 y 12 cuentas activadas y entre 1 y 4 negocios pagando, algunos recién en febrero. No va a ser rentable en el mes 1, y no tiene que serlo. Lo que tiene que dejar es: cuál video funciona, cuánto cuesta un chat calificado en Lima, dónde se cae el embudo y los primeros casos reales. Con eso, el mes 2 se decide con datos y no con ganas.</div>
+
+<!-- ============================================================ FUENTES -->
+<h2 id="fuentes">Fuentes</h2>
+<p class="small">Consultadas el 22 de diciembre de 2026. Cuando una cifra no tiene metodología pública, el texto lo dice.</p>
+<ol class="src">
+<li id="f1">DataReportal, <a href="https://datareportal.com/reports/digital-2026-peru">Digital 2026: Peru</a>. Alcance publicitario de Facebook: 24.7 millones (71.3% de la población); Instagram: 11.3 millones. Datos de finales de 2025.</li>
+<li id="f2">NapoleonCat, <a href="https://napoleoncat.com/stats/facebook-users-in-peru/">Facebook users in Peru</a>, noviembre de 2026. Distribución por edad: 25&ndash;34 31.7%, 35&ndash;44 19.8%, 45&ndash;54 13.5%.</li>
+<li id="f3">Andina, con datos de PRODUCE, <a href="https://andina.pe/agencia/noticia-peru-numero-empresas-formales-crecio-2024-y-suman-234-millones-1029970.aspx">«Perú: número de empresas formales creció el 2024 y suman 2.34 millones»</a>, 17 de mayo de 2025. Lima 43.8% de las mypes formales; Arequipa 5.9%; La Libertad 5.3%; Cusco 4.2%; Piura 4.1%.</li>
+<li id="f4">La República, <a href="https://larepublica.pe/economia/2026/01/16/emprendedoras-de-gamarra-alcanzan-exito-con-redes-sociales-mayoria-de-sus-ventas-se-dan-en-tik-tok-1429328">«Emprendedoras de Gamarra alcanzan éxito con redes sociales»</a>, 16 de enero de 2026. ~45,000 empresas en Gamarra, más del 65% lideradas por mujeres (Asociación Empresarial de Gamarra). Es un reportaje de tres casos, no una encuesta.</li>
+<li id="f5">Meta, <a href="https://about.fb.com/news/2026/06/meta-business-agent/">«Be There for Every Customer With Meta Business Agent»</a>, 3 de junio de 2026. Funciones anunciadas; «empezar es gratis»; planes de pago «en los próximos meses»; empieza con un número limitado de negocios en la app de WhatsApp Business. No menciona pagos, caja ni inventario.</li>
+<li id="f6">Gestión, <a href="https://gestion.pe/tu-dinero/yape-alcanza-los-17-millones-de-usuarios-activos-en-que-se-enfocara-ahora-noticia/">«Yape alcanza los 17 millones de usuarios activos»</a>. Cierre del tercer trimestre de 2026, según el CFO de Credicorp.</li>
+<li id="f7">Stackmatix, <a href="https://www.stackmatix.com/blog/facebook-ads-cpm-by-country-2026">Facebook Ads CPM by Country in 2026</a>. Perú: US$1.40&ndash;3.40. No publica metodología ni fuente.</li>
+<li id="f8">Lebesgue, <a href="https://lebesgue.io/?p=305">Facebook Ads CPM by Country: 2026 Ecommerce Benchmarks</a>, 27 de julio de 2026. Colombia US$2.00, Chile US$2.44, Brasil US$2.63, México US$3.92. Perú no figura.</li>
+<li id="f9">Coupler.io, <a href="https://blog.coupler.io/facebook-ads-statistics/">resumen de los benchmarks 2026 de WordStream/LocaliQ</a>. CTR de tráfico 1.93%, CPC US$0.60; servicios empresariales: CTR 1.64%, CPC US$0.70. No indica el país de la muestra.</li>
+<li id="f10">Spur, <a href="https://www.spurnow.com/en/blogs/click-to-whatsapp-ads-benchmarks">Click-to-WhatsApp ads benchmarks</a>, 1 de octubre de 2026. «No hay benchmarks públicos independientes» de CTR ni de costo por conversación. Cita €1.50&ndash;8.00 por conversación según la industria, de una guía sin muestra declarada.</li>
+<li id="f11">Kanal, <a href="https://getkanal.com/es/blog/click-to-whatsapp-ads-benchmarks-2026">Click-to-WhatsApp Ads Benchmarks 2026</a>, actualizado el 22 de diciembre de 2026. No existe un benchmark público por industria ni por región.</li>
+<li id="f12">Meta for Developers, <a href="https://developers.facebook.com/docs/marketing-api/ad-creative/messaging-ads/click-to-whatsapp">Ads that Click to WhatsApp</a>. Objetivos admitidos, optimización por conversaciones, Página con número vinculado, saludo, autocompletado y preguntas rápidas.</li>
+<li id="f13">WhatsApp Business, <a href="https://whatsappbusiness.com/resources/resource-library/ads-that-click-to-whatsapp-smb-guide/">guía de anuncios que hacen clic a WhatsApp para pymes</a>. Perfil completo, Advantage+, probar una cosa a la vez, definir qué es un «buen cliente».</li>
+<li id="f14">Meta for Developers, <a href="https://developers.facebook.com/documentation/ads-commerce/marketing-api/bidding/overview/pacing-and-scheduling">Pacing and scheduling</a>. La programación por horas solo con presupuesto total, en el conjunto, en bloques de al menos una hora.</li>
+<li id="f15">Meta Business Help, <a href="https://www.facebook.com/business/help/112167992830700">fase de aprendizaje de los conjuntos de anuncios</a>, y Hightouch, <a href="https://hightouch.com/blog/the-learning-phase">«The learning phase»</a> (fuente secundaria). Unos 50 eventos en 7 días; «Aprendizaje limitado».</li>
+<li id="f16">Meta for Developers, <a href="https://developers.facebook.com/docs/marketing-api/audiences/reference/targeting-expansion/advantage-audience/">Advantage+ audience</a>. Ubicación, edad mínima (18&ndash;25), idioma y exclusiones de públicos personalizados no se amplían.</li>
+<li id="f17">Meta for Developers, <a href="https://developers.facebook.com/blog/post/2025/01/21/removal-of-detailed-targeting-exclusions/">Removal of detailed targeting exclusions</a>, 21 de enero de 2025.</li>
+<li id="f18">Meta for Developers, <a href="https://developers.facebook.com/documentation/ads-commerce/marketing-api/ads-in-whatsapp-status">Ads in WhatsApp Status</a>. Disponibles en todo el mundo salvo la UE, el Reino Unido y algunos países; admiten anuncios con destino a WhatsApp; con ubicaciones manuales exigen Historias de Instagram.</li>
+<li id="f19">Meta, <a href="https://transparency.meta.com/policies/ad-standards/objectionable-content/privacy-violations-personal-attributes/">Normas publicitarias: violaciones de privacidad y atributos personales</a>.</li>
+<li id="f20">Meta, <a href="https://transparency.meta.com/policies/ad-standards/intellectual-property-infringement/third-party-infringement/">Normas publicitarias: infracción de propiedad intelectual de terceros</a> (incluye licencias de música).</li>
+<li id="f21">Ley 29571, <a href="https://www.bn.com.pe/transparenciabn/transparencia-financiera/Ley29571-CodigodeProteccionyDefensadelConsumidor.pdf">Código de Protección y Defensa del Consumidor</a> (texto publicado por el Banco de la Nación). Arts. IV.1.2, 3, 4.1, 13 y 14.</li>
+<li id="f22">Kom.pe, <a href="https://kom.pe/factura-google-ads-meta-ads-sunat/">facturas de Google Ads y Meta Ads ante SUNAT</a>. IGV a servicios digitales desde el D. Leg. 1623 (desde el 1 de diciembre de 2024); con RUC, formulario 1662. Fuente secundaria: confírmalo con tu contador.</li>
+<li id="f23">El Popular, <a href="https://elpopular.pe/actualidad/2022/08/12/emprendedores-sacan-maximo-provecho-redes-sociales-145053">«Emprendedores les sacan el máximo provecho a las redes sociales»</a>, 12 de agosto de 2022. Grupo «Gamarra Mayorista venta ropa y accesorios», 783 mil miembros.</li>
+</ol>
+<p class="small">Documentos internos: <a href="gtm-strategy.html">Estrategia de crecimiento</a> · <a href="salesman-manual.html">Manual del vendedor</a> · <a href="pricing.html">Precios y limitaciones</a> · <a href="yape-bridge.html">Conectar Yape/Plin</a> · <a href="instagram-growth-system.html">Sistema de Instagram</a> · textos en <code>content/facebook/ad-copy.md</code>.</p>
+
+</main>
+</div>
+<footer>WABOS · Lanzamiento en Facebook · El anuncio es la demo, la conversación califica y la plata es el mensaje. Prueba medida: se mira el lunes, se decide con soles y la venta a mano no se detiene.</footer>
+</body>
+</html>

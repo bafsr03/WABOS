@@ -26,6 +26,10 @@ export interface Charge {
   last_reminded_at: number | null;
   reminder_count: number;
   items: ChargeItem[] | null;
+  delivery_address: string | null;
+  delivery_reference: string | null;
+  /** When the AI asked for the address, so it never asks twice. */
+  delivery_asked_at: number | null;
   created_at: number;
 }
 
@@ -86,6 +90,8 @@ export interface PaymentSettings {
   reminderOffsetsHours: string; // raw "24,72"; parsed by reminders.ts
   overdueAfterHours: number;
   reminderTemplate: string;
+  deliveryEnabled: boolean;
+  deliveryPromptTemplate: string;
 }
 
 export async function getPaymentSettings(): Promise<PaymentSettings> {
@@ -108,18 +114,77 @@ export async function getPaymentSettings(): Promise<PaymentSettings> {
       return v === 'email' || v === 'webhook' ? v : 'off';
     })(),
     matchWindowMinutes: Number(g('payments_match_window_minutes', '180')) || 180,
-    recheckIntervalSeconds: Number(g('payments_recheck_interval_seconds', '45')) || 45,
-    recheckMaxTries: Number(g('payments_recheck_max_tries', '4')) || 4,
+    // How long a customer's screenshot waits for the merchant's own alert before
+    // giving up to human review. The old default (45s x 4 = 3 min) was tuned for
+    // the webhook bridge, which is near-instant; over the email bridge the IMAP
+    // sweep alone runs on a 60s cycle and the provider adds its own delay, so
+    // legitimate payments were timing out into review. 60s x 6 = 6 min covers
+    // both without making anyone wait noticeably longer in the fast case — the
+    // first arriving notification resolves the receipt immediately either way.
+    recheckIntervalSeconds: Number(g('payments_recheck_interval_seconds', '60')) || 60,
+    recheckMaxTries: Number(g('payments_recheck_max_tries', '6')) || 6,
     webhookSecret: g('payments_webhook_secret', ''),
     handoffOnReview: g('payments_handoff_on_review', '1') === '1',
     remindersEnabled: g('payments_reminders_enabled', '0') === '1',
     reminderOffsetsHours: g('payments_reminder_offsets_hours', '24,72'),
     overdueAfterHours: Number(g('payments_overdue_after_hours', '168')) || 168,
     reminderTemplate: g('payments_reminder_template', 'Hola 👋 Te recordamos que tienes un pago pendiente de {{currency}} {{amount}} ({{concept}}). Cuando lo realices, envíanos tu comprobante por aquí. ¡Gracias!'),
+    // Off by default: most businesses don't deliver, and an assistant asking a
+    // walk-in customer for their address is worse than not asking at all.
+    deliveryEnabled: g('delivery_enabled', '0') === '1',
+    deliveryPromptTemplate: g('payments_delivery_prompt_template',
+      '¿A qué dirección te lo enviamos? Mándanos la dirección y una referencia para ubicarla 📍'),
   };
 }
 
 // ---- charges ---------------------------------------------------------------
+
+/**
+ * Record where a paid order should go.
+ *
+ * Written both to the charge and to any sale already created from it, so the
+ * register shows the destination without having to join back through the
+ * charge. Called by the AI's save_delivery_address tool once the customer
+ * answers, which is after the payment is confirmed.
+ */
+export async function setChargeDelivery(
+  chargeId: number,
+  address: string,
+  reference?: string | null,
+): Promise<void> {
+  await none(
+    'UPDATE charges SET delivery_address = $1, delivery_reference = $2 WHERE id = $3 AND business_id = $4',
+    [address, reference ?? null, chargeId, currentBusinessId()],
+  );
+  await none(
+    'UPDATE sales SET delivery_address = $1, delivery_reference = $2 WHERE charge_id = $3 AND business_id = $4',
+    [address, reference ?? null, chargeId, currentBusinessId()],
+  );
+  await emitChargeUpdated(chargeId);
+}
+
+/** Mark that the AI has already asked, so a re-check never asks twice. */
+export async function markDeliveryAsked(chargeId: number): Promise<void> {
+  await none(
+    'UPDATE charges SET delivery_asked_at = (extract(epoch from now())::bigint) WHERE id = $1 AND business_id = $2',
+    [chargeId, currentBusinessId()],
+  );
+}
+
+/**
+ * The most recent paid charge for a contact that still has no address — the one
+ * a delivery answer belongs to. Scoped to charges the AI actually asked about,
+ * so an old paid order can never absorb a fresh address.
+ */
+export async function latestChargeAwaitingDelivery(contactId: number): Promise<Charge | undefined> {
+  return one<Charge>(
+    `SELECT * FROM charges
+      WHERE business_id = $1 AND contact_id = $2 AND status = 'paid'
+        AND delivery_address IS NULL AND delivery_asked_at IS NOT NULL
+      ORDER BY paid_at DESC NULLS LAST, id DESC LIMIT 1`,
+    [currentBusinessId(), contactId],
+  );
+}
 
 async function chargeWithContact(id: number) {
   return one(`

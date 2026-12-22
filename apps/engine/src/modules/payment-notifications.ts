@@ -1,14 +1,18 @@
 import { one, many, none } from '../db/index.js';
 import { currentBusinessId } from '../context.js';
 import { bus } from '../events.js';
+import { namesMatch } from './verification.js';
 
 // The ground-truth ledger. Real Yape/Plin/bank alerts land here from any
 // source (email poller, webhook, manual). The receipt verifier matches a
 // screenshot against an unconsumed row before auto-confirming a payment.
 
+/** How a real bank/wallet alert reached us. Mirrors the CHECK on the table. */
+export type NotificationSource = 'email' | 'webhook' | 'manual' | 'whatsapp';
+
 export interface PaymentNotification {
   id: number;
-  source: 'email' | 'webhook' | 'manual';
+  source: NotificationSource;
   provider: string | null;
   amount: number | null;
   currency: string;
@@ -22,7 +26,7 @@ export interface PaymentNotification {
 }
 
 export async function insertNotification(input: {
-  source: 'email' | 'webhook' | 'manual';
+  source: NotificationSource;
   provider?: string | null;
   amount?: number | null;
   currency?: string;
@@ -62,12 +66,20 @@ function normOp(op: string): string {
 // Find an unconsumed real notification that corresponds to this screenshot.
 // Primary key is the operation number (strongest); when the notification has
 // no op number, fall back to amount + time window (+ optional provider).
+//
+// `senderName` is a tie-breaker, never a filter: Yape and Plin abbreviate names
+// differently in the app alert and in the shareable receipt ("Maria F. Quispe"
+// vs "Maria F. Q."), so demanding agreement would reject honest payments. When
+// two notifications are otherwise equally plausible the one whose sender agrees
+// wins; when none agrees we still return the best amount/op match and let
+// decideOutcome flag it for human review.
 export async function findMatchingNotification(input: {
   provider?: string | null;
   operationNumber?: string | null;
   amount: number | null;
   tolerance: number;
   windowStart: number;
+  senderName?: string | null;
 }): Promise<PaymentNotification | null> {
   const candidates = await many<PaymentNotification>(`
     SELECT * FROM payment_notifications
@@ -77,21 +89,29 @@ export async function findMatchingNotification(input: {
 
   const op = input.operationNumber ? normOp(input.operationNumber) : '';
 
+  // Prefer a candidate whose sender agrees with the receipt, then fall back to
+  // the first match, so sender never costs us a legitimate confirmation.
+  const bySender = (matches: PaymentNotification[]): PaymentNotification | undefined => {
+    if (matches.length === 0) return undefined;
+    if (!input.senderName) return matches[0];
+    return matches.find((n) => n.sender_name && namesMatch(input.senderName!, n.sender_name)) ?? matches[0];
+  };
+
   // 1) Operation-number match (also require amount agreement as a guard).
   if (op) {
-    const byOp = candidates.find((n) =>
+    const byOp = bySender(candidates.filter((n) =>
       n.operation_number && normOp(n.operation_number) === op &&
       (input.amount === null || n.amount === null || Math.abs(n.amount - input.amount) <= input.tolerance),
-    );
+    ));
     if (byOp) return byOp;
   }
 
   // 2) Fallback: amount within tolerance, only for notifications lacking an op number.
   if (input.amount !== null) {
-    const byAmount = candidates.find((n) =>
+    const byAmount = bySender(candidates.filter((n) =>
       !n.operation_number && n.amount !== null && Math.abs(n.amount - input.amount!) <= input.tolerance &&
       (!input.provider || !n.provider || n.provider === input.provider),
-    );
+    ));
     if (byAmount) return byAmount;
   }
 

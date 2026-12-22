@@ -8,6 +8,8 @@ export interface Contact {
 }
 export interface Conversation {
   id: number; contact_id: number; mode: 'ai' | 'human'; unread_count: number; last_message_at: number;
+  /** Set only when the AI stepped aside for the owner; NULL = a person claimed this thread. */
+  ai_paused_at: number | null;
 }
 export interface Message {
   id: number; wa_message_id: string | null; conversation_id: number;
@@ -100,7 +102,7 @@ export async function insertMessage(msg: {
 
 export async function listConversations() {
   return many(`
-    SELECT c.id, c.mode, c.unread_count, c.last_message_at,
+    SELECT c.id, c.mode, c.unread_count, c.last_message_at, c.ai_paused_at,
            ct.id AS contact_id, ct.jid, ct.phone, ct.name, ct.is_test,
            (SELECT text FROM messages m WHERE m.conversation_id = c.id ORDER BY m.timestamp DESC, m.id DESC LIMIT 1) AS last_message,
            (SELECT direction FROM messages m WHERE m.conversation_id = c.id ORDER BY m.timestamp DESC, m.id DESC LIMIT 1) AS last_direction
@@ -118,9 +120,59 @@ export async function listMessages(conversationId: number, limit = 100): Promise
   return rows.reverse();
 }
 
+/**
+ * A deliberate decision by a person: the inbox toggle, a manual reply from the
+ * dashboard, handoff_to_human, the receipt review handoff.
+ *
+ * Always clears ai_paused_at, so any of those decisions sticks until someone
+ * changes it again — only the automatic owner-typed pause resumes on its own.
+ */
 export async function setConversationMode(id: number, mode: 'ai' | 'human') {
-  await none('UPDATE conversations SET mode = $1 WHERE id = $2', [mode, id]);
+  await none('UPDATE conversations SET mode = $1, ai_paused_at = NULL WHERE id = $2', [mode, id]);
   bus.emitEvent({ type: 'conversation.updated', conversation: await getConversation(id) });
+}
+
+/**
+ * The owner started typing in this thread from their own phone, so step aside.
+ *
+ * Unlike setConversationMode this is reversible without anyone touching the
+ * dashboard: ai_paused_at is what workers/ai-resume.ts looks for. No-op when
+ * the thread is already human — a conversation a person deliberately claimed
+ * must not be downgraded into one that will silently resume.
+ *
+ * Returns true when it actually paused, so the caller can log it.
+ */
+export async function pauseAiForOwner(id: number): Promise<boolean> {
+  const row = await one<{ id: number }>(
+    `UPDATE conversations
+        SET mode = 'human', ai_paused_at = (extract(epoch from now())::bigint)
+      WHERE id = $1 AND business_id = $2 AND mode = 'ai'
+      RETURNING id`,
+    [id, currentBusinessId()],
+  );
+  if (!row) return false;
+  bus.emitEvent({ type: 'conversation.updated', conversation: await getConversation(id) });
+  return true;
+}
+
+/**
+ * Did WABOS itself send this exact text a moment ago?
+ *
+ * The owner-typed signal is "a fromMe message that survived the wa_message_id
+ * de-dupe". That is reliable while Baileys returns an id for everything we
+ * send — but if a send ever comes back without one, our own echo would look
+ * like the owner typing and the AI would mute itself after every reply. This
+ * turns that from unlikely into impossible.
+ */
+export async function wasSentByAiRecently(conversationId: number, text: string, withinSeconds = 60): Promise<boolean> {
+  const row = await one<{ id: number }>(
+    `SELECT id FROM messages
+      WHERE conversation_id = $1 AND direction = 'out' AND from_ai = 1
+        AND text = $2 AND timestamp >= (extract(epoch from now())::bigint) - $3
+      LIMIT 1`,
+    [conversationId, text, withinSeconds],
+  );
+  return row !== undefined;
 }
 
 export async function markConversationRead(id: number) {

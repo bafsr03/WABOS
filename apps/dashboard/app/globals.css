@@ -139,23 +139,42 @@
    needs to clear it (page scrollers, chat composers, the POS cart bar, the
    install prompt) must use these vars instead of its own hand-picked number.
 
-     --nav-inset      how far the bar floats above the screen bottom. The full
-                      safe-area inset (34px on a notched iPhone) is more than the
-                      home indicator needs, so we sit a few pixels back into it.
-     --nav-h          the pills themselves: h-11 icon + p-1.5 = 3.5rem.
-     --nav-clearance  what a page must reserve at its bottom. Floored at 7rem so
-                      the breathing room above the bar stays the same on phones
-                      with and without a home indicator.
+     --nav-inset      how far the bar floats above the screen bottom.
+                      `max(floor, env(safe-area-inset-bottom))` is the standard
+                      form and this is deliberately back on it: it used to be
+                      `env(...) - 0.5rem`, which sits BACK INTO the safe area,
+                      and a safe area you subtract from is not one.
+                      The 1.25rem floor is not cosmetic. A phone can have a home
+                      indicator and still report the inset as 0 — an iOS web clip
+                      with a non-translucent status bar does exactly that — and
+                      at the old 0.85rem floor the bar landed under the
+                      indicator. 20px clears it, and on a phone that genuinely
+                      has no indicator it just reads as float.
+     --nav-tab        one tab's hit target. Fixed 44px made the bar 328px wide at
+                      minimum — six tabs, four paddings, two gaps — which does not
+                      fit a 320pt viewport. That's not just the SE 1st gen: ANY
+                      iPhone with Display Zoom turned on reports 320pt, and the
+                      right-hand pill was being clipped off the edge by the
+                      `overflow-x: clip` on <body>. Scaling with the viewport and
+                      flooring at 40px keeps every phone under its own width while
+                      leaving normal-width phones at the same 44px as before.
+     --nav-h          the pills themselves: tab + p-1.5 top and bottom.
+     --nav-clearance  what a page must reserve at its bottom: exactly the bar plus
+                      one line of breathing room. It used to carry a 7rem floor,
+                      which on every phone was 15-25px MORE than the bar occupies
+                      — that surplus is the empty strip under the last card, and
+                      under the inbox composer.
 
-   All three collapse to 0 at lg, where the sidebar replaces the bar entirely.
+   All of them collapse to 0 at lg, where the sidebar replaces the bar entirely.
 --------------------------------------------------------------------------- */
 :root {
-  --nav-inset: max(0.85rem, calc(env(safe-area-inset-bottom) - 0.5rem));
-  --nav-h: 3.5rem;
-  --nav-clearance: max(7rem, calc(var(--nav-h) + var(--nav-inset) + 1rem));
+  --nav-inset: max(1.25rem, env(safe-area-inset-bottom));
+  --nav-tab: clamp(2.5rem, 11vw, 2.75rem);
+  --nav-h: calc(var(--nav-tab) + 0.75rem);
+  --nav-clearance: calc(var(--nav-h) + var(--nav-inset) + 1rem);
 }
 @media (min-width: 64rem) {
-  :root { --nav-inset: 0px; --nav-h: 0px; --nav-clearance: 0px; }
+  :root { --nav-inset: 0px; --nav-tab: 0px; --nav-h: 0px; --nav-clearance: 0px; }
 }
 
 /* ---------------------------------------------------------------------------
@@ -176,27 +195,53 @@ html, body {
      bottom toolbar. `none` stops the chain so it never appears. */
   overscroll-behavior: none;
   max-width: 100%;
-  /* The app's full-height shells size against this instead of 100dvh. In the
-     installed iOS app dvh resolves short of the real window, which left an
-     unpainted black band under the content on every screen; a percentage of the
-     document always matches the window exactly.
-
-     --app-h is window.innerHeight, published by ViewportScript before the first
-     paint — the only source here that is both correct on iOS *and* a definite
-     length, which is what `height: 100%` on the shell needs to resolve against.
-     The fallbacks below are what the page used before and still apply if the
-     script somehow doesn't run. */
-  height: var(--app-h, 100%);
+  /* THE height of the app. See .app-viewport below — same three lines, same
+     reasons; this is what makes a percentage height inside <body> resolve. */
+  height: 100vh;
+  height: 100svh;
+  height: var(--app-h, 100svh);
 }
-/* …the no-JS fallback on iOS, where the layout viewport a standalone web app
-   gets is the *safe* area while the window itself is taller, so 100% stops
-   short and leaves that band. -webkit-fill-available resolves to the real
-   window there — it just doesn't resolve to a *definite* height, so a
-   percentage-height child of body silently becomes auto. That is exactly the
-   bug --app-h exists to close; this line only covers the case where --app-h is
-   unset. Guarded to iOS (only WebKit has -webkit-touch-callout). */
-@supports (-webkit-touch-callout: none) {
-  html, body { height: var(--app-h, -webkit-fill-available); }
+
+/* ---------------------------------------------------------------------------
+   .app-viewport — one box, exactly as tall as the visible viewport, never
+   taller. Shell puts it on its root; the floating nav bar is positioned against
+   that box, so this single length decides where the bar lands on every device.
+
+   Three declarations, cheapest first, each one overriding the last where the
+   engine understands it:
+
+     100vh                 engines predating svh (iOS < 15.4).
+     100svh                the SMALL viewport — the viewport with browser chrome
+                           shown. Right in a browser tab, where plain vh is the
+                           chrome-RETRACTED viewport and so runs ~100px long,
+                           which used to hide the nav bar under Safari's own
+                           toolbar.
+     var(--app-h, 100svh)  window.innerHeight, published before first paint by
+                           ViewportScript. The authoritative one.
+
+   Why the last line has to exist. svh is wrong in exactly one configuration,
+   and it is a configuration real phones are stuck in: an iOS home-screen web
+   clip whose status bar is not `black-translucent`. iOS gives that web view the
+   screen MINUS the status bar, but still resolves svh/lvh/dvh against the whole
+   screen — so the layout runs 44pt long and the floating nav bar hangs off the
+   bottom edge, half of it under the home indicator. iOS bakes
+   `apple-mobile-web-app-status-bar-style` into the web clip at Add-to-Home-Screen
+   time and never re-reads it, so every icon added before that tag changed is in
+   that mode permanently, whatever the server serves now. innerHeight is the web
+   view, so it is correct there AND everywhere else.
+
+   The two failure directions are not symmetric, which is why this takes
+   innerHeight flat rather than the tallest plausible candidate (which is what
+   the old probe did, and why it broke): too tall pushes the bar off the screen
+   and makes the document scroll; too short floats it a few pixels high.
+
+   Only one thing must stay true of anything added here: never let this box be
+   TALLER than the web view.
+--------------------------------------------------------------------------- */
+.app-viewport {
+  height: 100vh;
+  height: 100svh;
+  height: var(--app-h, 100svh);
 }
 body {
   background: var(--bg);

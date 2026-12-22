@@ -3,9 +3,10 @@
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Bot, Sparkles, Wallet, ShieldCheck, HelpCircle, Trash2, AlertTriangle, Store, Wand2, CreditCard, Check, Bell, Coins, Send, Download, Database, Plus, ChevronDown, BookOpen, SunMoon, FileText, type LucideIcon } from 'lucide-react';
+import { Bot, Sparkles, Wallet, ShieldCheck, HelpCircle, Trash2, AlertTriangle, Store, Wand2, CreditCard, Check, Bell, Coins, Send, Download, Database, Plus, ChevronDown, BookOpen, SunMoon, UserRound, FileText, type LucideIcon } from 'lucide-react';
 import Shell from '@/components/Shell';
 import { api, deleteAccount, getStatus, startCheckout, openBillingPortal, changePlan, cancelSubscription, resumeSubscription, syncBilling, changePassword, getToken, getBusinessId, ENGINE_URL, type Status, type CheckoutTier, type BillingInterval } from '@/lib/api';
+import { track } from '@/lib/analytics';
 import { cn } from '@/lib/cn';
 import { PageHeader, PageBody, Card, SectionCard, Input, Textarea, Select, Switch, Button, Field, Badge } from '@/components/ui/primitives';
 import { useToast } from '@/components/ui/Toast';
@@ -77,6 +78,31 @@ export default function SettingsPage() {
     await api('/api/settings', { method: 'PUT', body: JSON.stringify({ [key]: value }) });
   }
 
+  // Bridge setup aids. Both hit the engine directly so the owner sees the real
+  // answer, not an optimistic "guardado".
+  const [bridgeBusy, setBridgeBusy] = useState(false);
+  const [bridgeResult, setBridgeResult] = useState('');
+
+  async function testNotification() {
+    setBridgeBusy(true); setBridgeResult('');
+    try {
+      await api('/api/payment-notifications/test', { method: 'POST', body: JSON.stringify({ amount: 1 }) });
+      setBridgeResult('Listo. Abre Cobros: deberías ver una notificación de prueba de S/ 1.00.');
+    } catch (err: any) {
+      setBridgeResult(err.message ?? 'No se pudo insertar la notificación.');
+    } finally { setBridgeBusy(false); }
+  }
+
+  async function testImap() {
+    setBridgeBusy(true); setBridgeResult('');
+    try {
+      const r = await api<{ ok: boolean; message: string }>('/api/payment-notifications/test-imap', { method: 'POST' });
+      setBridgeResult(r.message);
+    } catch (err: any) {
+      setBridgeResult(err.message ?? 'No se pudo probar la conexión.');
+    } finally { setBridgeBusy(false); }
+  }
+
   const aiEnabled = settings.ai_enabled !== '0';
 
   return (
@@ -126,6 +152,27 @@ export default function SettingsPage() {
             </div>
           </div>
           <Switch checked={aiEnabled} onChange={(v) => saveOne('ai_enabled', v ? '1' : '0')} label="Activar IA" />
+        </Card>
+
+        {/* Owner take-over */}
+        <Card className="p-5">
+          <div className="flex items-center gap-2"><UserRound size={16} className="text-accent" /><span className="font-medium text-fg">Cuando tú contestas</span></div>
+          <p className="mt-1 text-xs text-muted">
+            Si respondes un chat desde tu propio WhatsApp, la IA se calla al toque en esa conversación para no pisarte.
+            Vuelve sola cuando el chat lleva un rato sin ningún mensaje — así nunca corta una conversación en curso.
+          </p>
+          <Select className="mt-3" value={settings.ai_resume_after_minutes ?? '60'}
+            onChange={(e) => saveOne('ai_resume_after_minutes', e.target.value)}>
+            <option value="30">La IA vuelve tras 30 min de silencio</option>
+            <option value="60">La IA vuelve tras 1 hora de silencio</option>
+            <option value="180">La IA vuelve tras 3 horas de silencio</option>
+            <option value="1440">La IA vuelve al día siguiente</option>
+            <option value="0">Nunca — la reactivo yo desde el inbox</option>
+          </Select>
+          <p className="mt-2 text-xs text-subtle">
+            Esto solo aplica cuando <b>tú</b> interrumpes. Si el cliente pide hablar con una persona, o si un comprobante
+            queda en revisión, el chat se queda en modo humano hasta que tú lo devuelvas.
+          </p>
         </Card>
 
         {/* Model */}
@@ -274,6 +321,14 @@ export default function SettingsPage() {
                   <option value="webhook">Webhook (app reenviadora / tercero)</option>
                 </Select>
               </Field>
+              {/* The forward bridge is not a "source": it works alongside whichever
+                  one is selected, including "Ninguna", so it gets its own note
+                  rather than a fourth option that would look mutually exclusive. */}
+              <p className="mt-2 text-xs text-subtle">
+                Además, y sin configurar nada: <b>reenvía la notificación de Yape/Plin al WhatsApp de tu negocio</b> y
+                queda registrada al instante. Solo funciona desde el número que pusiste en Resumen diario
+                {settings.digest_owner_phone ? '' : ' (aún sin configurar)'}.
+              </p>
             </div>
 
             {settings.payments_ground_truth_source === 'email' && (
@@ -289,16 +344,92 @@ export default function SettingsPage() {
                     <Input type={f.key === 'payments_imap_pass' ? 'password' : 'text'} value={settings[f.key] ?? ''} onChange={(e) => set(f.key, e.target.value)} />
                   </Field>
                 ))}
+                <div className="sm:col-span-2">
+                  <Button type="button" variant="secondary" size="sm" onClick={testImap} disabled={bridgeBusy}>
+                    <Send size={14} /> Probar conexión
+                  </Button>
+                  <p className="mt-2 text-xs text-subtle">Guarda primero. La prueba se conecta de verdad y te dice si leyó alguna alerta de pago.</p>
+                </div>
               </div>
             )}
 
             {settings.payments_ground_truth_source === 'webhook' && (
-              <div className="mt-3 rounded-xl bg-surface-2 p-3">
-                <Field label="Secreto del webhook" hint="Envía las notificaciones a POST /api/webhooks/payment con el header x-wabos-secret.">
-                  <Input value={settings.payments_webhook_secret ?? ''} onChange={(e) => set('payments_webhook_secret', e.target.value)} placeholder="un secreto largo y aleatorio" />
+              <div className="mt-3 space-y-3 rounded-xl bg-surface-2 p-3">
+                <Field label="URL del webhook" hint="Esta es la dirección a la que tu celular debe enviar cada notificación.">
+                  <Input readOnly value={`${ENGINE_URL || window.location.origin}/api/webhooks/payment`} onFocus={(e) => e.currentTarget.select()} />
                 </Field>
+                <Field label="Secreto del webhook" hint="Va en el header x-wabos-secret. Sin él, cualquiera podría inventar pagos.">
+                  <div className="flex gap-2">
+                    <Input value={settings.payments_webhook_secret ?? ''} onChange={(e) => set('payments_webhook_secret', e.target.value)} placeholder="un secreto largo y aleatorio" />
+                    <Button type="button" variant="secondary" onClick={() => set('payments_webhook_secret', crypto.randomUUID().replace(/-/g, ''))}>
+                      Generar
+                    </Button>
+                  </div>
+                </Field>
+                {/* Inline, not a link: docs/ isn't served from here, and this is
+                    the whole configuration anyway — an owner with MacroDroid or
+                    Tasker open needs exactly these two things in front of them. */}
+                <div className="rounded-lg bg-surface-3 p-3">
+                  <p className="text-xs font-medium text-fg">En tu celular (MacroDroid o Tasker):</p>
+                  <ol className="mt-1.5 list-decimal space-y-1 pl-4 text-xs text-muted">
+                    <li>Disparador: notificación nueva de la app <b>Yape</b> (o Plin).</li>
+                    <li>Acción: petición HTTP <b>POST</b> a la URL de arriba.</li>
+                    <li>Header: <code className="rounded bg-surface px-1">x-wabos-secret</code> con el secreto de arriba.</li>
+                    <li>Cuerpo (JSON), usando el texto de la notificación:</li>
+                  </ol>
+                  <pre className="mt-2 overflow-x-auto rounded-lg bg-surface p-2.5 text-[11px] leading-relaxed text-muted">{`{
+  "provider": "yape",
+  "amount": 45.00,
+  "sender_name": "ROSA QUISPE",
+  "operation_number": "98765432",
+  "external_id": "{notification_id}"
+}`}</pre>
+                  <p className="mt-2 text-xs text-subtle">
+                    <b>external_id</b> debe ser distinto en cada pago — es lo que evita que una misma
+                    notificación se registre dos veces. Si tu app no da un id, usa la fecha y hora.
+                  </p>
+                </div>
               </div>
             )}
+
+            {/* Delivery. Lives here because the question is asked as part of the
+                payment confirmation, not as a separate flow. */}
+            <div className="mt-4 rounded-xl border border-border p-3">
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <p className="text-sm font-medium text-fg">Pedir dirección de delivery</p>
+                  <p className="mt-0.5 text-xs text-muted">
+                    Al confirmar un pago, la IA pide la dirección y una referencia, y las guarda en el pedido.
+                    Solo pregunta <b>después</b> de que el pago está confirmado — nunca antes, y nunca a quien no compró.
+                  </p>
+                </div>
+                <Switch checked={settings.delivery_enabled === '1'}
+                  onChange={(v) => set('delivery_enabled', v ? '1' : '0')} label="Pedir dirección" />
+              </div>
+              {settings.delivery_enabled === '1' && (
+                <div className="mt-3">
+                  <Field label="Cómo lo pregunta" hint="Se envía junto con el mensaje de pago confirmado.">
+                    <Input value={settings.payments_delivery_prompt_template ?? ''}
+                      placeholder="¿A qué dirección te lo enviamos? Mándanos la dirección y una referencia para ubicarla 📍"
+                      onChange={(e) => set('payments_delivery_prompt_template', e.target.value)} />
+                  </Field>
+                </div>
+              )}
+            </div>
+
+            {/* Works for every source: proves the chain end to end without a real payment. */}
+            <div className="mt-4 rounded-xl border border-border p-3">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <p className="text-sm font-medium text-fg">¿Está llegando?</p>
+                  <p className="text-xs text-muted">Inserta una notificación de prueba en el registro, igual que lo haría tu celular.</p>
+                </div>
+                <Button type="button" variant="secondary" size="sm" onClick={testNotification} disabled={bridgeBusy}>
+                  <Bell size={14} /> Enviar notificación de prueba
+                </Button>
+              </div>
+              {bridgeResult && <p className="mt-2 text-xs text-muted">{bridgeResult}</p>}
+            </div>
             <div className="mt-4"><Button>Guardar verificación</Button></div>
           </SectionCard>
         </form>
@@ -471,6 +602,10 @@ function PlanTab({ toast }: { toast: (msg: string, tone?: 'success' | 'info' | '
     refresh();
     const params = new URLSearchParams(window.location.search);
     if (params.get('billing') === 'success') {
+      // Returning from the provider's hosted checkout. The subscription itself
+      // is confirmed by the webhook, not by this redirect — this event is the
+      // funnel's end marker, and businesses.subscription_status stays the truth.
+      track('subscribed');
       toast('¡Suscripción activada! Confirmando…', 'success');
       // LS may take a moment to finalize; reconcile now and again shortly after.
       sync();
@@ -483,6 +618,7 @@ function PlanTab({ toast }: { toast: (msg: string, tone?: 'success' | 'info' | '
   // New subscriber → hosted checkout (redirect). Existing subscriber → change plan in place.
   async function subscribe(tier: CheckoutTier) {
     setBusy(true);
+    track('checkout_started', { tier, interval });
     try { await startCheckout(tier, interval); } catch (err: any) { toast(err.message, 'error'); setBusy(false); }
   }
   async function change(tier: CheckoutTier) {

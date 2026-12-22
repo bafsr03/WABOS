@@ -1,3 +1,5 @@
+import { getAttribution } from './attribution';
+
 // Empty by default → the app calls /api and /ws on its own origin, and Next
 // proxies them to the engine (see next.config rewrites). This means a single
 // public URL (port 3000) is enough for phone/tunnel testing. Set an absolute URL
@@ -82,13 +84,21 @@ export function login(email: string, password: string): Promise<void> {
   return authRequest('/api/auth/login', { email, password });
 }
 
+// Both signup paths carry first-touch attribution (captured on the session's
+// first load — see lib/attribution.ts) so the admin console can tell which
+// channel produced a business. It is advisory: the engine ignores a malformed
+// blob rather than failing the signup.
 export function register(email: string, password: string, businessName: string): Promise<void> {
-  return authRequest('/api/auth/register', { email, password, business_name: businessName });
+  return authRequest('/api/auth/register', {
+    email, password, business_name: businessName, attribution: getAttribution(),
+  });
 }
 
 // Exchange a Google ID token (from the Google Identity Services button) for a JWT.
+// Attribution only lands if this is the user's first sign-in (it creates the
+// business); on a returning sign-in the engine ignores it.
 export function googleLogin(credential: string): Promise<void> {
-  return authRequest('/api/auth/google', { credential });
+  return authRequest('/api/auth/google', { credential, attribution: getAttribution() });
 }
 
 // Password recovery. `forgot` always resolves (the server never reveals whether
@@ -217,6 +227,36 @@ export function startAgentTest(agentId: number): Promise<{ conversationId: numbe
 
 export function sendTestMessage(conversationId: number, text: string): Promise<{ ok: boolean }> {
   return api(`/api/conversations/${conversationId}/test-messages`, { method: 'POST', body: JSON.stringify({ text }) });
+}
+
+// ---- payment test bench ----------------------------------------------------
+// Drives the real receipt pipeline against a test thread so the ugly cases can
+// be rehearsed on purpose instead of discovered in front of a customer.
+
+/** Upload a receipt screenshot into a test conversation. Base64, like product images. */
+export async function sendTestReceipt(conversationId: number, file: File): Promise<{ ok: boolean; receiptId?: number }> {
+  const image_base64 = await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(new Error('No se pudo leer la imagen'));
+    reader.readAsDataURL(file);
+  });
+  return api(`/api/conversations/${conversationId}/test-receipt`, {
+    method: 'POST',
+    body: JSON.stringify({ image_base64, mime: file.type === 'image/png' ? 'image/png' : 'image/jpeg' }),
+  });
+}
+
+/** Pretend the merchant's Yape/Plin alert just landed. */
+export function injectTestNotification(input: {
+  amount: number; provider?: string; operation_number?: string; sender_name?: string;
+}): Promise<{ ok: boolean }> {
+  return api('/api/test-bench/notification', { method: 'POST', body: JSON.stringify(input) });
+}
+
+/** Pretend the owner typed in this thread from their own phone. */
+export function simulateOwnerReply(conversationId: number, text: string): Promise<{ ok: boolean; paused: boolean }> {
+  return api(`/api/conversations/${conversationId}/test-owner-reply`, { method: 'POST', body: JSON.stringify({ text }) });
 }
 
 export function deleteTestConversation(conversationId: number): Promise<{ ok: boolean }> {

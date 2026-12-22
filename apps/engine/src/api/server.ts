@@ -32,6 +32,7 @@ import {
 import { approveReceipt, rejectReceipt, rekickPendingReceipts } from '../workers/receipt-verifier.js';
 import { remindNow } from '../workers/collections.js';
 import { insertNotification, listNotifications } from '../modules/payment-notifications.js';
+import { testImapConnection } from '../workers/payment-email-poller.js';
 import { getAnalytics } from '../modules/analytics.js';
 import { createSale, voidSale, deleteSale, listSales, getDaySummary, getSalesSettings, attachSaleItems } from '../modules/sales.js';
 import { listSalesHistory, getSalesHistorySummary } from '../modules/sales-history.js';
@@ -47,7 +48,7 @@ import { getPaymentSettings } from '../modules/charges.js';
 import { featureFlags, getPlanTier, isFeatureEnabled, assertWithinLimit, getAiUsage } from '../modules/entitlements.js';
 import { isAdminUser, getAdminOverview } from '../modules/admin.js';
 import { createCheckoutSession, createPortalSession, handleWebhook, isBillingAvailable, changePlan, cancelSubscription, resumeSubscription, syncSubscriptionFromProvider } from '../modules/billing/index.js';
-import { startAgentTest, sendTestMessage, deleteTestConversation } from '../modules/agent-testing.js';
+import { startAgentTest, sendTestMessage, deleteTestConversation, sendTestReceipt, injectTestNotification, simulateOwnerReply } from '../modules/agent-testing.js';
 import {
   createStyleAnalysis, getStyleAnalysis, getLatestStyleAnalysis,
   hasActiveStyleAnalysis, applyStyleProfile,
@@ -224,14 +225,29 @@ ${body.telefono ? `<tr><td><b>Teléfono</b></td><td>${esc(body.telefono)}</td></
   });
 
   // ---- auth routes ----------------------------------------------------------
+  // First-touch attribution, sent by the dashboard's signup forms. Optional and
+  // strictly advisory: a bad or absent blob must never block a registration, so
+  // every field is optional and over-long values are trimmed rather than
+  // rejected (auth.cleanAttribution caps them again before they hit the DB).
+  const attributionSchema = z.object({
+    utm_source: z.string().max(300).optional(),
+    utm_medium: z.string().max(300).optional(),
+    utm_campaign: z.string().max(300).optional(),
+    utm_content: z.string().max(300).optional(),
+    utm_term: z.string().max(300).optional(),
+    referrer: z.string().max(300).optional(),
+    landing_path: z.string().max(300).optional(),
+  }).optional().catch(undefined);
+
   app.post('/api/auth/register', async (req, reply) => {
     const body = z.object({
       email: z.string().email(),
       password: z.string().min(8, 'La contraseña debe tener al menos 8 caracteres'),
       business_name: z.string().min(1),
+      attribution: attributionSchema,
     }).parse(req.body);
     try {
-      const result = await registerUser(body.email, body.password, body.business_name);
+      const result = await registerUser(body.email, body.password, body.business_name, body.attribution);
       return reply.code(201).send(result);
     } catch (err: any) {
       if (err.code === 'EMAIL_TAKEN') return reply.code(409).send({ error: err.message });
@@ -250,9 +266,9 @@ ${body.telefono ? `<tr><td><b>Teléfono</b></td><td>${esc(body.telefono)}</td></
   });
 
   app.post('/api/auth/google', async (req, reply) => {
-    const body = z.object({ credential: z.string().min(1) }).parse(req.body);
+    const body = z.object({ credential: z.string().min(1), attribution: attributionSchema }).parse(req.body);
     try {
-      return await loginWithGoogle(body.credential);
+      return await loginWithGoogle(body.credential, body.attribution);
     } catch (err: any) {
       if (err.code === 'INVALID_CREDENTIALS') return reply.code(401).send({ error: err.message });
       if (err.code === 'GOOGLE_NOT_CONFIGURED') return reply.code(503).send({ error: err.message });
@@ -585,6 +601,54 @@ ${body.telefono ? `<tr><td><b>Teléfono</b></td><td>${esc(body.telefono)}</td></
     const result = await sendTestMessage(id, body.text);
     if (!result.ok) return reply.code(result.error === 'Not a test conversation' ? 400 : 404).send({ error: result.error });
     return { ok: true };
+  });
+
+  // ---- payment test bench ----------------------------------------------------
+  // Everything below drives the REAL receipt pipeline against a test thread, so
+  // an owner can rehearse the ugly cases (wrong amount, reused operation number,
+  // alert that never arrives, owner interrupting) before a customer finds them.
+
+  // Upload a receipt image into a test conversation. Base64 in JSON, matching
+  // how product images are uploaded — no multipart plugin needed.
+  app.post('/api/conversations/:id/test-receipt', async (req, reply) => {
+    const id = Number((req.params as any).id);
+    const body = z.object({
+      image_base64: z.string().min(1),
+      mime: z.enum(['image/jpeg', 'image/png']).default('image/jpeg'),
+    }).parse(req.body);
+
+    const buffer = Buffer.from(body.image_base64.replace(/^data:[^,]+,/, ''), 'base64');
+    if (buffer.length === 0) return reply.code(400).send({ error: 'La imagen está vacía.' });
+    if (buffer.length > 5 * 1024 * 1024) return reply.code(413).send({ error: 'La imagen supera los 5 MB.' });
+
+    const result = await sendTestReceipt(id, { buffer, mime: body.mime });
+    if (!result.ok) return reply.code(result.error === 'Not a test conversation' ? 400 : 404).send({ error: result.error });
+    return { ok: true, receiptId: result.receiptId };
+  });
+
+  // Simulate the merchant's Yape/Plin alert arriving.
+  app.post('/api/test-bench/notification', async (req) => {
+    const body = z.object({
+      amount: z.number().positive(),
+      provider: z.enum(['yape', 'plin', 'transfer', 'other']).default('yape'),
+      operation_number: z.string().optional(),
+      sender_name: z.string().optional(),
+    }).parse(req.body);
+    return injectTestNotification({
+      amount: body.amount,
+      provider: body.provider,
+      operationNumber: body.operation_number ?? null,
+      senderName: body.sender_name ?? null,
+    });
+  });
+
+  // Simulate the owner typing in this thread from their own phone.
+  app.post('/api/conversations/:id/test-owner-reply', async (req, reply) => {
+    const id = Number((req.params as any).id);
+    const body = z.object({ text: z.string().min(1) }).parse(req.body);
+    const result = await simulateOwnerReply(id, body.text);
+    if (!result.ok) return reply.code(result.error === 'Not a test conversation' ? 400 : 404).send({ error: result.error });
+    return { ok: true, paused: result.paused };
   });
 
   app.delete('/api/conversations/:id/test', async (req, reply) => {
@@ -1172,6 +1236,43 @@ ${body.telefono ? `<tr><td><b>Teléfono</b></td><td>${esc(body.telefono)}</td></
   });
 
   app.get('/api/payment-notifications', async () => listNotifications(50));
+
+  // Setup aids for the payment bridges. Wiring a Yape alert into WABOS involves
+  // a phone, an automation app and a secret, and until now the only way to tell
+  // whether any of it worked was to make a real payment and hope. These two let
+  // the owner prove the plumbing before a customer depends on it.
+
+  // Drop a synthetic alert into the ledger, exactly as the webhook would.
+  // It is a REAL row on purpose — the point is to watch it appear in /payments
+  // and, if a screenshot is already waiting, to see it resolve the charge.
+  app.post('/api/payment-notifications/test', async (req) => {
+    const body = z.object({
+      amount: z.number().positive().default(1),
+      provider: z.enum(['yape', 'plin', 'transfer', 'other']).default('yape'),
+      operation_number: z.string().optional(),
+      sender_name: z.string().optional(),
+    }).parse(req.body ?? {});
+
+    const inserted = await insertNotification({
+      source: 'manual',
+      provider: body.provider,
+      amount: body.amount,
+      currency: 'PEN',
+      operationNumber: body.operation_number ?? null,
+      senderName: body.sender_name ?? 'Prueba WABOS',
+      rawText: 'Notificación de prueba generada desde Ajustes.',
+      externalId: `test:${Date.now()}`,
+    });
+    if (inserted) await rekickPendingReceipts();
+    return { ok: true, notification: inserted };
+  });
+
+  // Connect to the configured mailbox and report what it can actually see.
+  // Returns the parse of the most recent matching message so the owner can tell
+  // "connected but nothing matched" from "wrong password" — two failures that
+  // otherwise look identical from the outside.
+  app.post('/api/payment-notifications/test-imap', async () => testImapConnection());
+
 
   app.get('/api/analytics', async (req) => {
     const query = z.object({

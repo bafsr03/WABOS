@@ -1,10 +1,11 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, useRef } from 'react';
 import { motion } from 'framer-motion';
 import { CheckCircle2, AlertTriangle, Smartphone, History, DownloadCloud, Square } from 'lucide-react';
 import Shell from '@/components/Shell';
 import { api } from '@/lib/api';
+import { track } from '@/lib/analytics';
 import { connectWs } from '@/lib/ws';
 import { PageHeader, PageBody, Card, Button, Spinner, Badge } from '@/components/ui/primitives';
 import { useConfirm } from '@/components/ui/Modal';
@@ -44,6 +45,18 @@ export default function ConnectPage() {
       }
     });
   }, [refresh, refreshHistory, toast]);
+
+  // Activation. This is the step the whole funnel hinges on, and the only place
+  // in the app where it can be observed as it happens. The ref keeps a
+  // reconnect, a websocket re-emit or a remount from reporting it twice; the
+  // authoritative lifetime count still lives server-side in the admin console.
+  const activationReported = useRef(false);
+  useEffect(() => {
+    if (status?.status === 'connected' && !activationReported.current) {
+      activationReported.current = true;
+      track('wa_connected');
+    }
+  }, [status?.status]);
 
   const importing = hist?.import?.status === 'running';
 

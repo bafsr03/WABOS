@@ -17,6 +17,8 @@ const nowEpoch = () => Math.floor(Date.now() / 1000);
 export interface AdminBusinessRow {
   id: number; name: string; plan_tier: string; created_at: number;
   wa_phone: string | null; owner_email: string | null;
+  /** First-touch acquisition source (migration 0017); null = direct/unknown. */
+  utm_source: string | null;
   contacts: number; products: number; sales: number; revenue: number;
   ai_messages_month: number; ai_cost_month_usd: number; last_activity: number | null;
 }
@@ -26,6 +28,23 @@ export interface AdminOverview {
   users: { total: number; new7d: number; new30d: number };
   businesses: { total: number; waConnected: number; byTier: Record<string, number> };
   activity: { messagesTotal: number; messages24h: number; messages7d: number; aiMessages30d: number };
+  /**
+   * The acquisition funnel, in businesses (not users, not signups).
+   *
+   * `activeWeek` is the North Star: a business whose AI answered a REAL customer
+   * in the last 7 days. Everything before it is a step that leaks —
+   * signup → WhatsApp connected is where most of the loss lives, and it is the
+   * number to watch before spending anything on traffic.
+   */
+  funnel: {
+    signups: number; signups7d: number; signups30d: number;
+    connected: number;      // linked a WhatsApp number at all
+    everReplied: number;    // the AI has answered a real customer at least once
+    activeWeek: number;     // ...in the last 7 days  ← North Star
+    paying: number;
+  };
+  /** Signups grouped by first-touch source; 'directo' collects the un-tagged. */
+  bySource: Record<string, number>;
   commerce: { contacts: number; products: number; sales: number; revenue: number; revenue30d: number };
   // Claude API spend. Rows since migration 0024 carry cost_usd priced per call
   // with the real model and cache split (ai/pricing.ts); older rows fall back to
@@ -67,6 +86,7 @@ export async function getAdminOverview(): Promise<AdminOverview> {
     tokensInMonth, tokensOutMonth, messagesMonth, tokensInAll, tokensOutAll,
     cacheReadMonth, cacheWriteMonth, estCostMonthUsd, estCostAllUsd,
     businessesAtCap, paying,
+    bizNew7d, bizNew30d, everReplied, activeWeek,
   ] = await Promise.all([
     count('SELECT COUNT(*)::int AS n FROM users'),
     count('SELECT COUNT(*)::int AS n FROM users WHERE created_at >= $1', [d7]),
@@ -101,6 +121,21 @@ export async function getAdminOverview(): Promise<AdminOverview> {
                 WHEN 'free' THEN 200 WHEN 'basico' THEN 1000
                 WHEN 'avanzado' THEN 3000 WHEN 'pro' THEN 6000 END`, [period]),
     count("SELECT COUNT(*)::int AS n FROM businesses WHERE plan_tier IN ('basico','avanzado','pro')"),
+    // Funnel steps. messages has no business_id of its own, so activation has to
+    // be reached through conversations; contacts.is_test = 0 keeps the agent
+    // testing sandbox from counting as a real customer being served.
+    count('SELECT COUNT(*)::int AS n FROM businesses WHERE created_at >= $1', [d7]),
+    count('SELECT COUNT(*)::int AS n FROM businesses WHERE created_at >= $1', [d30]),
+    count(`SELECT COUNT(DISTINCT c.business_id)::int AS n
+             FROM messages m
+             JOIN conversations c ON c.id = m.conversation_id
+             JOIN contacts ct ON ct.id = c.contact_id
+            WHERE m.from_ai = 1 AND ct.is_test = 0`),
+    count(`SELECT COUNT(DISTINCT c.business_id)::int AS n
+             FROM messages m
+             JOIN conversations c ON c.id = m.conversation_id
+             JOIN contacts ct ON ct.id = c.contact_id
+            WHERE m.from_ai = 1 AND ct.is_test = 0 AND m.timestamp >= $1`, [d7]),
   ]);
 
   const tierRows = await many<{ plan_tier: string; n: number }>(
@@ -113,8 +148,13 @@ export async function getAdminOverview(): Promise<AdminOverview> {
   const byStatus: Record<string, number> = {};
   for (const r of statusRows) byStatus[r.subscription_status ?? 'ninguno'] = r.n;
 
+  const sourceRows = await many<{ utm_source: string | null; n: number }>(
+    'SELECT utm_source, COUNT(*)::int AS n FROM businesses GROUP BY utm_source ORDER BY n DESC');
+  const bySource: Record<string, number> = {};
+  for (const r of sourceRows) bySource[r.utm_source ?? 'directo'] = r.n;
+
   const list = await many<AdminBusinessRow>(
-    `SELECT b.id, b.name, b.plan_tier, b.created_at, b.wa_phone,
+    `SELECT b.id, b.name, b.plan_tier, b.created_at, b.wa_phone, b.utm_source,
        (SELECT u.email FROM memberships m JOIN users u ON u.id = m.user_id
           WHERE m.business_id = b.id ORDER BY m.created_at LIMIT 1) AS owner_email,
        (SELECT COUNT(*)::int FROM contacts c WHERE c.business_id = b.id AND c.is_test = 0) AS contacts,
@@ -137,6 +177,11 @@ export async function getAdminOverview(): Promise<AdminOverview> {
     users: { total: usersTotal, new7d: usersNew7d, new30d: usersNew30d },
     businesses: { total: bizTotal, waConnected, byTier },
     activity: { messagesTotal, messages24h, messages7d, aiMessages30d },
+    funnel: {
+      signups: bizTotal, signups7d: bizNew7d, signups30d: bizNew30d,
+      connected: waConnected, everReplied, activeWeek, paying,
+    },
+    bySource,
     commerce: { contacts, products, sales, revenue, revenue30d },
     ai: {
       model: `${config.aiModelDefault} → ${config.aiModelSales}`, priceInputPerM: priceIn, priceOutputPerM: priceOut,

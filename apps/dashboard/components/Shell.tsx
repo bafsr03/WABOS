@@ -190,10 +190,17 @@ export default function Shell({ children, fill = false }: { children: React.Reac
   );
 
   const overflowActive = OVERFLOW.some((i) => active?.href === i.href);
-  const barPill = 'liquid-glass pointer-events-auto flex items-center gap-0.5 rounded-full p-1.5';
+  const barPill = 'liquid-glass pointer-events-auto flex shrink-0 items-center gap-0.5 rounded-full p-1.5';
   const navSpring = { type: 'spring', stiffness: 480, damping: 34, mass: 0.8 } as const;
+  // Size from --nav-tab, not a fixed h-11/w-11: six 44px targets plus their
+  // paddings and gaps come to 328px, which overflows a 320pt viewport — an
+  // iPhone SE, or any iPhone with Display Zoom on — and `overflow-x: clip`
+  // then shears the right-hand pill off the screen. --nav-tab floors at 40px
+  // there and is still 44px on every normal phone. It also feeds --nav-h, so
+  // everything that clears the bar tracks the change automatically.
+  const tabSize = { height: 'var(--nav-tab)', width: 'var(--nav-tab)' };
   const tabCls = (on: boolean) =>
-    cn('relative grid h-11 w-11 place-items-center rounded-full transition-colors',
+    cn('relative grid shrink-0 place-items-center rounded-full transition-colors',
       on ? 'text-brand' : 'text-subtle hover:bg-surface-2/60 hover:text-fg');
   // Shared inner content for every tab: the sliding highlight (only on the active
   // tab — one layoutId="navHighlight" mounted at a time, so framer glides it from
@@ -211,16 +218,12 @@ export default function Shell({ children, fill = false }: { children: React.Reac
   );
 
   return (
-    // Height comes straight from --app-h (window.innerHeight, see
-    // ViewportScript) rather than from `h-full`: a percentage against a body
-    // sized with -webkit-fill-available resolves to auto on iOS, which made this
-    // box as tall as the page's content and let the document scroll under a
-    // `fixed` bar. `relative` then makes it the containing block for that bar,
-    // so the bar is placed against a box the app measured itself instead of
-    // against whatever the web view currently calls the viewport.
-    // The 100% fallback differs from the one in globals.css on purpose: body is
-    // already sized there, so a percentage resolves correctly here even with no JS.
-    <div data-shell className="relative flex h-[var(--app-h,100%)] overflow-hidden bg-bg text-fg">
+    // .app-viewport is `height: 100svh` — the visible viewport, chrome shown, so
+    // this box can never run taller than the screen. `relative` makes it the
+    // containing block for the floating bar, and `overflow-hidden` guarantees
+    // the document itself never scrolls, which is what keeps the bar parked on
+    // the bottom edge instead of drifting. See globals.css for the full why.
+    <div data-shell className="app-viewport relative flex overflow-hidden bg-bg text-fg">
       {/* Static sidebar (desktop) */}
       <aside className="relative hidden w-60 shrink-0 border-r border-border lg:block">{sidebar()}</aside>
 
@@ -256,17 +259,18 @@ export default function Shell({ children, fill = false }: { children: React.Reac
         <div data-nav-bar className="pointer-events-none absolute inset-x-0 bottom-0 z-40 flex items-center justify-center gap-2 px-3 pb-[var(--nav-inset)] lg:hidden">
           <nav className={barPill}>
             {PRIMARY.map((item) => (
-              <Link key={item.href} href={item.href} aria-label={item.label} title={item.label} data-tour={TOUR_ANCHOR[item.href]} className={tabCls(active?.href === item.href)}>
+              <Link key={item.href} href={item.href} aria-label={item.label} title={item.label} data-tour={TOUR_ANCHOR[item.href]}
+                style={tabSize} className={tabCls(active?.href === item.href)}>
                 {tabInner(item.icon, active?.href === item.href)}
               </Link>
             ))}
           </nav>
           <div className={barPill}>
-            <button onClick={() => setSheet(true)} aria-label="Más opciones" title="Más" className={tabCls(overflowActive)}>
+            <button onClick={() => setSheet(true)} aria-label="Más opciones" title="Más" style={tabSize} className={tabCls(overflowActive)}>
               {tabInner(MoreHorizontal, overflowActive)}
             </button>
-            <Link href="/sales" aria-label="Nueva venta" title="Nueva venta"
-              className="grid h-11 w-11 place-items-center rounded-full bg-brand text-white shadow-[var(--shadow-card)] transition hover:bg-brand-strong">
+            <Link href="/sales" aria-label="Nueva venta" title="Nueva venta" style={tabSize}
+              className="grid shrink-0 place-items-center rounded-full bg-brand text-white shadow-[var(--shadow-card)] transition hover:bg-brand-strong">
               <motion.span whileTap={{ scale: 0.85 }} transition={navSpring}><Plus size={21} /></motion.span>
             </Link>
           </div>

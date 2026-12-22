@@ -45,9 +45,16 @@ export default function MobileMenuSheet({ open, onClose, groups, activeHref, waS
           <motion.div className="absolute inset-0 bg-black/40 backdrop-blur-sm dark:bg-black/60" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={onClose} />
           <motion.div
             className="liquid-glass absolute inset-x-0 bottom-0 flex flex-col rounded-t-3xl"
-            // dvh under-reports in the installed iOS app — the whole reason --app-h
-            // is measured — so the sheet is sized against the same number.
-            style={{ maxHeight: 'calc(var(--app-h, 88dvh) * 0.88)' }}
+            // Stop short of the status bar rather than at a flat 88% of the
+            // screen: on a notched phone the top inset is the part that must
+            // stay clear, and on a phone without one there's no reason to give
+            // up the same amount. The 2.5rem floor is so a phone reporting no
+            // top inset still leaves a strip of scrim visible — without it a
+            // full sheet reads as a page, not as something laid over one.
+            // --app-h for the same reason the shell uses it: on a legacy iOS
+            // web clip svh is the screen, not the web view, and a sheet capped
+            // against the screen hangs off the bottom of the phone.
+            style={{ maxHeight: 'calc(var(--app-h, 100svh) - max(2.5rem, env(safe-area-inset-top)) - 1.5rem)' }}
             initial={{ y: '100%' }} animate={{ y: 0 }} exit={{ y: '100%' }} transition={{ type: 'spring', stiffness: 340, damping: 34 }}
             drag="y"
             dragListener={false}

@@ -9,7 +9,7 @@ import { api } from '@/lib/api';
 
 interface BizRow {
   id: number; name: string; plan_tier: string; created_at: number;
-  wa_phone: string | null; owner_email: string | null;
+  wa_phone: string | null; owner_email: string | null; utm_source: string | null;
   contacts: number; products: number; sales: number; revenue: number;
   ai_messages_month: number; ai_cost_month_usd: number; last_activity: number | null;
 }
@@ -18,6 +18,11 @@ interface Overview {
   users: { total: number; new7d: number; new30d: number };
   businesses: { total: number; waConnected: number; byTier: Record<string, number> };
   activity: { messagesTotal: number; messages24h: number; messages7d: number; aiMessages30d: number };
+  funnel: {
+    signups: number; signups7d: number; signups30d: number;
+    connected: number; everReplied: number; activeWeek: number; paying: number;
+  };
+  bySource: Record<string, number>;
   commerce: { contacts: number; products: number; sales: number; revenue: number; revenue30d: number };
   ai: {
     model: string; priceInputPerM: number; priceOutputPerM: number;
@@ -34,6 +39,9 @@ interface Overview {
 const pen = (n: number) => new Intl.NumberFormat('es-PE', { style: 'currency', currency: 'PEN' }).format(n || 0);
 const usd = (n: number) => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: (n || 0) < 10 ? 4 : 2 }).format(n || 0);
 const int = (n: number) => new Intl.NumberFormat('es-PE').format(n || 0);
+// Conversion between two funnel steps. An empty previous step is '—', not 0%,
+// because "nobody got here yet" and "everybody dropped" are different problems.
+const pct = (n: number, of: number) => (of > 0 ? `${Math.round((n / of) * 100)}%` : '—');
 // Compact token counts: 12.3k, 4.5M
 const compact = (n: number) => new Intl.NumberFormat('es-PE', { notation: 'compact', maximumFractionDigits: 1 }).format(n || 0);
 const day = (s: number) => new Date(s * 1000).toLocaleDateString('es-PE', { day: '2-digit', month: 'short', year: 'numeric' });
@@ -116,6 +124,37 @@ export default function AdminPage() {
         ))}
       </div>
 
+      {/* ── Embudo de adquisición ──
+          The one screen that answers "is this business working yet?". Read it
+          left to right: every step is the same denominator (businesses), so the
+          biggest drop between two tiles is the thing to go fix. ── */}
+      <div className="mt-8">
+        <div className="mb-2 flex items-baseline justify-between">
+          <h2 className="text-sm font-semibold uppercase tracking-wide text-fg">Embudo</h2>
+          <span className="text-xs text-subtle">activos 7d = estrella polar</span>
+        </div>
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+          <Stat label="Registros" value={int(data.funnel.signups)} sub={`+${int(data.funnel.signups7d)} en 7d · +${int(data.funnel.signups30d)} en 30d`} />
+          <Stat label="WhatsApp conectado" value={int(data.funnel.connected)} sub={pct(data.funnel.connected, data.funnel.signups)} />
+          <Stat label="La IA ya respondió" value={int(data.funnel.everReplied)} sub={pct(data.funnel.everReplied, data.funnel.connected) + ' de los conectados'} />
+          <Stat label="Activos 7d ★" value={int(data.funnel.activeWeek)} sub={pct(data.funnel.activeWeek, data.funnel.signups) + ' de los registros'} />
+          <Stat label="Pagando" value={int(data.funnel.paying)} sub={pct(data.funnel.paying, data.funnel.activeWeek) + ' de los activos'} />
+        </div>
+        <p className="mt-2 text-xs text-subtle">
+          &quot;Activos 7d&quot;: negocios cuya IA le respondió a un cliente <b>real</b> (no de prueba) en los últimos 7 días.
+          El salto que suele romperse es registro → WhatsApp conectado; arréglalo antes de gastar en tráfico.
+        </p>
+
+        <div className="mt-4 flex flex-wrap items-center gap-2">
+          <span className="text-xs font-medium uppercase tracking-wide text-subtle">Origen:</span>
+          {Object.entries(data.bySource).sort((a, b) => b[1] - a[1]).map(([src, n]) => (
+            <span key={src} className="rounded-full bg-surface-3 px-2.5 py-1 text-xs text-muted">
+              {src} <b className="text-fg">{int(n)}</b>
+            </span>
+          ))}
+        </div>
+      </div>
+
       {/* ── Gasto de IA (Claude) ── */}
       <div className="mt-8">
         <div className="mb-2 flex items-baseline justify-between">
@@ -136,11 +175,12 @@ export default function AdminPage() {
 
       <h2 className="mt-8 mb-2 text-sm font-semibold uppercase tracking-wide text-fg">Negocios</h2>
       <div className="overflow-x-auto rounded-2xl border border-border">
-        <table className="w-full min-w-[900px] text-sm">
+        <table className="w-full min-w-[1040px] text-sm">
           <thead className="bg-surface-2 text-left text-xs uppercase tracking-wide text-subtle">
             <tr>
               <th className="px-3 py-2.5">Negocio</th><th className="px-3 py-2.5">Dueño</th>
               <th className="px-3 py-2.5">Plan</th><th className="px-3 py-2.5">Alta</th>
+              <th className="px-3 py-2.5">Origen</th>
               <th className="px-3 py-2.5">Actividad</th>
               <th className="px-3 py-2.5 text-right">Contactos</th><th className="px-3 py-2.5 text-right">Productos</th>
               <th className="px-3 py-2.5 text-right">Ventas</th><th className="px-3 py-2.5 text-right">Ingresos</th>
@@ -155,6 +195,7 @@ export default function AdminPage() {
                 <td className="px-3 py-2.5 text-muted">{b.owner_email ?? '—'}</td>
                 <td className="px-3 py-2.5"><Tier t={b.plan_tier} /></td>
                 <td className="px-3 py-2.5 text-muted">{day(b.created_at)}</td>
+                <td className="px-3 py-2.5 text-muted">{b.utm_source ?? <span className="text-subtle">directo</span>}</td>
                 <td className="px-3 py-2.5 text-muted">{ago(b.last_activity)}</td>
                 <td className="px-3 py-2.5 text-right text-muted">{int(b.contacts)}</td>
                 <td className="px-3 py-2.5 text-right text-muted">{int(b.products)}</td>

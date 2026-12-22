@@ -21,6 +21,7 @@ export type EventType =
   | 'charge.paid'
   | 'receipt.verified'
   | 'receipt.review'
+  | 'delivery.saved'
   | 'broadcast.sent'
   | 'sale.recorded'
   | 'expense.recorded'

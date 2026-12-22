@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import { ArrowRight, QrCode, PackageSearch, MessageSquareText, Sparkles } from 'lucide-react';
 import { REGISTER_URL } from '@/lib/site';
 import { HOME_FAQS } from '@/lib/faqs';
@@ -5,6 +6,7 @@ import { graph, softwareApplicationSchema, faqSchema } from '@/lib/seo';
 import { JsonLd } from '@/components/seo/JsonLd';
 import { Container, Button, Pill } from '@/components/ui';
 import { Reveal } from '@/components/Reveal';
+import { DemoButton } from '@/components/DemoButton';
 import { ChatMock, SALES_SCRIPT, HANDOFF_SCRIPT, DashboardMock, InboxMock, Panel } from '@/components/mocks';
 import {
   FeatureSpotlight, FAQ, CTASection, ProblemList, VerificationFlow,
@@ -92,12 +94,22 @@ export default function Home() {
               </Reveal>
 
               <Reveal delay={0.15}>
+                {/* Two CTAs, in this order on purpose: the demo number is the
+                    lower-commitment one and converts this audience better, but
+                    signup stays primary so the page still has one obvious next
+                    step when no demo number is configured. "Ver el producto"
+                    moves below — a third button of equal weight was noise. */}
                 <div className="mt-8 flex flex-col gap-3 sm:flex-row">
                   <Button href={REGISTER_URL} external size="xl">
                     Empezar ahora <ArrowRight size={16} />
                   </Button>
-                  <Button href="/features" size="xl" variant="secondary">Ver el producto</Button>
+                  <DemoButton placement="hero" />
                 </div>
+                <p className="mt-4 text-sm text-subtle">
+                  <Link href="/features" className="underline decoration-border underline-offset-4 transition-colors hover:text-fg">
+                    O mira todo lo que hace →
+                  </Link>
+                </p>
               </Reveal>
 
               {/* The canonical home for these three claims — they appear nowhere

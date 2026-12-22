@@ -160,8 +160,12 @@ export async function createSale(input: CreateSaleInput): Promise<Sale> {
 // the one that inserted — everything after that gate must only run once, or a
 // re-verify would discount stock twice.
 export async function createSaleFromCharge(chargeId: number, method: string): Promise<void> {
-  const charge = await one<{ id: number; contact_id: number; amount: number; currency: string; business_id: number; items: ChargeItem[] | null }>(
-    'SELECT id, contact_id, amount, currency, business_id, items FROM charges WHERE id = $1',
+  const charge = await one<{
+    id: number; contact_id: number; amount: number; currency: string; business_id: number;
+    items: ChargeItem[] | null; delivery_address: string | null; delivery_reference: string | null;
+  }>(
+    `SELECT id, contact_id, amount, currency, business_id, items, delivery_address, delivery_reference
+       FROM charges WHERE id = $1`,
     [chargeId],
   );
   if (!charge) return;
@@ -171,11 +175,12 @@ export async function createSaleFromCharge(chargeId: number, method: string): Pr
   const feePct = feePctFor(paymentMethods, paymentMethod);
   const feeAmount = round2(charge.amount * feePct / 100);
   const inserted = await one<{ id: number }>(
-    `INSERT INTO sales (business_id, contact_id, channel, subtotal, total, payment_method, fee_pct, fee_amount, net, currency, charge_id, created_by)
-     VALUES ($1,$2,'whatsapp',$3,$3,$4,$5,$6,$7,$8,$9,'ai')
+    `INSERT INTO sales (business_id, contact_id, channel, subtotal, total, payment_method, fee_pct, fee_amount, net, currency, charge_id, created_by, delivery_address, delivery_reference)
+     VALUES ($1,$2,'whatsapp',$3,$3,$4,$5,$6,$7,$8,$9,'ai',$10,$11)
      ON CONFLICT (charge_id) WHERE charge_id IS NOT NULL DO NOTHING
      RETURNING id`,
-    [charge.business_id, charge.contact_id, charge.amount, paymentMethod, feePct, feeAmount, round2(charge.amount - feeAmount), charge.currency, chargeId],
+    [charge.business_id, charge.contact_id, charge.amount, paymentMethod, feePct, feeAmount, round2(charge.amount - feeAmount), charge.currency, chargeId,
+     charge.delivery_address, charge.delivery_reference],
   ).catch((err) => {
     logger.warn({ err, chargeId }, 'createSaleFromCharge failed');
     return undefined;

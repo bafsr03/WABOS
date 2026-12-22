@@ -9,15 +9,28 @@ import { useEffect, useState } from 'react';
 // bottom of the document: if there's black below it, the document is shorter
 // than the window; if it sits under the home indicator, the document is right
 // and the gap is coming from somewhere else.
+//
+// The two rows that matter most now that the height comes from 100svh:
+//   shell h vs innerHeight — they must match. Shell taller ⇒ the bar is below
+//     the fold (under Safari's toolbar); shorter ⇒ dead strip.
+//   bar width vs viewport — the bar must be NARROWER. It isn't on a 320pt
+//     screen with fixed 44px tabs, which is what --nav-tab now scales.
 
 const rows: [string, () => string][] = [
   ['window.innerHeight', () => String(window.innerHeight)],
+  ['window.innerWidth', () => String(window.innerWidth)],
   ['--app-h', () => document.documentElement.style.getPropertyValue('--app-h') || 'UNSET'],
   ['document height', () => String(document.documentElement.scrollHeight)],
   ['body height', () => String(Math.round(document.body.getBoundingClientRect().height))],
   ['screen.height', () => String(window.screen.height)],
   ['screen − inner', () => String(window.screen.height - window.innerHeight)],
   ['visualViewport', () => (window.visualViewport ? `${Math.round(window.visualViewport.height)}` : 'n/a')],
+  // THE row. innerHeight is the web view; svh is what CSS thinks the viewport
+  // is. A positive number here means CSS is longer than the screen by that many
+  // px — an iOS web clip with a non-translucent status bar reports the status
+  // bar height (44/47/59) and hangs the nav bar off the bottom edge. The fix is
+  // to delete the home-screen icon and re-add it.
+  ['svh - innerH (want 0)', () => String(Math.round(Number(measure('100svh')) - window.innerHeight))],
   ['100dvh', () => measure('100dvh')],
   ['100svh', () => measure('100svh')],
   ['100lvh', () => measure('100lvh')],
@@ -25,7 +38,17 @@ const rows: [string, () => string][] = [
   ['inset top', () => measure('env(safe-area-inset-top)')],
   ['inset bottom', () => measure('env(safe-area-inset-bottom)')],
   ['--nav-inset', () => cssVar('--nav-inset')],
+  ['--nav-tab', () => cssVar('--nav-tab')],
   ['--nav-clearance', () => cssVar('--nav-clearance')],
+  // The bar never wraps, so if it's wider than the viewport it is being sheared
+  // off the edge by `overflow-x: clip` — the "nav bar is way off" report.
+  ['bar w (want < innerW)', () => {
+    const pills = Array.from(document.querySelectorAll('[data-nav-bar] > *'));
+    if (!pills.length) return 'no bar';
+    const left = Math.min(...pills.map((p) => p.getBoundingClientRect().left));
+    const right = Math.max(...pills.map((p) => p.getBoundingClientRect().right));
+    return String(Math.round(right - left));
+  }],
   // The shell box must equal the window on every route: the nav bar is absolute
   // against it, so if the shell isn't the window, the bar can't be either.
   ['shell h (want innerH)', () => {

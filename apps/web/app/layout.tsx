@@ -1,10 +1,12 @@
 import type { Metadata } from 'next';
+import { Suspense } from 'react';
 import { Inter, Bricolage_Grotesque } from 'next/font/google';
 import './globals.css';
 import Nav from '@/components/Nav';
 import Footer from '@/components/Footer';
 import { MotionProvider } from '@/components/motion/MotionProvider';
 import { JsonLd } from '@/components/seo/JsonLd';
+import { Analytics } from '@/components/Analytics';
 import { SITE_URL } from '@/lib/site';
 import { graph, organizationSchema, websiteSchema } from '@/lib/seo';
 
@@ -61,6 +63,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         </noscript>
       </head>
       <body className="min-h-screen bg-bg text-fg antialiased">
+        {/* Suspense keeps useSearchParams() from forcing the whole static site
+            to render dynamically just so pageviews can be counted. */}
+        <Suspense fallback={null}><Analytics /></Suspense>
         <MotionProvider>
           <Nav />
           <main>{children}</main>

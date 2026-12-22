@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Bot, Send, MessageCircle, UserRound, Sparkles, ChevronLeft, FlaskConical, RotateCcw, Trash2 } from 'lucide-react';
 import Shell from '@/components/Shell';
-import { api, sendTestMessage, startAgentTest, deleteTestConversation } from '@/lib/api';
+import { api, sendTestMessage, startAgentTest, deleteTestConversation, sendTestReceipt, injectTestNotification, simulateOwnerReply } from '@/lib/api';
 import { connectWs } from '@/lib/ws';
 import { cn } from '@/lib/cn';
 import { Avatar, Badge, EmptyState } from '@/components/ui/primitives';
@@ -12,6 +12,8 @@ import { useConfirm } from '@/components/ui/Modal';
 
 interface Conversation {
   id: number; mode: 'ai' | 'human'; unread_count: number; last_message_at: number; is_test?: number;
+  /** Set only when the AI stepped aside for the owner — those threads come back on their own. */
+  ai_paused_at: number | null;
   contact_id: number; jid: string; phone: string; name: string; last_message: string | null; last_direction: string | null;
 }
 interface Message { id: number; direction: 'in' | 'out'; text: string; from_ai: number; timestamp: number }
@@ -24,6 +26,20 @@ function timeLabel(ts: number) {
     : d.toLocaleDateString('es-PE', { day: '2-digit', month: 'short' });
 }
 
+/**
+ * How long until the AI takes this thread back.
+ *
+ * Only auto-paused threads (ai_paused_at set) ever resume; one a person
+ * deliberately claimed shows nothing, because nothing is going to happen to it.
+ * The window counts from the LAST message, not from the pause, which is what
+ * the engine's sweep does too — so an active back-and-forth keeps pushing it out.
+ */
+function resumeLabel(c: Conversation | undefined, resumeAfterMin: number): string | null {
+  if (!c || c.mode !== 'human' || !c.ai_paused_at || resumeAfterMin <= 0) return null;
+  const left = Math.ceil((c.last_message_at + resumeAfterMin * 60 - Date.now() / 1000) / 60);
+  return left <= 1 ? 'retoma en menos de 1 min' : `retoma en ~${left} min`;
+}
+
 export default function InboxPage() {
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [selectedId, setSelectedId] = useState<number | null>(null);
@@ -31,6 +47,9 @@ export default function InboxPage() {
   const [draft, setDraft] = useState('');
   const [sending, setSending] = useState(false);
   const [threadAgentId, setThreadAgentId] = useState<number | null>(null);
+  // Only used to render the countdown on paused threads; the engine's sweep is
+  // the one that actually decides, so a stale value here is cosmetic.
+  const [resumeAfterMin, setResumeAfterMin] = useState(60);
   const bottomRef = useRef<HTMLDivElement>(null);
   const selectedIdRef = useRef<number | null>(null);
   selectedIdRef.current = selectedId;
@@ -46,6 +65,12 @@ export default function InboxPage() {
       .then((r) => { setMessages(r.messages); setThreadAgentId(r.conversation?.agent_id ?? null); })
       .catch(() => {});
     api(`/api/conversations/${id}/read`, { method: 'POST' }).catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    api<Record<string, string>>('/api/settings')
+      .then((s) => setResumeAfterMin(Number(s.ai_resume_after_minutes ?? '60') || 0))
+      .catch(() => {});
   }, []);
 
   // Deep link from the Agents page: /inbox?c=<conversationId> opens that thread.
@@ -87,6 +112,45 @@ export default function InboxPage() {
         setDraft('');
       }
     } catch (err: any) { toast(err.message, 'error'); } finally { setSending(false); }
+  }
+
+  // ---- payment test bench --------------------------------------------------
+  // Only rendered on test threads. Every button drives the production pipeline,
+  // so what the owner sees here is what a real customer would get.
+  const receiptInputRef = useRef<HTMLInputElement>(null);
+  const [benchAmount, setBenchAmount] = useState('');
+  const [benchOp, setBenchOp] = useState('');
+  const [benchBusy, setBenchBusy] = useState(false);
+
+  async function uploadTestReceipt(file: File | undefined) {
+    if (!file || !selectedId) return;
+    setBenchBusy(true);
+    try {
+      await sendTestReceipt(selectedId, file);
+      toast('Comprobante enviado. El verificador está trabajando…', 'info');
+    } catch (err: any) { toast(err.message, 'error'); } finally {
+      setBenchBusy(false);
+      if (receiptInputRef.current) receiptInputRef.current.value = '';
+    }
+  }
+
+  async function fakeNotification() {
+    const amount = Number(benchAmount);
+    if (!Number.isFinite(amount) || amount <= 0) { toast('Pon un monto válido', 'error'); return; }
+    setBenchBusy(true);
+    try {
+      await injectTestNotification({ amount, operation_number: benchOp.trim() || undefined, sender_name: 'Cliente de prueba' });
+      toast('Notificación simulada registrada', 'success');
+    } catch (err: any) { toast(err.message, 'error'); } finally { setBenchBusy(false); }
+  }
+
+  async function fakeOwnerReply() {
+    if (!selectedId) return;
+    setBenchBusy(true);
+    try {
+      const r = await simulateOwnerReply(selectedId, 'Hola, yo te atiendo desde acá 👋');
+      toast(r.paused ? 'La IA se puso en pausa' : 'Este chat ya estaba en modo humano', 'info');
+    } catch (err: any) { toast(err.message, 'error'); } finally { setBenchBusy(false); }
   }
 
   async function toggleMode() {
@@ -153,7 +217,9 @@ export default function InboxPage() {
                       <span className="flex shrink-0 items-center gap-1.5">
                         {c.is_test
                           ? <Badge tone="warn" className="!px-1.5 !py-0 text-[10px]">Prueba</Badge>
-                          : <Badge tone={c.mode === 'ai' ? 'brand' : 'neutral'} className="!px-1.5 !py-0 text-[10px]">{c.mode === 'ai' ? 'IA' : 'Humano'}</Badge>}
+                          : <Badge tone={c.mode === 'ai' ? 'brand' : 'neutral'} className="!px-1.5 !py-0 text-[10px]">
+                              {c.mode === 'ai' ? 'IA' : c.ai_paused_at ? 'Pausa' : 'Humano'}
+                            </Badge>}
                         {c.unread_count > 0 && <span className="tabular grid h-4 min-w-4 place-items-center rounded-full bg-brand px-1 text-[10px] font-bold text-white">{c.unread_count}</span>}
                       </span>
                     </div>
@@ -198,6 +264,12 @@ export default function InboxPage() {
                     </button>
                   </div>
                 ) : (
+                  <>
+                  {resumeLabel(selected, resumeAfterMin) && (
+                    <span className="hidden items-center gap-1.5 rounded-full bg-amber-500/10 px-2.5 py-1 text-[11px] font-medium text-amber-600 sm:inline-flex dark:text-amber-400">
+                      IA en pausa · {resumeLabel(selected, resumeAfterMin)}
+                    </span>
+                  )}
                   <button onClick={toggleMode}
                     className={cn('inline-flex shrink-0 items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-xs font-medium transition sm:px-3',
                       selected.mode === 'ai' ? 'bg-brand/12 text-brand hover:bg-brand/20' : 'bg-surface-3 text-muted hover:text-fg')}>
@@ -205,6 +277,7 @@ export default function InboxPage() {
                       ? <><Sparkles size={13} /> <span className="hidden sm:inline">IA activa — pasar a humano</span><span className="sm:hidden">IA</span></>
                       : <><UserRound size={13} /> <span className="hidden sm:inline">Modo humano — reactivar IA</span><span className="sm:hidden">Humano</span></>}
                   </button>
+                  </>
                 )}
               </div>
 
@@ -213,6 +286,52 @@ export default function InboxPage() {
                   <div className="mx-auto max-w-sm rounded-2xl border border-dashed border-warn/40 bg-warn/5 px-4 py-3 text-center text-xs text-muted">
                     <FlaskConical size={16} className="mx-auto mb-1.5 text-warn" />
                     Escribe como si fueras el cliente. El agente responderá aquí mismo — sin usar WhatsApp ni contar en tu plan.
+                  </div>
+                )}
+
+                {/* Banco de pruebas. Ensaya aquí lo que no quieres descubrir
+                    con un cliente al frente: un monto que no cuadra, un N° de
+                    operación repetido, la notificación que nunca llega. */}
+                {isTest && (
+                  <div className="mx-auto max-w-md rounded-2xl border border-border bg-surface-2 p-3.5">
+                    <p className="text-xs font-semibold text-fg">Banco de pruebas de cobros</p>
+                    <p className="mt-0.5 text-[11px] leading-relaxed text-muted">
+                      Simula el flujo completo. Usa el mismo verificador que un cliente real.
+                    </p>
+
+                    <div className="mt-3 space-y-2.5">
+                      <div>
+                        <input ref={receiptInputRef} type="file" accept="image/jpeg,image/png" className="hidden"
+                          onChange={(e) => uploadTestReceipt(e.target.files?.[0])} />
+                        <button type="button" disabled={benchBusy} onClick={() => receiptInputRef.current?.click()}
+                          className="w-full rounded-xl bg-surface-3 px-3 py-2 text-xs font-medium text-fg transition hover:bg-surface disabled:opacity-50">
+                          1 · Enviar un comprobante como cliente
+                        </button>
+                      </div>
+
+                      <div className="flex gap-1.5">
+                        <input value={benchAmount} onChange={(e) => setBenchAmount(e.target.value)}
+                          inputMode="decimal" placeholder="Monto"
+                          className="w-20 rounded-xl border border-border bg-surface px-2.5 py-2 text-xs text-fg placeholder:text-subtle" />
+                        <input value={benchOp} onChange={(e) => setBenchOp(e.target.value)}
+                          placeholder="N° operación (opcional)"
+                          className="min-w-0 flex-1 rounded-xl border border-border bg-surface px-2.5 py-2 text-xs text-fg placeholder:text-subtle" />
+                        <button type="button" disabled={benchBusy} onClick={fakeNotification}
+                          className="shrink-0 rounded-xl bg-wa/15 px-3 py-2 text-xs font-medium text-success transition hover:bg-wa/25 disabled:opacity-50">
+                          2 · Notificación
+                        </button>
+                      </div>
+
+                      <button type="button" disabled={benchBusy} onClick={fakeOwnerReply}
+                        className="w-full rounded-xl bg-surface-3 px-3 py-2 text-xs font-medium text-fg transition hover:bg-surface disabled:opacity-50">
+                        3 · Simular que tú contestas desde tu celular
+                      </button>
+                    </div>
+
+                    <p className="mt-2.5 text-[11px] leading-relaxed text-subtle">
+                      Pon un monto <b>distinto</b> al del cobro para ver cómo cae en revisión, o no mandes
+                      ninguna notificación para ver la espera y el aviso de &laquo;sin cruce bancario&raquo;.
+                    </p>
                   </div>
                 )}
                 {messages.map((m) => (

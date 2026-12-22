@@ -65,6 +65,17 @@ export async function composeDigest(day: string): Promise<Digest> {
     `SELECT COUNT(*)::int AS n, COALESCE(SUM(amount),0)::float8 AS total FROM charges WHERE business_id = $1 AND status = 'pending'`,
     [biz],
   );
+  // Orders paid today that still have to physically go somewhere. Uses the same
+  // day boundary as the rest of the digest, so it matches the sales figures above.
+  const deliveries = await many<{ contact_name: string; contact_phone: string; amount: number; delivery_address: string; delivery_reference: string | null }>(
+    `SELECT ct.name AS contact_name, ct.phone AS contact_phone, ch.amount, ch.delivery_address, ch.delivery_reference
+       FROM charges ch JOIN contacts ct ON ct.id = ch.contact_id
+      WHERE ch.business_id = $1 AND ch.status = 'paid' AND ch.delivery_address IS NOT NULL
+        AND ${dayExpr('ch.paid_at', timezone)} = $2
+      ORDER BY ch.paid_at`,
+    [biz, day],
+  );
+
   const name = (await one<{ name: string }>('SELECT name FROM businesses WHERE id = $1', [biz]))?.name || '';
 
   const nice = new Intl.DateTimeFormat('es-PE', { weekday: 'long', day: 'numeric', month: 'long', timeZone: timezone }).format(new Date(`${day}T12:00:00Z`));
@@ -101,6 +112,18 @@ export async function composeDigest(day: string): Promise<Digest> {
   if (pending && pending.n > 0) {
     lines.push('');
     lines.push(`⏳ Cobros pendientes: ${pending.n} (${money(pending.total)})`);
+  }
+
+  // Deliveries paid today. For a shop that sells on WhatsApp and ships, this is
+  // the part of the digest that turns into work in the morning — so it carries
+  // the address and the reference, not just a count.
+  if (deliveries.length > 0) {
+    lines.push('');
+    lines.push(`🛵 Entregas por despachar: ${deliveries.length}`);
+    for (const d of deliveries) {
+      lines.push(`   • ${d.contact_name || d.contact_phone} — ${money(d.amount)}`);
+      lines.push(`     📍 ${d.delivery_address}${d.delivery_reference ? ` (${d.delivery_reference})` : ''}`);
+    }
   }
 
   const hasActivity = summary.count > 0 || position.expenses > 0 || position.income > 0

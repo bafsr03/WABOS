@@ -1,8 +1,8 @@
 import { ImapFlow } from 'imapflow';
 import { simpleParser } from 'mailparser';
 import { logger } from '../logger.js';
-import { getAllSettings } from '../db/index.js';
-import { enqueueJob } from '../jobs/queue.js';
+import { getAllSettings, many } from '../db/index.js';
+import { runWithBusiness } from '../context.js';
 import { insertNotification } from '../modules/payment-notifications.js';
 import { parseNotificationEmail } from '../modules/notification-parse.js';
 import { rekickPendingReceipts } from './receipt-verifier.js';
@@ -10,7 +10,12 @@ import { rekickPendingReceipts } from './receipt-verifier.js';
 // Senders we trust as payment-notification sources.
 const SENDER_ALLOWLIST = ['yape.com.pe', 'viabcp.com', 'interbank.pe', 'bbva.pe', 'bbva.com', 'scotiabank.com.pe'];
 
-async function emailConfig() {
+export interface EmailIngestConfig {
+  enabled: boolean; host: string; port: number; user: string; pass: string;
+}
+
+/** Reads the CURRENT business's IMAP config — call inside runWithBusiness. */
+async function emailConfig(): Promise<EmailIngestConfig> {
   const s = await getAllSettings();
   return {
     enabled: (s.payments_ground_truth_source ?? 'off') === 'email',
@@ -83,23 +88,124 @@ export async function pollPaymentEmails(): Promise<void> {
   }
 }
 
-// Self-rescheduling durable job: sweep, then queue exactly one next sweep.
-// Errors are logged and swallowed so the job always completes 'done' — the 60s
-// cadence is its own backoff, and letting it throw would make the queue retry
-// AND reschedule, spawning duplicate loops.
-export async function paymentEmailPollJob(): Promise<void> {
+export interface ImapTestResult {
+  ok: boolean;
+  /** Spanish, shown verbatim in Ajustes — this is a setup screen, not a log. */
+  message: string;
+  mailbox?: string;
+  unseen?: number;
+  /** What the most recent matching alert parsed to, when there is one. */
+  lastMatch?: { from: string; subject: string; amount: number | null; provider: string; operationNumber: string | null };
+}
+
+/**
+ * Connect to the configured mailbox and report what is actually there.
+ *
+ * "Connected fine but no Yape emails matched" and "wrong password" look
+ * identical from outside — both are simply no notifications — so this
+ * distinguishes them before the owner starts blaming the product during a sale.
+ * Read-only: it never marks anything seen, so a real sweep still picks it up.
+ */
+export async function testImapConnection(): Promise<ImapTestResult> {
+  const cfg = await emailConfig();
+  if (!cfg.enabled) return { ok: false, message: 'La fuente de verdad no está en "Correo (IMAP)".' };
+  if (!cfg.host || !cfg.user || !cfg.pass) return { ok: false, message: 'Faltan datos: servidor, usuario o contraseña.' };
+
+  const client = new ImapFlow({
+    host: cfg.host, port: cfg.port, secure: true,
+    auth: { user: cfg.user, pass: cfg.pass }, logger: false,
+  });
+
   try {
-    await pollPaymentEmails();
-  } catch (err) {
-    logger.warn({ err }, 'payment email poll failed');
+    await client.connect();
+  } catch (err: any) {
+    return { ok: false, message: `No se pudo conectar: ${err?.responseText ?? err?.message ?? 'error desconocido'}` };
+  }
+
+  try {
+    const lock = await client.getMailboxLock('INBOX');
+    try {
+      const status = await client.status('INBOX', { messages: true, unseen: true });
+      let lastMatch: ImapTestResult['lastMatch'];
+      let scanned = 0;
+
+      // Walk the newest messages only; a full mailbox scan on a setup button
+      // would hang on a busy inbox for no extra information.
+      for await (const msg of client.fetch({ seen: false }, { source: true, envelope: true })) {
+        if (++scanned > 25) break;
+        const parsed = await simpleParser(msg.source as Buffer);
+        const from = parsed.from?.value?.[0]?.address ?? '';
+        if (!isAllowed(from)) continue;
+        const info = parseNotificationEmail({ from, subject: parsed.subject ?? '', text: parsed.text ?? '' });
+        if (!info) continue;
+        lastMatch = {
+          from, subject: parsed.subject ?? '',
+          amount: info.amount, provider: info.provider, operationNumber: info.operationNumber,
+        };
+        break;
+      }
+
+      return {
+        ok: true,
+        mailbox: 'INBOX',
+        unseen: status.unseen ?? 0,
+        lastMatch,
+        message: lastMatch
+          ? `Conectado. Se leyó una alerta de ${lastMatch.provider} por S/ ${lastMatch.amount ?? '?'}.`
+          : 'Conectado, pero no hay ninguna alerta de pago sin leer. Haz un Yape de prueba y vuelve a probar.',
+      };
+    } finally {
+      lock.release();
+    }
+  } catch (err: any) {
+    return { ok: false, message: `Conectado, pero falló la lectura: ${err?.message ?? 'error desconocido'}` };
   } finally {
-    if ((await emailConfig()).enabled) {
-      await enqueueJob('payment.email_poll', {}, Math.floor(Date.now() / 1000) + 60);
+    await client.logout().catch(() => {});
+  }
+}
+
+const SWEEP_INTERVAL_MS = 60_000;
+
+/**
+ * Every business that has turned on email ingestion.
+ *
+ * Read straight from `settings` rather than from a list of businesses, because
+ * a tenant flips this in the dashboard at any time and the sweep has to notice
+ * without a restart.
+ */
+export async function businessesWithEmailIngest(): Promise<number[]> {
+  const rows = await many<{ business_id: number }>(
+    `SELECT business_id FROM settings WHERE key = 'payments_ground_truth_source' AND value = 'email'`,
+  );
+  return rows.map((r) => r.business_id);
+}
+
+/**
+ * One sweep across every tenant that has email ingestion on.
+ *
+ * This used to be a self-rescheduling job kicked off once at boot, outside any
+ * business context — so it read business 1's settings and polled business 1's
+ * inbox, forever. Every other tenant could fill in their IMAP details in the
+ * dashboard and nothing would ever poll them, and business 1 itself had to
+ * restart the engine for a newly-enabled inbox to be picked up.
+ *
+ * Now it mirrors the collections scheduler: a global sweep that enters each
+ * business's context before touching its data. One tenant's failing mailbox is
+ * logged and skipped, never allowed to stop the others.
+ */
+export async function sweepPaymentEmails(): Promise<void> {
+  for (const businessId of await businessesWithEmailIngest()) {
+    try {
+      await runWithBusiness(businessId, () => pollPaymentEmails());
+    } catch (err) {
+      logger.warn({ err, businessId }, 'payment email poll failed for business');
     }
   }
 }
 
-// Kick off the loop at startup if email polling is configured.
-export async function startEmailPolling() {
-  if ((await emailConfig()).enabled) await enqueueJob('payment.email_poll', {}, Math.floor(Date.now() / 1000) + 5);
+export function startEmailPolling(): void {
+  setInterval(
+    () => void sweepPaymentEmails().catch((err) => logger.warn({ err }, 'payment email sweep failed')),
+    SWEEP_INTERVAL_MS,
+  ).unref();
 }

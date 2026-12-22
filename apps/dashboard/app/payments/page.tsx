@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { Plus, Check, X, Bell, ChevronDown, Wallet, ShieldCheck, BadgeCheck, UserCheck, ScanLine } from 'lucide-react';
+import { Plus, Check, X, Bell, ChevronDown, Wallet, ShieldCheck, BadgeCheck, UserCheck, ScanLine, MapPin } from 'lucide-react';
 import Shell from '@/components/Shell';
 import { api, fetchMediaUrl } from '@/lib/api';
 import { connectWs } from '@/lib/ws';
@@ -10,7 +10,7 @@ import { PageHeader, PageBody, Card, SectionCard, Select, Input, Button, Badge, 
 import { Modal, useConfirm } from '@/components/ui/Modal';
 import { useToast } from '@/components/ui/Toast';
 
-interface Charge { id: number; contact_id: number; amount: number; currency: string; concept: string; status: string; due_at: number | null; paid_at: number | null; reminder_count: number; last_reminded_at: number | null; created_at: number; contact_name: string; contact_phone: string; method: string | null }
+interface Charge { id: number; contact_id: number; amount: number; currency: string; concept: string; status: string; due_at: number | null; paid_at: number | null; reminder_count: number; last_reminded_at: number | null; created_at: number; contact_name: string; contact_phone: string; method: string | null; delivery_address: string | null; delivery_reference: string | null; delivery_asked_at: number | null }
 interface PaymentNotification { id: number; source: string; provider: string | null; amount: number | null; currency: string; operation_number: string | null; sender_name: string | null; received_at: number; consumed_by_receipt_id: number | null }
 interface Receipt { id: number; media_id: number; charge_id: number | null; contact_name: string; contact_phone: string; provider: string | null; amount: number | null; currency: string | null; date: string | null; operation_number: string | null; sender_name: string | null; recipient_name: string | null; confidence: number | null; outcome: string; reasons: string[]; created_at: number; charge_amount: number | null; charge_currency: string | null; charge_concept: string | null }
 interface Contact { id: number; name: string; phone: string }
@@ -23,6 +23,7 @@ const REASON_LABEL: Record<string, string> = {
   date_out_of_window: 'Comprobante antiguo', operation_number_missing: 'Sin N° de operación', operation_number_reused: '⚠️ N° ya usado',
   low_confidence: 'Lectura poco confiable', auto_confirm_disabled: 'Auto-confirmación off', no_bank_match: 'Sin cruce bancario',
   awaiting_bank_match: 'Esperando banco', extraction_unavailable: 'Lectura AI no disponible', processing_failed: 'Error de procesamiento',
+  sender_mismatch: '⚠️ Pagó otra persona', notification_already_used: '⚠️ Notificación ya usada',
 };
 
 function money(amount: number | null, currency: string | null) {
@@ -178,6 +179,21 @@ export default function PaymentsPage() {
                   {c.due_at !== null && <span className={cn(overdue && 'font-medium text-danger')}>· vence {new Date(c.due_at * 1000).toLocaleDateString('es-PE', { day: '2-digit', month: 'short' })}</span>}
                   {c.reminder_count > 0 && <span className="inline-flex items-center gap-0.5"><Bell size={11} /> {c.reminder_count}</span>}
                 </div>
+                {/* The address is the half of a paid delivery order that actually
+                    needs acting on, so it sits on the row, not behind a click. */}
+                {c.delivery_address ? (
+                  <div className="mt-1 flex items-start gap-1.5 text-xs text-muted">
+                    <MapPin size={12} className="mt-0.5 shrink-0 text-success" />
+                    <span className="min-w-0">
+                      {c.delivery_address}
+                      {c.delivery_reference && <span className="text-subtle"> · {c.delivery_reference}</span>}
+                    </span>
+                  </div>
+                ) : c.delivery_asked_at && c.status === 'paid' ? (
+                  <div className="mt-1 flex items-center gap-1.5 text-xs text-warn">
+                    <MapPin size={12} className="shrink-0" /> Esperando dirección
+                  </div>
+                ) : null}
               </div>
               <div className="flex shrink-0 items-center gap-2.5">
                 <span className="tabular text-sm font-semibold text-fg">{money(c.amount, c.currency)}</span>

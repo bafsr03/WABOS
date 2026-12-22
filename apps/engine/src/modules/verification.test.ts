@@ -26,12 +26,15 @@ const settings: PaymentSettings = {
   reminderOffsetsHours: '24,72',
   overdueAfterHours: 168,
   reminderTemplate: 'Recordatorio: {{currency}} {{amount}}',
+  deliveryEnabled: false,
+  deliveryPromptTemplate: '¿A qué dirección te lo enviamos?',
 };
 
 const charge: Charge = {
   id: 1, contact_id: 1, amount: 150, currency: 'PEN', concept: 'Pedido #12',
   status: 'pending', created_by: 'dashboard', due_at: null, paid_at: null, receipt_id: null,
   last_reminded_at: null, reminder_count: 0, items: null,
+  delivery_address: null, delivery_reference: null, delivery_asked_at: null,
   created_at: Math.floor(NOW.getTime() / 1000),
 };
 
@@ -153,6 +156,37 @@ describe('decideOutcome (bank-match)', () => {
     const d = decideOutcome({ extraction: { ...goodExtraction, amount: 999 }, charge, settings: strict, opNumberUsed: false, hasBankMatch: false, tryCount: 0, now: NOW });
     expect(d.outcome).toBe('review');
     expect(d.reasons).toContain('amount_mismatch');
+  });
+
+  it('sends to review when the receipt names a different payer than the bank alert', () => {
+    const d = decideOutcome({
+      extraction: { ...goodExtraction, sender_name: 'Carlos Mendoza' }, charge, settings: strict,
+      opNumberUsed: false, hasBankMatch: true, tryCount: 0, matchedSenderName: 'Rosa Quispe', now: NOW,
+    });
+    expect(d.outcome).toBe('review');
+    expect(d.reasons).toContain('sender_mismatch');
+  });
+
+  it('accepts the abbreviated form Yape prints on the receipt', () => {
+    const d = decideOutcome({
+      extraction: { ...goodExtraction, sender_name: 'Maria F. Q.' }, charge, settings: strict,
+      opNumberUsed: false, hasBankMatch: true, tryCount: 0, matchedSenderName: 'Maria Fernanda Quispe', now: NOW,
+    });
+    expect(d.outcome).toBe('auto_verified');
+  });
+
+  it('does not block a payment when one side has no sender name at all', () => {
+    const noName = decideOutcome({
+      extraction: { ...goodExtraction, sender_name: null }, charge, settings: strict,
+      opNumberUsed: false, hasBankMatch: true, tryCount: 0, matchedSenderName: 'Rosa Quispe', now: NOW,
+    });
+    expect(noName.outcome).toBe('auto_verified');
+
+    const noAlertName = decideOutcome({
+      extraction: { ...goodExtraction, sender_name: 'Carlos Mendoza' }, charge, settings: strict,
+      opNumberUsed: false, hasBankMatch: true, tryCount: 0, matchedSenderName: null, now: NOW,
+    });
+    expect(noAlertName.outcome).toBe('auto_verified');
   });
 
   it('screenshot-only mode auto-confirms a clean screenshot without a bank match', () => {

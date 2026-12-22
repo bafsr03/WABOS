@@ -2,9 +2,10 @@ import { startJobPoller, type JobHandler } from '../jobs/queue.js';
 import { broadcastSendJob, resumeBroadcasts } from '../modules/broadcasts.js';
 import { processReceiptJob, onReceiptJobDead } from './receipt-verifier.js';
 import { processCuadraForwardJob, onCuadraForwardDead } from './cuadra-forward.js';
-import { paymentEmailPollJob, startEmailPolling } from './payment-email-poller.js';
+import { startEmailPolling } from './payment-email-poller.js';
 import { runStyleAnalysis } from './style-worker.js';
 import { startCollectionsScheduler } from './collections.js';
+import { startAiResumeScheduler } from './ai-resume.js';
 import { startDigestScheduler } from './digest.js';
 import { startBackupScheduler } from './backup.js';
 import { startPushDispatcher } from '../modules/push.js';
@@ -26,10 +27,9 @@ export async function registerWorkers() {
     // Cuadra intake reads the stored WhatsApp media, so it lives with the socket.
     handlers['cuadra.forward'] = processCuadraForwardJob;
   }
-  // Store-side jobs: inbound payment-email polling.
-  if (runsStore) {
-    handlers['payment.email_poll'] = paymentEmailPollJob;
-  }
+  // Payment-email ingestion is no longer a durable job: it is a global sweep
+  // (startEmailPolling below) so it can serve every tenant, not just the one
+  // whose context happened to be active at boot.
 
   await startJobPoller(handlers, (payload, job) => {
     if (job.type === 'receipt.process') void onReceiptJobDead(payload);
@@ -42,8 +42,9 @@ export async function registerWorkers() {
     await resumeBroadcasts();
   }
   if (runsStore) {
-    await startEmailPolling();
+    startEmailPolling();
     startCollectionsScheduler();
+    startAiResumeScheduler();
     startDigestScheduler();
     startBackupScheduler();
     startPushDispatcher();

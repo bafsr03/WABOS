@@ -1,6 +1,7 @@
 import { ArrowRight } from 'lucide-react';
 import { REGISTER_URL } from '@/lib/site';
 import { Container, Button, Pill } from '../ui';
+import { DemoButton } from '../DemoButton';
 
 export function CTASection({
   title = 'Empieza a vender mejor desde hoy',
@@ -22,6 +23,7 @@ export function CTASection({
             <Button href={REGISTER_URL} external size="xl">
               Empezar ahora <ArrowRight size={16} />
             </Button>
+            <DemoButton placement="cierre" />
             <Button href="/pricing" size="xl" variant="secondary">Ver precios</Button>
           </div>
         </div>

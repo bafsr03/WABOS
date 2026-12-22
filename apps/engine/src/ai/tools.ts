@@ -4,7 +4,7 @@ import { currentBusinessId } from '../context.js';
 import { setConversationMode, type Conversation, type Contact } from '../modules/store.js';
 import { setConversationAgent, type RoutableAgent } from '../modules/agents.js';
 import { searchKnowledge } from '../modules/knowledge.js';
-import { createCharge, getPaymentSettings } from '../modules/charges.js';
+import { createCharge, getPaymentSettings, setChargeDelivery, latestChargeAwaitingDelivery } from '../modules/charges.js';
 import { recordEvent } from '../modules/analytics.js';
 import { normalizeText, searchTerms } from './text-search.js';
 
@@ -93,12 +93,36 @@ const BASE_TOOLS: Anthropic.Tool[] = [
   },
 ];
 
+/**
+ * Offered only to businesses that deliver, and only after a payment has been
+ * confirmed — the AI is told to ask at that moment, so this tool exists to
+ * capture the answer rather than to start the conversation.
+ */
+const SAVE_DELIVERY_TOOL: Anthropic.Tool = {
+  name: 'save_delivery_address',
+  description:
+    'Save the delivery address for the order the customer just paid for. Use it as soon as the customer gives you an address, '
+    + 'after their payment has been confirmed. Do not ask for an address before a payment is confirmed, and do not use this tool for anything else.',
+  input_schema: {
+    type: 'object',
+    properties: {
+      address: { type: 'string', description: 'Street address as the customer wrote it, e.g. "Av. Aviación 5024, Surco"' },
+      reference: { type: 'string', description: 'Optional landmark to find it, e.g. "frente al parque, portón azul"' },
+    },
+    required: ['address'],
+  },
+};
+
 // Tools for one turn. When the business has other agents this chat can be routed
 // to, append a self-describing route_to_agent tool whose schema enumerates those
 // agents (slug + what each handles) so the model routes in-context — no separate
 // classifier call. With no siblings, only the base tools are offered.
-export function buildToolDefinitions(routable: RoutableAgent[], opts: { canCharge?: boolean } = {}): Anthropic.Tool[] {
-  const base = opts.canCharge ? [...BASE_TOOLS, CREATE_CHARGE_TOOL] : BASE_TOOLS;
+export function buildToolDefinitions(
+  routable: RoutableAgent[],
+  opts: { canCharge?: boolean; canDeliver?: boolean } = {},
+): Anthropic.Tool[] {
+  let base = opts.canCharge ? [...BASE_TOOLS, CREATE_CHARGE_TOOL] : BASE_TOOLS;
+  if (opts.canDeliver) base = [...base, SAVE_DELIVERY_TOOL];
   if (routable.length === 0) return base;
   const roster = routable.map((a) => `- ${a.slug}: ${a.description || a.name}`).join('\n');
   return [
@@ -228,6 +252,19 @@ export async function executeTool(name: string, input: any, ctx: ToolContext): P
       const rows = await searchKnowledge(String(input.query ?? ''));
       if (rows.length === 0) return 'No knowledge base articles matched that search.';
       return rows.map((d) => `# ${d.title}\n${d.content}`).join('\n\n---\n\n');
+    }
+    case 'save_delivery_address': {
+      const address = String(input.address ?? '').trim();
+      if (!address) return 'No address was provided. Ask the customer for the delivery address.';
+      const charge = await latestChargeAwaitingDelivery(ctx.conversation.contact_id);
+      // No paid order waiting on an address means the customer volunteered one
+      // before buying (or after it was already saved). Say so plainly rather
+      // than attaching it to the wrong order.
+      if (!charge) return 'There is no paid order waiting for a delivery address, so nothing was saved. Do not ask again.';
+      const reference = String(input.reference ?? '').trim() || null;
+      await setChargeDelivery(charge.id, address.slice(0, 300), reference?.slice(0, 300) ?? null);
+      recordEvent('delivery.saved', { contactId: ctx.conversation.contact_id, meta: { chargeId: charge.id } });
+      return `Delivery address saved for the order "${charge.concept}". Confirm it back to the customer in one short sentence and tell them it is on its way.`;
     }
     case 'handoff_to_human': {
       ctx.handedOff = true;

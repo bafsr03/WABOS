@@ -3,7 +3,7 @@ import { logger } from '../logger.js';
 import { bus } from '../events.js';
 import { many, tx } from '../db/index.js';
 import { currentBusinessId } from '../context.js';
-import { sendText } from '../wa/outbound.js';
+import { sendReply } from '../wa/outbound.js';
 import { scheduleAiReply } from '../wa/inbound.js';
 import { setConversationMode } from '../modules/store.js';
 import { mediaAbsolutePath } from '../wa/media.js';
@@ -11,7 +11,7 @@ import { extractReceipt, isExtractorAvailable } from '../ai/receipt-extractor.js
 import { decideOutcome, matchCharge } from '../modules/verification.js';
 import { enqueueJob, pokePoller } from '../jobs/queue.js';
 import {
-  getCharge, getReceipt, getReceiptDetailed, getMedia, getPaymentSettings,
+  getCharge, getReceipt, getReceiptDetailed, getMedia, getPaymentSettings, markDeliveryAsked,
   listPendingCharges, markChargePaid, setChargeStatus, setReceiptOutcome, setReceiptNotification,
   saveReceiptExtraction, isOperationNumberUsed, emitChargeUpdated,
   type Charge, type Receipt, type PaymentSettings,
@@ -59,7 +59,7 @@ export async function processReceiptJob(payload: { receiptId: number; tryCount?:
   // plausibly need to see lands in the review queue.
   if (!isExtractorAvailable()) {
     await sendToReview(receipt, ['extraction_unavailable'], openCharges[0] ?? null, settings);
-    await sendText({ conversationId: receipt.conversation_id, text: ACK_MESSAGE, fromAi: true });
+    await sendReply({ conversationId: receipt.conversation_id, text: ACK_MESSAGE, fromAi: true });
     return;
   }
 
@@ -92,9 +92,11 @@ export async function processReceiptJob(payload: { receiptId: number; tryCount?:
     amount: extraction.amount,
     tolerance: settings.amountTolerance,
     windowStart: Math.floor(Date.now() / 1000) - settings.matchWindowMinutes * 60,
+    senderName: extraction.sender_name,
   });
   const decision = decideOutcome({
     extraction, charge, settings, opNumberUsed: opUsed, hasBankMatch: Boolean(match), tryCount,
+    matchedSenderName: match?.sender_name ?? null,
   });
   logger.info({ receiptId: receipt.id, tryCount, outcome: decision.outcome, method: decision.method, reasons: decision.reasons }, 'receipt decision');
 
@@ -107,7 +109,7 @@ export async function processReceiptJob(payload: { receiptId: number; tryCount?:
   if (decision.outcome === 'recheck') {
     // The screenshot looks good but the merchant's alert hasn't arrived yet.
     // Ack once, then poll the ledger again shortly (reuses jobs.run_at).
-    if (firstPass) await sendText({ conversationId: receipt.conversation_id, text: ACK_MESSAGE, fromAi: true });
+    if (firstPass) await sendReply({ conversationId: receipt.conversation_id, text: ACK_MESSAGE, fromAi: true });
     await enqueueJob(
       'receipt.process',
       { receiptId: receipt.id, tryCount: tryCount + 1 },
@@ -121,19 +123,27 @@ export async function processReceiptJob(payload: { receiptId: number; tryCount?:
     if (!paid.ok) {
       // Operation number / notification claimed concurrently → fall back to review.
       await sendToReview(receipt, [paid.reason], charge, settings);
-      if (firstPass) await sendText({ conversationId: receipt.conversation_id, text: ACK_MESSAGE, fromAi: true });
+      if (firstPass) await sendReply({ conversationId: receipt.conversation_id, text: ACK_MESSAGE, fromAi: true });
       return;
     }
-    await sendText({
+    // Ask for the delivery address here rather than in a follow-up message: one
+    // notification, and the customer answers the question they just read. The
+    // conversation stays in 'ai' mode, so their reply runs the AI normally and
+    // it calls save_delivery_address — no extra state machine.
+    const askDelivery = settings.deliveryEnabled && !charge.delivery_address;
+    if (askDelivery) await markDeliveryAsked(charge.id);
+
+    await sendReply({
       conversationId: receipt.conversation_id,
-      text: renderTemplate(settings.confirmationTemplate, charge),
+      text: renderTemplate(settings.confirmationTemplate, charge)
+        + (askDelivery ? `\n\n${settings.deliveryPromptTemplate}` : ''),
       fromAi: true,
     });
     return;
   }
 
   await sendToReview(receipt, decision.reasons, charge, settings);
-  if (firstPass) await sendText({ conversationId: receipt.conversation_id, text: ACK_MESSAGE, fromAi: true });
+  if (firstPass) await sendReply({ conversationId: receipt.conversation_id, text: ACK_MESSAGE, fromAi: true });
 }
 
 // Rebuild the extraction shape from the stored receipt row for re-check passes.
@@ -241,9 +251,17 @@ export async function approveReceipt(receiptId: number): Promise<{ ok: boolean; 
   }
   await markChargePaid(charge.id, receipt.id);
   recordEvent('receipt.verified', { contactId: receipt.contact_id, amount: charge.amount, meta: { method: 'manual' } });
-  await sendText({
+
+  // Same delivery question as the automatic path — approving by hand from the
+  // review queue must not quietly skip collecting the address.
+  const manualSettings = await getPaymentSettings();
+  const askDelivery = manualSettings.deliveryEnabled && !charge.delivery_address;
+  if (askDelivery) await markDeliveryAsked(charge.id);
+
+  await sendReply({
     conversationId: receipt.conversation_id,
-    text: renderTemplate((await getPaymentSettings()).confirmationTemplate, charge),
+    text: renderTemplate(manualSettings.confirmationTemplate, charge)
+      + (askDelivery ? `\n\n${manualSettings.deliveryPromptTemplate}` : ''),
     fromAi: true,
   });
   return { ok: true };
@@ -261,7 +279,7 @@ export async function rejectReceipt(receiptId: number, reason?: string): Promise
   if (receipt.charge_id) {
     await setChargeStatus(receipt.charge_id, 'pending'); // back to awaiting a valid payment
   }
-  await sendText({
+  await sendReply({
     conversationId: receipt.conversation_id,
     text: 'No pudimos validar tu comprobante. Por favor verifica el pago o comunícate con nosotros 🙏',
     fromAi: true,

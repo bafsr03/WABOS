@@ -54,7 +54,7 @@ export function unwrapDocument(message: proto.IMessage | null | undefined): prot
 
 // Content-addressed storage: write the buffer under mediaDir/<year>/<month>/<sha>.<ext>
 // (deduped by sha256) and insert a media row. Returns the new media id.
-async function storeMedia(buffer: Buffer, mime: string, messageId: number, ext: string): Promise<number> {
+export async function storeMedia(buffer: Buffer, mime: string, messageId: number, ext: string): Promise<number> {
   const sha256 = createHash('sha256').update(buffer).digest('hex');
   const now = new Date();
   const relDir = path.join(String(now.getFullYear()), String(now.getMonth() + 1).padStart(2, '0'));

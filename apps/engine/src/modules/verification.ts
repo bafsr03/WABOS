@@ -169,6 +169,8 @@ export function decideOutcome(input: {
   opNumberUsed: boolean;
   hasBankMatch: boolean;
   tryCount: number;
+  /** Sender on the matched ledger notification, when there is one. */
+  matchedSenderName?: string | null;
   now?: Date;
 }): Decision {
   const { extraction, charge, settings, opNumberUsed, hasBankMatch, tryCount } = input;
@@ -182,6 +184,16 @@ export function decideOutcome(input: {
   // no point waiting on the bank for something that already looks wrong.
   const sanity = screenshotSanityReasons(extraction, charge, settings, opNumberUsed, now);
   if (sanity.length > 0) return { outcome: 'review', reasons: sanity };
+
+  // The screenshot says one person paid and the merchant's own alert names a
+  // different one. Both names have to be present and legible to call this —
+  // a missing name proves nothing and must not block a real payment. Like every
+  // other check here it goes to a human, never to an auto-reject: an abbreviated
+  // or married name is a likelier explanation than fraud.
+  if (extraction.sender_name && input.matchedSenderName &&
+      !namesMatch(extraction.sender_name, input.matchedSenderName)) {
+    return { outcome: 'review', reasons: ['sender_mismatch'] };
+  }
 
   if (settings.requireBankMatch) {
     if (hasBankMatch) return { outcome: 'auto_verified', reasons: [], method: 'bank_match' };

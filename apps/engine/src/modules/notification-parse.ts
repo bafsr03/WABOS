@@ -1,6 +1,12 @@
-// Deterministic parsers for Yape/Plin/bank confirmation emails. Regex, not AI:
+// Deterministic parsers for Yape/Plin/bank payment confirmations. Regex, not AI:
 // these are structured templates, so parsing is cheaper, faster and free of
 // token cost. Each parser returns null when the text isn't a payment it can read.
+//
+// The same parser serves both bridges: the IMAP poller feeds it an email, and
+// the WhatsApp bridge feeds it the text of a notification the owner forwarded.
+// Phone alerts are terser than emails ("Yape! Recibiste un pago de S/ 45.00 de
+// ROSA Q.") but they use the same vocabulary, which is why one set of patterns
+// covers both.
 
 export interface ParsedNotification {
   provider: 'yape' | 'plin' | 'transfer' | 'other';
@@ -58,15 +64,16 @@ function looksLikePayment(text: string): boolean {
   return /(pag|yape|plin|transfer|operaci[oó]n|constancia|recib)/.test(t) && /(s\/|pen|\$)/i.test(t);
 }
 
-export function parseNotificationEmail(input: {
-  from: string;
-  subject: string;
+export function parseNotificationText(input: {
+  /** Sender address for email, or '' for a forwarded phone alert. */
+  from?: string;
+  subject?: string;
   text: string;
 }): ParsedNotification | null {
-  const body = `${input.subject}\n${input.text}`;
+  const body = `${input.subject ?? ''}\n${input.text}`;
   if (!looksLikePayment(body)) return null;
 
-  const provider = detectProvider(input.from, body) ?? 'other';
+  const provider = detectProvider(input.from ?? '', body) ?? 'other';
   const { amount, currency } = parseAmount(body);
   if (amount === null) return null; // no readable amount → not a usable notification
 
@@ -78,3 +85,6 @@ export function parseNotificationEmail(input: {
     senderName: firstMatch(body, SENDER_PATTERNS),
   };
 }
+
+/** Back-compat alias for the IMAP poller, which always has a real sender. */
+export const parseNotificationEmail = parseNotificationText;

@@ -99,6 +99,39 @@ export async function sendText(opts: {
   });
 }
 
+/**
+ * Reply into a conversation, whichever kind it is.
+ *
+ * Test conversations have a synthetic jid and no WhatsApp socket behind them,
+ * so sendText would queue a message that can never be delivered and resolve
+ * false — the thread would simply go silent. That is exactly what made the
+ * receipt pipeline impossible to rehearse: every path in the verifier ends in a
+ * message to the customer. Here a test thread gets the reply written straight
+ * to the store instead, which is what the dashboard renders anyway.
+ *
+ * Use this for anything the verifier or a worker sends to a customer. Plain
+ * sendText stays for paths that are always real (broadcasts, the owner digest).
+ */
+export async function sendReply(opts: {
+  conversationId: number;
+  text: string;
+  fromAi?: boolean;
+  humanized?: boolean;
+}): Promise<boolean> {
+  const conversation = await getConversation(opts.conversationId);
+  if (!conversation) return false;
+  if ((conversation as { is_test?: number }).is_test === 1) {
+    await insertMessage({
+      conversationId: opts.conversationId,
+      direction: 'out',
+      text: opts.text,
+      fromAi: opts.fromAi ?? false,
+    });
+    return true;
+  }
+  return sendText(opts);
+}
+
 // Send a system message (e.g. the daily digest) from the business number to an
 // arbitrary phone — the owner's personal number. Not threaded into any
 // conversation, so it never shows up in the customer inbox. `phone` is digits

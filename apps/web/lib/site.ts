@@ -8,6 +8,28 @@ export const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL ?? 'https://wabos.co')
 
 export const SUPPORT_EMAIL = 'support@wabos.co';
 
+/**
+ * The public demo number: a real WABOS tenant (a stocked demo store) that
+ * anyone can message without signing up.
+ *
+ * This audience does not read landing pages or watch product videos — it texts
+ * a number. Letting a prospect experience the AI answering *them*, in their own
+ * WhatsApp, in about thirty seconds, is the strongest thing this site can do,
+ * so the CTA sits in the hero next to "Empezar ahora".
+ *
+ * Digits only, country code included (a Peruvian mobile is 51 + 9 digits).
+ * Unset → every demo CTA disappears rather than linking somewhere broken, so
+ * the site is safe to deploy before the demo number exists.
+ */
+const DEMO_WA_PHONE = (process.env.NEXT_PUBLIC_DEMO_WA_PHONE ?? '').replace(/\D/g, '');
+
+/** Opens the chat pre-typed, so the visitor only has to hit send. */
+const DEMO_WA_MESSAGE = 'Hola, quiero probar cómo responde el empleado IA de WABOS 👋';
+
+export const DEMO_WA_URL = DEMO_WA_PHONE
+  ? `https://wa.me/${DEMO_WA_PHONE}?text=${encodeURIComponent(DEMO_WA_MESSAGE)}`
+  : null;
+
 export const NAV_LINKS = [
   { href: '/features', label: 'Producto' },
   { href: '/pricing', label: 'Precios' },

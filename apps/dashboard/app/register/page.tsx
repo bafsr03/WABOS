@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { motion } from 'framer-motion';
 import { Mail, Lock, Store, ArrowRight } from 'lucide-react';
 import { register } from '@/lib/api';
+import { track } from '@/lib/analytics';
 import { Input, Button } from '@/components/ui/primitives';
 import SocialAuth from '@/components/SocialAuth';
 
@@ -20,8 +21,10 @@ export default function RegisterPage() {
     if (password.length < 8) { setError('La contraseña debe tener al menos 8 caracteres'); return; }
     setLoading(true);
     setError('');
+    track('register_started');
     try {
       await register(email.trim(), password, businessName.trim());
+      track('register_done');
       // New tenant → go straight to linking WhatsApp. Hard load (not router.replace)
       // so an iOS standalone PWA stays fullscreen instead of dropping into Safari.
       window.location.href = '/connect';

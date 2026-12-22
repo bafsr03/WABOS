@@ -6,11 +6,14 @@ import {
   getConversation,
   getOrCreateConversation,
   insertMessage,
+  pauseAiForOwner,
   upsertContactByJid,
+  wasSentByAiRecently,
 } from '../modules/store.js';
 import { runAiEmployee } from '../ai/employee.js';
 import { handleInboundImage, handleInboundAudio, handleInboundIntake, type IntakeOutcome } from './media.js';
 import { getIntakeSettings, isAllowedSender, isIntakeConfigured } from '../modules/cuadra-intake.js';
+import { ingestForwardedNotification, type BridgeResult } from '../modules/notification-bridge.js';
 import { sendText } from './outbound.js';
 
 const AI_DEBOUNCE_MS = 4000;
@@ -67,7 +70,38 @@ export async function handleInbound(upsert: { messages: WAMessage[]; type: strin
     });
     if (!stored) continue; // duplicate
 
-    if (fromMe) continue; // messages sent from the owner's phone never trigger the AI
+    // A fromMe message that survived insertMessage's wa_message_id de-dupe was
+    // typed by a person on the owner's phone (or another linked device) — every
+    // message WABOS sends is stored with the id Baileys returned, so our own
+    // echoes never reach this line. When the owner steps in, the AI steps out:
+    // otherwise it answers over them on the customer's next message.
+    if (fromMe) {
+      if (!(await wasSentByAiRecently(conversation.id, extracted.text))) {
+        // Cancel a reply already counting down, or the debounce would fire a
+        // last AI message on top of the owner mid-sentence.
+        const pending = pendingAi.get(conversation.id);
+        if (pending) { clearTimeout(pending); pendingAi.delete(conversation.id); }
+        if (await pauseAiForOwner(conversation.id)) {
+          logger.info({ conversationId: conversation.id }, 'owner replied from their phone — AI paused');
+        }
+      }
+      continue;
+    }
+
+    // The owner forwarding their own Yape/Plin alert to the business number is
+    // not a customer to answer — it is ground truth for the ledger. Checked
+    // before anything else so the AI never tries to sell to the owner.
+    const bridged = await ingestForwardedNotification({
+      jid, text: extracted.text, waMessageId: msg.key.id, timestamp: Number(msg.messageTimestamp) || undefined,
+    }).catch((err): BridgeResult => { logger.error({ err }, 'notification bridge failed'); return { handled: false }; });
+    if (bridged.handled) {
+      await sendText({
+        conversationId: conversation.id,
+        text: bridged.ingested ? 'Notificación registrada ✅' : 'Esa notificación ya estaba registrada.',
+        humanized: false,
+      });
+      continue;
+    }
 
     // Cuadra intake: invoice files from allow-listed senders are forwarded to
     // the accounts-payable tenant. They never reach the receipt verifier or the

@@ -17,6 +17,53 @@ const GOOGLE_JWKS = createRemoteJWKSet(new URL('https://www.googleapis.com/oauth
 const secret = new TextEncoder().encode(config.jwtSecret);
 
 export interface User { id: number; email: string }
+
+/**
+ * Where a signup came from, captured once at business creation and never
+ * updated — this is first-touch attribution, not last-touch.
+ *
+ * Every field is optional because direct traffic legitimately carries none of
+ * them. The dashboard reads UTMs off the landing URL and stashes them for the
+ * session; the engine only sanitises and stores.
+ */
+export interface Attribution {
+  utm_source?: string; utm_medium?: string; utm_campaign?: string;
+  utm_content?: string; utm_term?: string;
+  referrer?: string; landing_path?: string;
+}
+
+const ATTRIBUTION_FIELDS = [
+  'utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term', 'referrer', 'landing_path',
+] as const;
+
+/** These land in an admin table and a GROUP BY, so cap them and drop blanks. */
+const MAX_ATTRIBUTION_LEN = 200;
+function cleanAttribution(a: Attribution | undefined): Attribution {
+  const out: Attribution = {};
+  if (!a) return out;
+  for (const k of ATTRIBUTION_FIELDS) {
+    const v = a[k];
+    if (typeof v === 'string' && v.trim()) out[k] = v.trim().slice(0, MAX_ATTRIBUTION_LEN);
+  }
+  return out;
+}
+
+/**
+ * The one place a business row is created. Registration, Google's first
+ * sign-in and the workspace switcher all go through here so the column list
+ * (and the 'free' starting tier) can only drift in one file.
+ */
+async function insertBusiness(name: string, attribution?: Attribution) {
+  const attr = cleanAttribution(attribution);
+  const keys = ATTRIBUTION_FIELDS.filter((k) => attr[k] !== undefined);
+  const cols = ['name', 'plan_tier', ...keys].join(', ');
+  // $1 is the name; plan_tier is a literal so the starting tier stays visible here.
+  const values = ["$1", "'free'", ...keys.map((_, i) => `$${i + 2}`)].join(', ');
+  return (await one<{ id: number; name: string; plan_tier: string }>(
+    `INSERT INTO businesses (${cols}) VALUES (${values}) RETURNING id, name, plan_tier`,
+    [name, ...keys.map((k) => attr[k]!)],
+  ))!;
+}
 export interface BusinessLite { id: number; name: string; plan_tier: string; role: string }
 
 async function issueToken(userId: number): Promise<string> {
@@ -56,16 +103,14 @@ export async function provisionBusiness(businessId: number, name: string): Promi
   });
 }
 
-export async function registerUser(email: string, password: string, businessName: string): Promise<{ token: string; user: User; business: BusinessLite }> {
+export async function registerUser(email: string, password: string, businessName: string, attribution?: Attribution): Promise<{ token: string; user: User; business: BusinessLite }> {
   const normalized = email.trim().toLowerCase();
   if (await one('SELECT id FROM users WHERE lower(email) = $1', [normalized])) {
     throw Object.assign(new Error('Ese correo ya está registrado'), { code: 'EMAIL_TAKEN' });
   }
   const hash = await argon2.hash(password);
   const user = (await one<User>('INSERT INTO users (email, password_hash) VALUES ($1, $2) RETURNING id, email', [normalized, hash]))!;
-  const business = (await one<{ id: number; name: string; plan_tier: string }>(
-    "INSERT INTO businesses (name, plan_tier) VALUES ($1, 'free') RETURNING id, name, plan_tier", [businessName],
-  ))!;
+  const business = await insertBusiness(businessName, attribution);
   await none('INSERT INTO memberships (user_id, business_id, role) VALUES ($1, $2, $3)', [user.id, business.id, 'owner']);
   await provisionBusiness(business.id, businessName);
   return { token: await issueToken(user.id), user, business: { ...business, role: 'owner' } };
@@ -74,9 +119,7 @@ export async function registerUser(email: string, password: string, businessName
 // Create a new workspace owned by an existing user (the switcher's "+ Nuevo
 // espacio"). Same business+membership+provision as registration, minus the user.
 export async function createBusinessForUser(userId: number, name: string): Promise<BusinessLite> {
-  const business = (await one<{ id: number; name: string; plan_tier: string }>(
-    "INSERT INTO businesses (name, plan_tier) VALUES ($1, 'free') RETURNING id, name, plan_tier", [name],
-  ))!;
+  const business = await insertBusiness(name);
   await none('INSERT INTO memberships (user_id, business_id, role) VALUES ($1, $2, $3)', [userId, business.id, 'owner']);
   await provisionBusiness(business.id, name);
   return { ...business, role: 'owner' };
@@ -106,7 +149,7 @@ export async function changePassword(userId: number, current: string, next: stri
 // Verify a Google ID token, then log the user in (or create the account +
 // business on first sign-in, same as registerUser). The email is the identity —
 // a Google user with the same email as a password account signs into it.
-export async function loginWithGoogle(credential: string): Promise<{ token: string; user: User; business?: BusinessLite }> {
+export async function loginWithGoogle(credential: string, attribution?: Attribution): Promise<{ token: string; user: User; business?: BusinessLite }> {
   if (!config.googleClientId) {
     throw Object.assign(new Error('El inicio con Google no está configurado'), { code: 'GOOGLE_NOT_CONFIGURED' });
   }
@@ -133,9 +176,7 @@ export async function loginWithGoogle(credential: string): Promise<{ token: stri
   const hash = await argon2.hash(randomUUID());
   const user = (await one<User>('INSERT INTO users (email, password_hash) VALUES ($1, $2) RETURNING id, email', [email, hash]))!;
   const businessName = String(payload.name ?? email.split('@')[0]);
-  const business = (await one<{ id: number; name: string; plan_tier: string }>(
-    "INSERT INTO businesses (name, plan_tier) VALUES ($1, 'free') RETURNING id, name, plan_tier", [businessName],
-  ))!;
+  const business = await insertBusiness(businessName, attribution);
   await none('INSERT INTO memberships (user_id, business_id, role) VALUES ($1, $2, $3)', [user.id, business.id, 'owner']);
   await provisionBusiness(business.id, businessName);
   return { token: await issueToken(user.id), user, business: { ...business, role: 'owner' } };

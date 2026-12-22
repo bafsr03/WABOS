@@ -41,6 +41,55 @@ describe('register + login', () => {
     token = body.token;
   });
 
+  it('stores first-touch attribution on the business it creates', async () => {
+    const res = await app.inject({
+      method: 'POST', url: '/api/auth/register',
+      payload: {
+        email: 'atribuido@tienda.pe', password: 'supersecret', business_name: 'Tienda Atribuida',
+        attribution: {
+          utm_source: 'instagram', utm_medium: 'bio', utm_campaign: 'smokeshops',
+          referrer: 'https://instagram.com/', landing_path: '/',
+        },
+      },
+    });
+    expect(res.statusCode).toBe(201);
+    const row = await db.one<{ utm_source: string; utm_medium: string; utm_campaign: string; referrer: string; landing_path: string }>(
+      'SELECT utm_source, utm_medium, utm_campaign, referrer, landing_path FROM businesses WHERE id = $1',
+      [res.json().business.id],
+    );
+    expect(row).toMatchObject({
+      utm_source: 'instagram', utm_medium: 'bio', utm_campaign: 'smokeshops',
+      referrer: 'https://instagram.com/', landing_path: '/',
+    });
+  });
+
+  it('registers fine with no attribution at all (direct traffic)', async () => {
+    const res = await app.inject({
+      method: 'POST', url: '/api/auth/register',
+      payload: { email: 'directo@tienda.pe', password: 'supersecret', business_name: 'Tienda Directa' },
+    });
+    expect(res.statusCode).toBe(201);
+    const row = await db.one<{ utm_source: string | null }>(
+      'SELECT utm_source FROM businesses WHERE id = $1', [res.json().business.id]);
+    expect(row?.utm_source).toBeNull();
+  });
+
+  // Attribution is advisory telemetry: a malformed blob must cost us a signup
+  // never, so the route drops it rather than 400-ing the registration.
+  it('ignores a malformed attribution blob instead of failing the signup', async () => {
+    const res = await app.inject({
+      method: 'POST', url: '/api/auth/register',
+      payload: {
+        email: 'basura@tienda.pe', password: 'supersecret', business_name: 'Tienda Basura',
+        attribution: { utm_source: { nope: true }, utm_medium: 12345 },
+      },
+    });
+    expect(res.statusCode).toBe(201);
+    const row = await db.one<{ utm_source: string | null }>(
+      'SELECT utm_source FROM businesses WHERE id = $1', [res.json().business.id]);
+    expect(row?.utm_source).toBeNull();
+  });
+
   it('rejects a duplicate email', async () => {
     const res = await app.inject({
       method: 'POST', url: '/api/auth/register',

@@ -10,6 +10,7 @@ import KeyboardGuard from '@/components/KeyboardGuard';
 import { ThemeProvider } from '@/components/ThemeProvider';
 import { ThemeScript } from '@/components/ThemeScript';
 import { ViewportScript } from '@/components/ViewportScript';
+import { SessionBootstrap } from '@/components/SessionBootstrap';
 
 const inter = Inter({
   subsets: ['latin'],
@@ -33,6 +34,11 @@ export const metadata: Metadata = {
     // Content now bleeds under the status bar and the home indicator, so Shell
     // pads itself with env(safe-area-inset-top) and the nav bar with
     // env(safe-area-inset-bottom). See Shell.tsx.
+    // NOTE: iOS bakes this value into the home-screen web clip when the icon is
+    // added and never re-reads it. Icons added before 2026-08-11 are still in
+    // the old opaque-status-bar mode and cannot be migrated from here — the
+    // owner has to delete and re-add the app. .app-viewport is built to survive
+    // that mode rather than assume nobody is in it.
     statusBarStyle: 'black-translucent',
   },
   icons: {
@@ -74,6 +80,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             <ConfirmProvider>{children}</ConfirmProvider>
           </Toaster>
         </ThemeProvider>
+        <SessionBootstrap />
         <ServiceWorkerRegister />
         <NativeBridge />
         <OrientationLock />

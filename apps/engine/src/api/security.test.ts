@@ -151,3 +151,16 @@ describe('anonymous body size', () => {
     expect(res.statusCode).toBe(413);
   });
 });
+
+describe('500 responses', () => {
+  it('hide database, system and library errors but keep our own messages', async () => {
+    const { publicErrorMessage } = await import('./server.js');
+    const pg = Object.assign(new Error('duplicate key value violates unique constraint "users_email_key"'), { severity: 'ERROR', routine: '_bt_check_unique' });
+    expect(publicErrorMessage(pg)).toBe('Error interno');
+    const sys = Object.assign(new Error("ENOENT: no such file or directory, open '/data/media/ab/cd.jpg'"), { syscall: 'open', errno: -2 });
+    expect(publicErrorMessage(sys)).toBe('Error interno');
+    expect(publicErrorMessage(new Error('connect ECONNREFUSED 172.18.0.3:4001'))).toBe('Error interno');
+    expect(publicErrorMessage(new TypeError("Cannot read properties of undefined (reading 'id')"))).toBe('Error interno');
+    expect(publicErrorMessage(new Error('La IA no está configurada'))).toBe('La IA no está configurada');
+  });
+});

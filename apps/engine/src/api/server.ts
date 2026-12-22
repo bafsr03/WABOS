@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import Fastify from 'fastify';
 import cors from '@fastify/cors';
 import websocket from '@fastify/websocket';
@@ -81,6 +82,24 @@ import fs from 'node:fs';
    that is what keeps an unauthenticated endpoint from becoming an open relay.
 --------------------------------------------------------------------------- */
 const CONTACT_TO = 'support@wabos.co';
+
+/**
+ * What a 500 may tell the client. Our own thrown messages are written for the
+ * owner and stay; anything from underneath — Postgres (SQL, constraint and
+ * column names), Node system calls (file paths, internal host:port), HTTP
+ * clients such as the Anthropic SDK — is logged with a ref and replaced.
+ */
+export function publicErrorMessage(err: unknown): string {
+  const e = err as any;
+  if (!(err instanceof Error)) return 'Error interno';
+  const fromBelow = typeof e.routine === 'string' || typeof e.severity === 'string' // pg
+    || typeof e.syscall === 'string' || typeof e.errno === 'number'               // node system error
+    || e.headers !== undefined || typeof e.status === 'number'                     // HTTP client errors
+    || err.name !== 'Error';                                                       // TypeError, ZodError, SDK classes…
+  if (fromBelow) return 'Error interno';
+  if (/(\/[\w.-]+){2,}|\b\d{1,3}(\.\d{1,3}){3}(:\d+)?\b|\b(SELECT|INSERT|UPDATE|DELETE)\b/.test(err.message)) return 'Error interno';
+  return err.message.slice(0, 300);
+}
 
 /** The dashboard's «Generar» button makes 32 hex characters. */
 const MIN_WEBHOOK_SECRET = 24;
@@ -283,11 +302,13 @@ ${body.telefono ? `<tr><td><b>Teléfono</b></td><td>${esc(body.telefono)}</td></
   // headers can be forged by a client that reaches the engine directly, the
   // per-account counter cannot. Login and webhooks count FAILURES only.
   const limits = {
-    loginIp: new RateLimiter(30, 15 * 60_000),
+    // Per-IP limits are loose on purpose: Peruvian mobile carriers put many
+    // subscribers behind one CGNAT address. The per-account limits are tight.
+    loginIp: new RateLimiter(60, 15 * 60_000),
     loginEmail: new RateLimiter(10, 15 * 60_000),
-    register: new RateLimiter(10, 60 * 60_000),
-    google: new RateLimiter(30, 15 * 60_000),
-    forgotIp: new RateLimiter(10, 60 * 60_000),
+    register: new RateLimiter(30, 60 * 60_000),
+    google: new RateLimiter(60, 15 * 60_000),
+    forgotIp: new RateLimiter(30, 60 * 60_000),
     forgotEmail: new RateLimiter(3, 60 * 60_000),
     reset: new RateLimiter(20, 15 * 60_000),
     changePassword: new RateLimiter(10, 15 * 60_000),
@@ -1767,12 +1788,9 @@ ${body.telefono ? `<tr><td><b>Teléfono</b></td><td>${esc(body.telefono)}</td></
     if (status >= 400 && status < 500) {
       return reply.code(status).send({ error: (err as Error).message });
     }
-    logger.error({ err }, 'API error');
-    // Database errors carry SQL fragments, constraint and column names: log
-    // them, never send them. Other messages are ours and safe to show.
-    const isDbError = typeof (err as any).routine === 'string' || typeof (err as any).severity === 'string';
-    const message = err instanceof Error && !isDbError ? err.message : 'Error interno';
-    return reply.code(500).send({ error: message });
+    const ref = randomUUID().slice(0, 8);
+    logger.error({ err, ref }, 'API error');
+    return reply.code(500).send({ error: publicErrorMessage(err), ref });
   });
 
   return app;

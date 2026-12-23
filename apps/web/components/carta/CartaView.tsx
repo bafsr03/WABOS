@@ -185,9 +185,9 @@ export default function CartaView({ carta, logo, now, imageHost }: { carta: Cart
 
 /** Resized by Next when it comes from our bucket; anything else is shown as it is. */
 function Photo({ src, host, sizes, priority, alt = '' }: { src: string; host: string; sizes: string; priority?: boolean; alt?: string }) {
-  const ours = host !== '' && src.startsWith(`https://${host}/`);
-  return <Image src={src} alt={alt} fill sizes={sizes} priority={priority} unoptimized={!ours} className="object-cover" />;
+  return <Image src={src} alt={alt} fill sizes={sizes} priority={priority} unoptimized={!isOurs(src, host)} className="object-cover" />;
 }
+const isOurs = (src: string, host: string) => host !== '' && src.startsWith(`https://${host}/`);
 
 function MapLink({ address }: { address: string }) {
   return (
@@ -316,6 +316,13 @@ function Ticker({ text, moving }: { text: string; moving: boolean }) {
 function Banner({ carta, host }: { carta: Carta; host: string }) {
   if (!carta.promoTitle && !carta.promoText && !carta.cover) return null;
   const words = !!(carta.promoTitle || carta.promoText);
+  // A photo without words is usually a finished flyer: show it whole, not cropped.
+  if (carta.cover && !words) {
+    return (
+      <Image src={carta.cover} alt="Promoción" width={1600} height={900} priority unoptimized={!isOurs(carta.cover, host)}
+        sizes="(min-width: 1024px) 1024px, 100vw" className="mx-auto mt-5 h-auto max-h-[85svh] w-auto max-w-full rounded-3xl" />
+    );
+  }
   return (
     <div className={`carta-banner relative mt-5 flex overflow-hidden rounded-3xl ${carta.cover ? 'min-h-52 items-end sm:min-h-72' : ''}`} data-photo={carta.cover ? '' : undefined}>
       {carta.cover && <Photo src={carta.cover} host={host} sizes="(min-width: 1024px) 1024px, 100vw" priority />}

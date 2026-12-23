@@ -13,6 +13,8 @@ export interface CartaForm {
 
 export interface Carta extends CartaForm {
   url: string; qr: string; preview_token: string; default_phone: string;
+  /** Saves on its own when picked, so it isn't part of the form. */
+  promo_photo: string | null; canUpload: boolean;
   /** Edited in Ajustes → Marca; here only to show it. */
   brand: { name: string; tagline: string; logo: string | null; color: string; accent: string | null; address: string };
 }

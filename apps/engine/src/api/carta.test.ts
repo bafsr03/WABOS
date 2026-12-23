@@ -141,6 +141,26 @@ describe('publishing', () => {
     expect((await call('GET', '/api/brand', B.h)).json()).toMatchObject({ badge: '', logo: null });
     expect((await call('PUT', '/api/brand/logo', A.h, { logo: 'data:image/svg+xml;base64,AAAA' })).statusCode).toBe(400);
   });
+
+  it('uses a background photo as soon as it is uploaded, and never points at a missing one', async () => {
+    const { setBrandImage } = await import('../modules/brand.js');
+    const { runWithBusiness } = await import('../context.js');
+    const set = (slot: 'cover' | 'background', url: string | null) => runWithBusiness(A.id, () => setBrandImage(slot, url));
+    const page = async () => (await call('GET', '/api/public/carta/don-broaster')).json();
+
+    await set('background', 'https://img.example/fondo.jpg');
+    expect(await page()).toMatchObject({ background: 'foto', backgroundPhoto: 'https://img.example/fondo.jpg', cover: null });
+    expect((await call('PUT', '/api/brand/photo/background', A.h, { image: null })).statusCode).toBe(200);
+    expect(await page()).toMatchObject({ background: 'liso', backgroundPhoto: null });
+
+    // The promotion's photo is a different thing: it leaves the background alone.
+    await call('PUT', '/api/brand', A.h, brandBody());
+    await set('cover', 'https://img.example/promo.jpg');
+    expect(await page()).toMatchObject({ background: 'cuadros', cover: 'https://img.example/promo.jpg' });
+    expect((await call('GET', '/api/carta', A.h)).json().promo_photo).toBe('https://img.example/promo.jpg');
+    expect((await call('GET', '/api/brand', A.h)).json().texts).toEqual({ notice: '', promo_title: 'Chaufa gratis', promo_text: '' });
+    await set('cover', null);
+  });
 });
 
 describe('product options', () => {

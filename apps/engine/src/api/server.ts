@@ -70,7 +70,7 @@ import {
 import { getKardex, getRestockInsights, setMinStock } from '../modules/kardex.js';
 import { suggestSku, findSkuOwner, type SkuProduct } from '../modules/sku.js';
 import {
-  CARTA_FEATURE, CartaError, cartaInput, cartaProductInput, getCarta, getPublicCarta, getPublicCartaLogo, requireCarta,
+  CARTA_FEATURE, CartaError, cartaInput, cartaTexts, cartaProductInput, getCarta, getPublicCarta, getPublicCartaLogo, requireCarta,
   saveCarta, saveCartaProduct,
 } from '../modules/carta.js';
 import { LOGO_RE, brandInput, getBrand, saveBrand, setBrandImage } from '../modules/brand.js';
@@ -1543,7 +1543,7 @@ ${body.telefono ? `<tr><td><b>Teléfono</b></td><td>${esc(body.telefono)}</td></
   });
 
   // ---- marca: one place for the logo, the colours and the details (Ajustes → Marca) ----
-  const brandView = async () => ({ ...(await getBrand()), canUpload: isStorageConfigured(), carta: await isFeatureEnabled(CARTA_FEATURE) });
+  const brandView = async () => ({ ...(await getBrand()), canUpload: isStorageConfigured(), carta: await isFeatureEnabled(CARTA_FEATURE), texts: await cartaTexts() });
   app.get('/api/brand', brandView);
   app.put('/api/brand', async (req) => { await saveBrand(brandInput.parse(req.body ?? {})); return brandView(); });
   app.put('/api/brand/logo', async (req) => {

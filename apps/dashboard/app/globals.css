@@ -176,6 +176,15 @@
 @media (min-width: 64rem) {
   :root { --nav-inset: 0px; --nav-tab: 0px; --nav-h: 0px; --nav-clearance: 0px; }
 }
+/* While a form has unsaved changes, its save row (SaveBar, in #shell-dock) takes
+   the place of the floating bar: one thing at the bottom of the phone, and
+   nothing lying over the form. The page then only needs breathing room.
+   SaveBar sets data-docked itself: `:has(#shell-dock:not(:empty))` works in
+   Chrome, but iOS doesn't re-evaluate it when the dock fills up. */
+@media (max-width: 63.99rem) {
+  [data-shell][data-docked] { --nav-clearance: 0.5rem; }
+  [data-shell][data-docked] :is([data-nav-bar], [data-install-prompt]) { display: none; }
+}
 
 /* ---------------------------------------------------------------------------
    Base

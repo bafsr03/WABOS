@@ -247,6 +247,8 @@ export default function Shell({ children, fill = false }: { children: React.Reac
             last card. PageBody fills the height with min-h-full, which needs no
             flex parent, and this padding is what keeps "full" clear of the bar. */}
         <main className={cn('aurora min-h-0 flex-1 overflow-y-auto overscroll-contain', !fill && 'pb-[var(--nav-clearance)]')}>{children}</main>
+        {/* SaveBar renders in here: a row of its own under the page. */}
+        <div id="shell-dock" />
       </div>
 
       {/* Not on /connect: the QR is the one thing that screen is for. */}

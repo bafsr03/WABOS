@@ -10,11 +10,12 @@ import { Button, EmptyState, Field, Input, SectionCard, Segmented, Spinner } fro
 import SaveBar from '@/components/ui/SaveBar';
 import { isValidRuc } from '@/components/documents/types';
 import type { Toast } from '@/components/carta/types';
+import BackgroundPicker from './BackgroundPicker';
 import BrandPreview, { displayFont } from './BrandPreview';
 import ImageSlot from './ImageSlot';
 import { logoColors, logoDataUrl, photoJpeg, similar } from './images';
 import { look } from './look';
-import { toBrandForm, type Background, type Brand, type BrandForm } from './types';
+import { toBrandForm, type Brand, type BrandForm } from './types';
 
 // Ajustes → Marca: the only place where a store edits how it presents itself.
 // The carta digital and the nota de venta both read from here.
@@ -32,9 +33,6 @@ const STYLES: { name: string; desc: string; set: Style }[] = [
   { name: 'Fresca', desc: 'Limpia y moderna', set: { theme: 'light', font: 'moderna', background: 'puntos', layout: 'cuadricula' } },
   { name: 'Salón', desc: 'Elegante, para sentarse', set: { theme: 'light', font: 'elegante', background: 'liso', layout: 'lista' } },
   { name: 'Noche', desc: 'Oscura, con carácter', set: { theme: 'dark', font: 'audaz', background: 'diagonal', layout: 'fotos' } },
-];
-const BACKGROUNDS: { id: Background; label: string }[] = [
-  { id: 'liso', label: 'Liso' }, { id: 'cuadros', label: 'Mantel' }, { id: 'puntos', label: 'Puntos' }, { id: 'diagonal', label: 'Rayas' }, { id: 'foto', label: 'Tu foto' },
 ];
 
 export default function BrandTab({ toast }: { toast: Toast }) {
@@ -78,12 +76,14 @@ export default function BrandTab({ toast }: { toast: Toast }) {
     } finally { setSaving(false); }
   }
 
-  const savePhoto = (slot: 'cover' | 'background') => async (file: File | null) => {
+  async function saveBackground(file: File | null) {
     const image = file ? { contentType: 'image/jpeg', data: await photoJpeg(file) } : null;
-    const { url } = await api<{ url: string | null }>(`/api/brand/photo/${slot}`, { method: 'PUT', body: JSON.stringify({ image }) });
-    setBrand((b) => b && { ...b, [slot === 'cover' ? 'cover_url' : 'background_url']: url });
-  };
-  const uploadHint = (text: string) => (brand.canUpload ? text : 'La subida de fotos no está configurada.');
+    const { url } = await api<{ url: string | null }>('/api/brand/photo/background', { method: 'PUT', body: JSON.stringify({ image }) });
+    // The engine selects the photo with it (or lets go of it), so there is nothing left to save.
+    const background = url ? 'foto' : 'liso';
+    setBrand((b) => b && { ...b, background_url: url, background });
+    set({ background });
+  }
 
   return (
     <div className="space-y-5 fade-up">
@@ -118,7 +118,9 @@ export default function BrandTab({ toast }: { toast: Toast }) {
       {brand.carta ? (
         <SectionCard title="Estilo de tu carta digital">
           <div className="grid gap-6 md:grid-cols-[1fr_13.5rem]">
-            <div className="md:order-2"><div className="md:sticky md:top-4"><BrandPreview form={form} brand={brand} /></div></div>
+            <div className="md:order-2"><div className="md:sticky md:top-4"><BrandPreview form={form} brand={brand} />
+              <p className="mt-2 text-center text-xs text-muted">El aviso y la promoción se editan en <Link href="/carta" className="font-medium text-brand hover:underline">Carta digital</Link>.</p>
+            </div></div>
             <div className="min-w-0 space-y-6">
               <div>
                 <p className="mb-2 text-sm font-medium text-fg">Elige un estilo</p>
@@ -128,23 +130,25 @@ export default function BrandTab({ toast }: { toast: Toast }) {
                     const l = look({ ...form, ...s.set });
                     return (
                       <button key={s.name} type="button" aria-pressed={on} onClick={() => set(s.set)}
-                        className={cn('overflow-hidden rounded-xl border text-left transition', on ? 'border-brand ring-2 ring-brand/30' : 'border-border hover:border-border-strong')}>
-                        <span className="grid h-16 place-items-center" style={{ background: l.bg, backgroundImage: l.pattern?.image, backgroundSize: l.pattern?.size }}>
+                        className={cn('flex flex-col overflow-hidden rounded-xl border text-left transition', on ? 'border-brand ring-2 ring-brand/30' : 'border-border hover:border-border-strong')}>
+                        <span className="grid h-16 w-full shrink-0 place-items-center" style={{ background: l.bg, backgroundImage: l.pattern?.image, backgroundSize: l.pattern?.size }}>
                           <span className="text-xl" style={{ ...displayFont(s.set.font), color: l.brandText }}>{s.name}</span>
                         </span>
-                        <span className="block border-t border-border px-3 py-2 text-xs text-muted">{s.desc}</span>
+                        <span className="w-full border-t border-border px-3 py-2 text-xs text-muted">{s.desc}</span>
                       </button>
                     );
                   })}
                 </div>
               </div>
 
+              <BackgroundPicker form={form} photo={brand.background_url} canUpload={brand.canUpload} toast={toast}
+                onPick={(background) => set({ background })} save={saveBackground} />
+
               <details className="group">
                 <summary className="flex cursor-pointer list-none items-center justify-between rounded-xl bg-surface-2 px-3.5 py-2.5 text-sm font-medium text-fg [&::-webkit-details-marker]:hidden">
                   Ajustar los detalles <ChevronDown size={16} className="text-subtle transition group-open:rotate-180" />
                 </summary>
                 <div className="mt-4 space-y-5">
-                  <Choice label="Fondo" value={form.background} onChange={(background) => set({ background })} options={BACKGROUNDS} />
                   <Choice label="Tono" value={form.theme} onChange={(theme) => set({ theme })} options={[{ id: 'light', label: 'Claro' }, { id: 'dark', label: 'Oscuro' }]} />
                   <Choice label="Letra de los títulos" value={form.font} onChange={(font) => set({ font })} options={[{ id: 'moderna', label: 'Moderna' }, { id: 'audaz', label: 'Audaz' }, { id: 'elegante', label: 'Elegante' }]} />
                   <Choice label="Productos" value={form.layout} onChange={(layout) => set({ layout })} options={[{ id: 'fotos', label: 'Fotos grandes' }, { id: 'cuadricula', label: 'Cuadrícula' }, { id: 'lista', label: 'Lista' }]} />
@@ -158,13 +162,6 @@ export default function BrandTab({ toast }: { toast: Toast }) {
                   </div>
                 </div>
               </details>
-
-              <div className="grid gap-4 sm:grid-cols-2">
-                <ImageSlot label="Portada" hint={uploadHint('Foto horizontal, detrás de tu promoción.')} src={brand.cover_url} fit="object-cover" disabled={!brand.canUpload} toast={toast} save={savePhoto('cover')} />
-                {form.background === 'foto' && (
-                  <ImageSlot label="Foto de fondo" hint={uploadHint('Se ve suave, para que todo se lea.')} src={brand.background_url} fit="object-cover" disabled={!brand.canUpload} toast={toast} save={savePhoto('background')} />
-                )}
-              </div>
             </div>
           </div>
         </SectionCard>

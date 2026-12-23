@@ -55,6 +55,7 @@ export async function saveBrand(b: BrandInput): Promise<Brand> {
 }
 
 export const LOGO_RE = /^data:(image\/(?:png|jpeg|webp));base64,([A-Za-z0-9+/=]+)$/;
+// `cover` is the photo of the promotion: it is content, so the carta page edits it, not Marca.
 const IMAGE_COLUMN = { logo: 'logo', cover: 'cover_url', background: 'background_url' } as const;
 export type BrandImage = keyof typeof IMAGE_COLUMN;
 
@@ -65,4 +66,10 @@ export async function setBrandImage(slot: BrandImage, value: string | null): Pro
     `INSERT INTO document_profiles (business_id, ${column}) VALUES ($1, $2)
      ON CONFLICT (business_id) DO UPDATE SET ${column} = EXCLUDED.${column}, updated_at = extract(epoch from now())::bigint`,
     [currentBusinessId(), value]);
+  // Uploading a background is choosing it; removing it can't leave the choice pointing at nothing.
+  if (slot === 'background') {
+    await none(
+      `UPDATE document_profiles SET background = CASE WHEN $2 THEN 'foto' WHEN background = 'foto' THEN 'liso' ELSE background END
+        WHERE business_id = $1`, [currentBusinessId(), value !== null]);
+  }
 }

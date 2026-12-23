@@ -123,9 +123,16 @@ export async function getCarta() {
     ...row,
     url: cartaUrl(row.slug),
     default_phone: await getSetting('account_phone', ''),
+    promo_photo: brand.cover_url,
     // For the summary only: it is edited in Ajustes → Marca.
     brand: { name: brand.trade_name, tagline: brand.tagline, logo: brand.logo, color: brand.color, accent: brand.accent, address: brand.address },
   };
+}
+
+/** What the preview in Ajustes → Marca shows. Doesn't create the carta: looking at the brand isn't starting one. */
+export async function cartaTexts() {
+  const row = await loadRow();
+  return { notice: row?.notice ?? '', promo_title: row?.promo_title ?? '', promo_text: row?.promo_text ?? '' };
 }
 
 export async function requireCarta(): Promise<void> {

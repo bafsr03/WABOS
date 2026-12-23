@@ -9,6 +9,8 @@ import { Badge, Button, Card, EmptyState, Field, Input, PageBody, PageHeader, Se
 import { useConfirm } from '@/components/ui/Modal';
 import { useToast } from '@/components/ui/Toast';
 import SaveBar from '@/components/ui/SaveBar';
+import ImageSlot from '@/components/brand/ImageSlot';
+import { photoJpeg } from '@/components/brand/images';
 import CartaProducts from '@/components/carta/CartaProducts';
 import HoursEditor from '@/components/carta/HoursEditor';
 import { toForm, type Carta, type CartaForm } from '@/components/carta/types';
@@ -136,6 +138,13 @@ export default function CartaPage() {
                   <div className="space-y-4">
                     <Field label="Título"><Input value={form.promo_title} maxLength={80} onChange={(e) => set({ promo_title: e.target.value })} placeholder="Ej. ¡Chaufa gratis hasta agotar stock!" /></Field>
                     <Field label="Detalle"><Input value={form.promo_text} maxLength={200} onChange={(e) => set({ promo_text: e.target.value })} placeholder="Ej. En todos los combos, de lunes a jueves." /></Field>
+                    <ImageSlot label="Foto de la promoción" fit="object-cover" src={carta.promo_photo} disabled={!carta.canUpload} toast={toast}
+                      hint={!carta.canUpload ? 'La subida de fotos no está configurada.' : form.promo_title || form.promo_text ? 'Opcional. Va detrás del texto; mejor horizontal.' : 'Opcional. Sin título ni detalle, tu foto o flyer se ve completo.'}
+                      save={async (file) => {
+                        const image = file ? { contentType: 'image/jpeg', data: await photoJpeg(file) } : null;
+                        const { url } = await api<{ url: string | null }>('/api/brand/photo/cover', { method: 'PUT', body: JSON.stringify({ image }) });
+                        setCarta((c) => c && { ...c, promo_photo: url });
+                      }} />
                   </div>
                 </SectionCard>
                 <SectionCard title="Enlace">

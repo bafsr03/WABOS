@@ -25,7 +25,8 @@ const rows: [string, () => string][] = [
   ['screen.height', () => String(window.screen.height)],
   ['screen − inner', () => String(window.screen.height - window.innerHeight)],
   ['visualViewport', () => (window.visualViewport ? `${Math.round(window.visualViewport.height)}` : 'n/a')],
-  // THE row. innerHeight is the web view; svh is what CSS thinks the viewport
+  // THE row (except iOS 26 installed, where both are short: see ViewportScript).
+  // innerHeight is the web view; svh is what CSS thinks the viewport
   // is. A positive number here means CSS is longer than the screen by that many
   // px — an iOS web clip with a non-translucent status bar reports the status
   // bar height (44/47/59) and hangs the nav bar off the bottom edge. The fix is

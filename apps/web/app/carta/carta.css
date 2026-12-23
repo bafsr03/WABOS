@@ -1,16 +1,34 @@
-/* Carta digital: the store's page, so its colours come from the store. --c-brand
-   and friends are set inline by the page; the neutrals below follow the theme. */
+/* Carta digital: the store's page, so its colours come from the store. All the
+   --c-* are set inline by the page (look() in lib/carta.ts). */
 .carta {
-  --c-bg: #faf8f5; --c-fg: #1f1a17; --c-muted: #6b625c; --c-line: #e9e3dc;
-  min-height: 100vh; min-height: 100svh;
-  background: var(--c-bg); color: var(--c-fg);
+  min-height: 100vh; min-height: 100svh; position: relative; isolation: isolate;
+  background-color: var(--c-bg); color: var(--c-fg);
 }
-.carta[data-theme='dark'] { --c-bg: #131211; --c-fg: #f6f1ec; --c-muted: #aba29b; --c-line: #35312e; color-scheme: dark; }
+.carta[data-theme='dark'] { color-scheme: dark; }
+/* A fixed layer, not background-attachment: iOS ignores that one. */
+.carta-backdrop { position: fixed; inset: 0; z-index: -1; background-image: var(--c-pattern); background-size: var(--c-pattern-size); }
+.carta-backdrop::after { content: ''; position: absolute; inset: 0; }
+.carta-backdrop[data-photo]::after { background: color-mix(in srgb, var(--c-bg) 84%, transparent); }
+
+/* The strip on top. Two copies side by side, moved by exactly one of them. */
+.carta-ticker { overflow: hidden; background: var(--c-brand); color: var(--c-on-brand); }
+.carta-ticker-track { display: flex; width: max-content; animation: carta-ticker var(--ticker, 24s) linear infinite; }
+.carta-ticker:is(:hover, :active) .carta-ticker-track { animation-play-state: paused; }
+@keyframes carta-ticker { to { transform: translateX(-50%); } }
+@media (prefers-reduced-motion: reduce) {
+  .carta-ticker-track { animation: none; width: auto; justify-content: center; }
+  .carta-ticker-track > [aria-hidden] { display: none; }
+}
+
+.carta-banner { background: linear-gradient(112deg, var(--c-brand) 30%, var(--c-brand-end)); color: var(--c-on-brand); }
+.carta-banner[data-photo] { background: #140f0e; color: #fff; }
+.carta-heading { border-bottom: 2px solid color-mix(in srgb, var(--c-brand) 28%, transparent) !important; color: var(--c-brand-text); }
+.carta-price { background: color-mix(in srgb, var(--c-brand) 9%, var(--c-surface)); color: var(--c-brand-text); }
 /* globals.css sets border-color on every element outside any layer, which beats
    Tailwind's border utilities. So border colours are decided here. */
 .carta * { border-color: var(--c-line); }
 .carta [aria-checked='true'] { border-color: var(--c-brand-text); background: color-mix(in oklab, var(--c-brand) 10%, transparent); }
-.carta .carta-logo { border-color: var(--c-bg); }
+.carta .carta-logo { border-color: var(--c-accent); }
 .carta h1, .carta h2, .carta h3 { font-family: var(--c-display); }
 .carta[data-font='audaz'] :is(h1, h2) { font-weight: 400; letter-spacing: 0.01em; text-transform: uppercase; }
 .carta[data-font='audaz'] h3 { font-family: var(--font-sans); letter-spacing: -0.01em; }

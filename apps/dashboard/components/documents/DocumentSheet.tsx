@@ -1,15 +1,15 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
 import { AnimatePresence, motion } from 'framer-motion';
-import { ArrowLeft, ChevronDown, Download, FileText, Loader2, Lock, Pencil, Share2, Store } from 'lucide-react';
+import { ArrowLeft, ChevronRight, Download, FileText, Loader2, Lock, Pencil, Share2, Store } from 'lucide-react';
 import Portal from '@/components/ui/Portal';
 import { api } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { Button, Field, Input, Select, Textarea } from '@/components/ui/primitives';
 import { money, useIsDesktop, type PayMethod } from '@/components/pos/types';
 import { fmtQty, methodOf, type HistorySale } from '@/components/sales/types';
-import ProfileFields from './ProfileFields';
 import { renderDocument, documentDate } from './render';
 import { canvasToBlob, canvasToPdf, canShareFiles, shareOrDownload } from './export';
 import {
@@ -19,7 +19,8 @@ import {
 
 // The comprobante of a sale, opened from its receipt in the history:
 //   1. Datos — type (nota de venta; boleta/factura wait for SUNAT), the
-//      customer, how each line reads, a note, and the shop's logo and details.
+//      customer, how each line reads and a note. The shop's logo and details
+//      come from Ajustes → Marca, one tap away.
 //   2. Vista previa — the document as it will be sent, with Imagen and PDF:
 //      the share sheet on a phone (WhatsApp), a download on a computer.
 // An existing document opens straight on the preview.
@@ -39,9 +40,6 @@ export default function DocumentSheet({ sale, methods, onClose, onSaved, toast }
   const [loadError, setLoadError] = useState('');
   const [doc, setDoc] = useState<SaleDocument | null>(null);
   const [profile, setProfile] = useState<DocumentProfile | null>(null);
-  const [profileDirty, setProfileDirty] = useState(false);
-  const [logoDirty, setLogoDirty] = useState(false);
-  const [profileOpen, setProfileOpen] = useState(false);
   const [custType, setCustType] = useState<CustomerDocType>('');
   const [custNumber, setCustNumber] = useState('');
   const [custName, setCustName] = useState('');
@@ -75,14 +73,12 @@ export default function DocumentSheet({ sale, methods, onClose, onSaved, toast }
     if (!sale) return;
     let live = true;
     setStep('loading'); setError(''); setLoadError(''); setFiles(null); setDoc(null);
-    setProfileDirty(false); setLogoDirty(false);
     Promise.all([
       api<{ document: SaleDocument | null; draft: SaleDocumentDraft | null }>(`/api/sales/${sale.id}/document`),
       api<DocumentProfile>('/api/documents/profile'),
     ]).then(([res, prof]) => {
       if (!live) return;
       setProfile(prof);
-      setProfileOpen(!prof.logo || !prof.trade_name);
       fill(res.document ?? res.draft!);
       setDoc(res.document);
       setStep(res.document ? 'preview' : 'edit');
@@ -117,12 +113,6 @@ export default function DocumentSheet({ sale, methods, onClose, onSaved, toast }
     setSaving(true);
     setError('');
     try {
-      if (profileDirty || logoDirty) {
-        const { logo, ...rest } = profile;
-        // The logo travels only when it changed; otherwise the engine keeps it.
-        const saved = await api<DocumentProfile>('/api/documents/profile', { method: 'PUT', body: JSON.stringify(logoDirty ? { ...rest, logo } : rest) });
-        setProfile(saved); setProfileDirty(false); setLogoDirty(false);
-      }
       const saved = await api<SaleDocument>(`/api/sales/${s.id}/document`, {
         method: 'PUT',
         body: JSON.stringify({
@@ -183,6 +173,17 @@ export default function DocumentSheet({ sale, methods, onClose, onSaved, toast }
 
                 {step === 'edit' && profile && (
                   <div className="mx-auto max-w-lg space-y-4">
+                    {/* First, so nobody fills the form before noticing the logo is missing. */}
+                    <Link href="/settings?tab=marca&from=ventas" className="flex items-center gap-3 rounded-2xl border border-border bg-surface p-3 transition hover:border-border-strong">
+                      {profile.logo
+                        ? <span className="grid h-10 w-14 shrink-0 place-items-center rounded-lg border border-border bg-white p-1"><img src={profile.logo} alt="" className="h-full w-full object-contain" /></span>
+                        : <span className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-brand/10 text-brand"><Store size={18} /></span>}
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-sm font-medium text-fg">{profile.trade_name || 'Tu negocio'}</span>
+                        <span className="block truncate text-xs text-muted">{profile.logo ? 'Logo, RUC, dirección y mensaje al pie' : 'Agrega tu logo: sale arriba de la nota'}</span>
+                      </span>
+                      <span className="inline-flex shrink-0 items-center gap-0.5 text-sm font-medium text-brand">Editar <ChevronRight size={16} /></span>
+                    </Link>
                     <section>
                       <p className="mb-1.5 text-sm font-medium text-fg">Tipo de comprobante</p>
                       <div className="grid grid-cols-3 gap-2">
@@ -240,26 +241,6 @@ export default function DocumentSheet({ sale, methods, onClose, onSaved, toast }
                     <Field label="Nota (opcional)">
                       <Textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={2} placeholder="Ej. Cambios dentro de los 7 días con esta nota." />
                     </Field>
-
-                    <section className="overflow-hidden rounded-2xl border border-border bg-surface">
-                      <button type="button" onClick={() => setProfileOpen((o) => !o)} className="flex w-full items-center gap-3 p-4 text-left">
-                        {profile.logo
-                          ? <span className="grid h-10 w-14 shrink-0 place-items-center rounded-lg border border-border bg-white p-1"><img src={profile.logo} alt="" className="h-full w-full object-contain" /></span>
-                          : <span className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-brand/10 text-brand"><Store size={18} /></span>}
-                        <span className="min-w-0 flex-1">
-                          <span className="block text-sm font-medium text-fg">Datos de tu negocio</span>
-                          <span className="block truncate text-xs text-muted">{profile.logo ? (profile.trade_name || 'Agrega el nombre comercial') : 'Agrega tu logo: sale arriba de la nota'}</span>
-                        </span>
-                        <ChevronDown size={18} className={cn('shrink-0 text-subtle transition', profileOpen && 'rotate-180')} />
-                      </button>
-                      {profileOpen && (
-                        <div className="border-t border-border p-4">
-                          <ProfileFields value={profile} toast={toast}
-                            onChange={(p) => { setProfile(p); setProfileDirty(true); }}
-                            onLogoChange={(logo) => { setProfile({ ...profile, logo }); setLogoDirty(true); }} />
-                        </div>
-                      )}
-                    </section>
 
                     {error && <p className="text-sm text-danger">{error}</p>}
                   </div>

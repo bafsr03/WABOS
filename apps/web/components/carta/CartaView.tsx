@@ -14,6 +14,11 @@ const surface = 'bg-[var(--c-surface)] border';
 const primary = 'bg-[var(--c-brand)] text-[var(--c-on-brand)] font-semibold transition active:scale-[0.98] disabled:opacity-50';
 
 const EMPTY: Customer = { name: '', mode: 'delivery', address: '', reference: '' };
+const GRID = {
+  fotos: 'gap-4 sm:grid-cols-2 lg:grid-cols-3',
+  cuadricula: 'grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4',
+  lista: 'gap-3 sm:grid-cols-2 lg:grid-cols-3',
+};
 const catId = (i: number) => `cat-${i}`;
 
 export default function CartaView({ carta, logo, now, imageHost }: { carta: Carta; logo: string | null; now: number; imageHost: string }) {
@@ -58,6 +63,7 @@ export default function CartaView({ carta, logo, now, imageHost }: { carta: Cart
 
   const cart = useMemo(() => priceLines(lines, carta), [lines, carta]);
   const count = cart.reduce((n, l) => n + l.qty, 0);
+  const total = carta.categories.reduce((n, c) => n + c.products.length, 0);
   const open = isOpen(carta.hours, clock);
   const canOrder = !!carta.phone && (open || carta.ordersAfterHours);
 
@@ -91,58 +97,63 @@ export default function CartaView({ carta, logo, now, imageHost }: { carta: Cart
       {carta.preview && (
         <p className="bg-[#161616] px-4 py-2 text-center text-sm text-white">Vista previa. Solo tú la ves hasta que publiques la carta.</p>
       )}
-      {carta.notice && (
-        <p className="bg-[var(--c-brand)] px-4 py-2.5 text-center text-sm font-semibold text-[var(--c-on-brand)]">{carta.notice}</p>
-      )}
+      {carta.notice && <Ticker text={carta.notice} moving={carta.noticeMoving} />}
+      <div className="carta-backdrop" data-photo={carta.backgroundPhoto ? '' : undefined} aria-hidden>
+        {carta.backgroundPhoto && <Photo src={carta.backgroundPhoto} host={imageHost} sizes="100vw" />}
+      </div>
 
-      <header>
-        {carta.cover ? (
-          <div className="relative h-44 w-full sm:h-64">
-            <Photo src={carta.cover} host={imageHost} sizes="100vw" priority />
-          </div>
-        ) : (
-          <div className="h-24 bg-[var(--c-brand)] sm:h-32" />
-        )}
-        <div className="mx-auto max-w-5xl px-4">
+      <header className="mx-auto max-w-5xl px-4 pt-5">
+        <div className="flex items-center gap-3.5">
           {logo && (
-            <div className="carta-logo relative -mt-12 grid h-24 w-24 place-items-center overflow-hidden rounded-3xl border-4 bg-white p-1.5">
-              <img src={logo} alt={carta.title} className="h-full w-full object-contain" />
-            </div>
+            <span className="carta-logo grid h-16 w-16 shrink-0 place-items-center overflow-hidden rounded-2xl border-2 bg-white p-1 sm:h-20 sm:w-20">
+              <img src={logo} alt="" className="h-full w-full object-contain" />
+            </span>
           )}
-          <h1 className="mt-4 text-balance text-3xl leading-tight sm:text-5xl">{carta.title}</h1>
-          {carta.tagline && <p className={`mt-1.5 text-pretty sm:text-lg ${muted}`}>{carta.tagline}</p>}
-          <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-sm">
+          <div className="min-w-0 flex-1">
+            <h1 className="text-balance break-words text-3xl leading-[1.05] text-[var(--c-brand-text)] sm:text-5xl">
+              {carta.title}
+              {carta.badge && <span className="ml-2 inline-block rounded-lg bg-[var(--c-accent)] px-2 py-1 align-middle text-xs leading-none text-[var(--c-on-accent)] sm:text-sm">{carta.badge}</span>}
+            </h1>
+            {carta.tagline && <p className={`mt-1 text-pretty text-sm leading-snug sm:text-base ${muted}`}>{carta.tagline}</p>}
+          </div>
+        </div>
+        <div className="mt-4 flex items-center justify-between gap-3 text-sm">
+          <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1.5">
             {carta.hours && (
               <span className="inline-flex items-center gap-1.5 font-medium">
-                <span className={`h-2 w-2 rounded-full ${open ? 'bg-[#16a34a]' : 'bg-[#dc2626]'}`} />
+                <span className={`h-2 w-2 shrink-0 rounded-full ${open ? 'bg-[#16a34a]' : 'bg-[#dc2626]'}`} />
                 {open ? 'Abierto ahora' : opening ? `Cerrado · Abre ${opening}` : 'Cerrado'}
               </span>
             )}
             {carta.address && <MapLink address={carta.address} />}
           </div>
+          <Socials carta={carta} />
         </div>
-      </header>
-
-      <div className="sticky top-0 z-20 mt-5 border-b bg-[var(--c-bg)]">
-        <div className="mx-auto max-w-5xl px-4 py-3">
-          <div className="relative">
+        <Banner carta={carta} host={imageHost} />
+        {total > 8 && (
+          <div className="relative mt-5">
             <Search size={18} className={`pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 ${muted}`} />
             <input value={query} onChange={(e) => setQuery(e.target.value)} type="search" enterKeyHint="search"
-              aria-label="Buscar en la carta" placeholder="Buscar en la carta" className="carta-input !pl-10" />
+              aria-label="Buscar en la carta" placeholder="Buscar en la carta" className="carta-input !bg-[var(--c-surface)] !pl-10" />
           </div>
-          {categories.length > 1 && <CategoryTabs categories={categories} />}
+        )}
+      </header>
+
+      {categories.length > 1 && (
+        <div className="sticky top-0 z-20 mt-4 border-b bg-[var(--c-bg)]">
+          <div className="mx-auto max-w-5xl px-4 py-3"><CategoryTabs categories={categories} /></div>
         </div>
-      </div>
+      )}
 
       <main className="mx-auto max-w-5xl px-4 pb-32">
         {categories.length === 0 && (
           <p className={`py-20 text-center ${muted}`}>{query ? `No encontramos «${query}» en la carta.` : 'Pronto publicaremos nuestros productos.'}</p>
         )}
         {categories.map((c) => (
-          <section key={c.id} id={c.id} className="scroll-mt-32 pt-8">
-            <h2 className="text-2xl sm:text-3xl">{c.name}</h2>
-            <ul className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              {c.products.map((p) => <ProductCard key={p.id} product={p} host={imageHost} onOpen={() => setProduct(p)} />)}
+          <section key={c.id} id={c.id} className="scroll-mt-16 pt-9">
+            <h2 className="carta-heading pb-2.5 text-2xl sm:text-3xl">{c.name}</h2>
+            <ul className={`mt-4 grid ${GRID[carta.layout]}`}>
+              {c.products.map((p) => <ProductCard key={p.id} product={p} layout={carta.layout} host={imageHost} onOpen={() => setProduct(p)} />)}
             </ul>
           </section>
         ))}
@@ -198,7 +209,7 @@ function CategoryTabs({ categories }: { categories: { id: string; name: string }
       let current = ids.split(',')[0];
       for (const id of ids.split(',')) {
         const el = document.getElementById(id);
-        if (el && el.getBoundingClientRect().top <= 160) current = id;
+        if (el && el.getBoundingClientRect().top <= 100) current = id;
       }
       setActive(current);
     };
@@ -215,7 +226,7 @@ function CategoryTabs({ categories }: { categories: { id: string; name: string }
   }, [active]);
 
   return (
-    <nav ref={strip} aria-label="Categorías" className="carta-tabs relative -mx-4 mt-3 flex gap-2 overflow-x-auto px-4">
+    <nav ref={strip} aria-label="Categorías" className="carta-tabs relative -mx-4 flex gap-2 overflow-x-auto px-4">
       {categories.map((c) => (
         <a key={c.id} href={`#${c.id}`} aria-current={active === c.id || undefined}
           className={`shrink-0 rounded-full px-4 py-2 text-sm font-semibold transition ${active === c.id ? 'bg-[var(--c-brand)] text-[var(--c-on-brand)]' : surface}`}>
@@ -226,16 +237,44 @@ function CategoryTabs({ categories }: { categories: { id: string; name: string }
   );
 }
 
-function ProductCard({ product: p, host, onOpen }: { product: Product; host: string; onOpen: () => void }) {
+function ProductCard({ product: p, layout, host, onOpen }: { product: Product; layout: Carta['layout']; host: string; onOpen: () => void }) {
+  const small = layout === 'cuadricula';
+  if (layout !== 'lista') {
+    return (
+      <li>
+        <button onClick={onOpen} disabled={p.soldOut}
+          className={`flex h-full w-full flex-col overflow-hidden rounded-3xl text-left transition enabled:active:scale-[0.99] disabled:opacity-60 ${surface}`}>
+          {p.image && (
+            <span className={`relative block w-full bg-white ${small ? 'aspect-square' : 'aspect-[4/3]'} ${p.soldOut ? 'grayscale' : ''}`}>
+              <Photo src={p.image} host={host} sizes={small ? '(min-width: 640px) 33vw, 50vw' : '(min-width: 640px) 50vw, 100vw'} />
+            </span>
+          )}
+          <span className={`flex w-full flex-1 flex-col ${small ? 'p-3' : 'p-4'}`}>
+            <span className="flex items-start justify-between gap-3">
+              <h3 className={`font-bold leading-snug ${small ? 'line-clamp-2 text-[0.95rem]' : 'text-lg'}`}>{p.name}</h3>
+              {!small && <Price product={p} />}
+            </span>
+            {p.description && !small && <span className={`mt-1.5 line-clamp-2 text-sm leading-relaxed ${muted}`}>{p.description}</span>}
+            <span className="mt-auto flex items-center justify-between gap-2 pt-3">
+              {small ? <Price product={p} /> : <span className={`text-sm ${muted}`}>{p.options.length ? 'Elige tus opciones' : ''}</span>}
+              {p.soldOut ? <span className="text-sm font-semibold">Agotado</span>
+                : small ? <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-full ${primary}`}><Plus size={18} aria-label="Agregar" /></span>
+                : <span className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2.5 text-sm ${primary}`}><Plus size={16} /> Agregar</span>}
+            </span>
+          </span>
+        </button>
+      </li>
+    );
+  }
   return (
     <li>
       <button onClick={onOpen} disabled={p.soldOut}
         className={`flex h-full w-full items-stretch gap-3 rounded-2xl p-3 text-left transition enabled:active:scale-[0.99] disabled:opacity-60 ${surface}`}>
         <span className="flex min-w-0 flex-1 flex-col">
-          <h3 className="text-base font-semibold leading-snug">{p.name}</h3>
+          <h3 className="text-base font-bold leading-snug">{p.name}</h3>
           {p.description && <span className={`mt-1 line-clamp-2 text-sm leading-snug ${muted}`}>{p.description}</span>}
           <span className="mt-auto flex items-center justify-between gap-2 pt-3">
-            <span className="tabular text-base font-bold text-[var(--c-brand-text)]">{money(p.price, p.currency)}</span>
+            <Price product={p} />
             {p.soldOut
               ? <span className="text-sm font-semibold">Agotado</span>
               : <span className={`grid h-9 w-9 place-items-center rounded-full ${primary}`}><Plus size={18} aria-label="Agregar" /></span>}
@@ -248,6 +287,67 @@ function ProductCard({ product: p, host, onOpen }: { product: Product; host: str
         )}
       </button>
     </li>
+  );
+}
+
+const Price = ({ product: p }: { product: Product }) => (
+  <span className="carta-price tabular shrink-0 whitespace-nowrap rounded-lg px-2.5 py-1 font-bold">{money(p.price, p.currency)}</span>
+);
+
+/** Moves like a shop-window sign; one readable copy for screen readers and reduced motion. */
+function Ticker({ text, moving }: { text: string; moving: boolean }) {
+  if (!moving) return <p className="bg-[var(--c-brand)] px-4 py-2.5 text-center text-sm font-semibold text-[var(--c-on-brand)]">{text}</p>;
+  // Enough repeats to cover a wide screen; the speed stays the same for any length.
+  const repeat = Math.max(2, Math.ceil(260 / (text.length + 6)));
+  const copy = (hidden: boolean) => (
+    <span className="flex shrink-0" aria-hidden={hidden || undefined}>
+      {Array.from({ length: repeat }, (_, i) => (
+        <span key={i} aria-hidden={i > 0 || undefined} className="flex shrink-0 items-center whitespace-nowrap px-5 text-sm font-semibold">{text}</span>
+      ))}
+    </span>
+  );
+  return (
+    <div className="carta-ticker py-2.5" style={{ '--ticker': `${Math.round(repeat * (text.length + 6) * 0.16)}s` } as React.CSSProperties}>
+      <div className="carta-ticker-track">{copy(false)}{copy(true)}</div>
+    </div>
+  );
+}
+
+function Banner({ carta, host }: { carta: Carta; host: string }) {
+  if (!carta.promoTitle && !carta.promoText && !carta.cover) return null;
+  const words = !!(carta.promoTitle || carta.promoText);
+  return (
+    <div className={`carta-banner relative mt-5 flex overflow-hidden rounded-3xl ${carta.cover ? 'min-h-52 items-end sm:min-h-72' : ''}`} data-photo={carta.cover ? '' : undefined}>
+      {carta.cover && <Photo src={carta.cover} host={host} sizes="(min-width: 1024px) 1024px, 100vw" priority />}
+      {carta.cover && words && <span className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/45 to-black/5" />}
+      {words && (
+        <div className="relative p-6 sm:p-9">
+          {carta.promoTitle && <h2 className="max-w-2xl text-balance text-3xl leading-[1.12] sm:text-5xl sm:leading-[1.1]">{carta.promoTitle}</h2>}
+          {carta.promoText && <p className="mt-2.5 max-w-xl text-pretty text-sm leading-relaxed opacity-95 sm:text-base">{carta.promoText}</p>}
+        </div>
+      )}
+    </div>
+  );
+}
+
+const SOCIAL = [
+  { key: 'instagram', name: 'Instagram', url: 'https://www.instagram.com/', d: 'M7 2h10a5 5 0 0 1 5 5v10a5 5 0 0 1-5 5H7a5 5 0 0 1-5-5V7a5 5 0 0 1 5-5Zm0 2a3 3 0 0 0-3 3v10a3 3 0 0 0 3 3h10a3 3 0 0 0 3-3V7a3 3 0 0 0-3-3H7Zm5 3.2a4.8 4.8 0 1 1 0 9.6 4.8 4.8 0 0 1 0-9.6Zm0 2a2.8 2.8 0 1 0 0 5.6 2.8 2.8 0 0 0 0-5.6Zm5.1-3.5a1.2 1.2 0 1 1 0 2.4 1.2 1.2 0 0 1 0-2.4Z' },
+  { key: 'facebook', name: 'Facebook', url: 'https://www.facebook.com/', d: 'M13.6 22v-8.2h2.8l.5-3.4h-3.3V8.2c0-1 .4-1.7 1.8-1.7h1.7V3.4c-.4 0-1.400-.2-2.600-.2-2.700 0-4.400 1.600-4.400 4.500v2.700H7.200v3.400h2.900V22h3.500Z' },
+  { key: 'tiktok', name: 'TikTok', url: 'https://www.tiktok.com/@', d: 'M16.500 2h-3.300v13.300a2.700 2.700 0 1 1-2.700-2.700c.3 0 .5 0 .8.1V9.300a6 6 0 1 0 5.200 6V8.500a7.600 7.600 0 0 0 4.300 1.400V6.600a4.400 4.400 0 0 1-4.300-4.600Z' },
+] as const;
+
+function Socials({ carta }: { carta: Carta }) {
+  const mine = SOCIAL.filter((s) => carta[s.key]);
+  if (mine.length === 0) return null;
+  return (
+    <span className="flex shrink-0 gap-2">
+      {mine.map((s) => (
+        <a key={s.key} href={s.url + carta[s.key]} target="_blank" rel="noopener noreferrer" aria-label={s.name}
+          className={`grid h-10 w-10 place-items-center rounded-full text-[var(--c-brand-text)] ${surface}`}>
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden><path d={s.d} /></svg>
+        </a>
+      ))}
+    </span>
   );
 }
 
@@ -481,11 +581,6 @@ function Labeled({ label, error, children }: { label: string; error?: string; ch
 
 function StoreInfo({ carta, clock }: { carta: Carta; clock: number }) {
   const today = limaNow(clock).day;
-  const social = [
-    carta.instagram && { name: 'Instagram', url: `https://www.instagram.com/${carta.instagram}` },
-    carta.facebook && { name: 'Facebook', url: `https://www.facebook.com/${carta.facebook}` },
-    carta.tiktok && { name: 'TikTok', url: `https://www.tiktok.com/@${carta.tiktok}` },
-  ].filter((s): s is { name: string; url: string } => !!s);
 
   return (
     <footer className="mt-14 border-t pt-8 text-sm">
@@ -509,11 +604,6 @@ function StoreInfo({ carta, clock }: { carta: Carta; clock: number }) {
           {carta.address && <p><MapLink address={carta.address} /></p>}
           {carta.phone && (
             <p><a href={`https://wa.me/${carta.phone}`} target="_blank" rel="noopener noreferrer" className={`inline-flex items-center gap-1.5 hover:underline ${muted}`}><MessageCircle size={15} /> Escríbenos por WhatsApp</a></p>
-          )}
-          {social.length > 0 && (
-            <p className="flex flex-wrap gap-4">
-              {social.map((s) => <a key={s.name} href={s.url} target="_blank" rel="noopener noreferrer" className="font-semibold text-[var(--c-brand-text)] hover:underline">{s.name}</a>)}
-            </p>
           )}
         </div>
       </div>

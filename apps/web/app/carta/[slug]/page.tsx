@@ -2,7 +2,7 @@ import type { Metadata, Viewport } from 'next';
 import { Anton, Fraunces } from 'next/font/google';
 import { notFound } from 'next/navigation';
 import CartaView from '@/components/carta/CartaView';
-import { onColor, readableOn } from '@/lib/carta';
+import { look } from '@/lib/carta';
 import { loadCarta } from '@/lib/carta-server';
 import '../carta.css';
 
@@ -47,12 +47,12 @@ export default async function CartaPage(props: Props) {
   const { carta, token } = await read(props);
   if (!carta) notFound();
 
-  const surface = carta.theme === 'dark' ? '#1e1c1b' : '#ffffff';
+  const l = look(carta);
   const style = {
-    '--c-brand': carta.color,
-    '--c-on-brand': onColor(carta.color),
-    '--c-brand-text': readableOn(carta.color, surface),
-    '--c-surface': surface,
+    '--c-brand': l.brand, '--c-on-brand': l.on, '--c-brand-text': l.brandText, '--c-brand-end': l.brandEnd,
+    '--c-accent': l.accent, '--c-on-accent': l.onAccent,
+    '--c-bg': l.bg, '--c-surface': l.surface, '--c-fg': l.fg, '--c-muted': l.muted, '--c-line': l.line,
+    '--c-pattern': l.pattern?.image ?? 'none', '--c-pattern-size': l.pattern?.size ?? 'auto',
     '--c-display': `${DISPLAY[carta.font]}, sans-serif`,
   } as React.CSSProperties;
 

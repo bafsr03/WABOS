@@ -217,10 +217,12 @@ html, body {
                            which used to hide the nav bar under Safari's own
                            toolbar.
      var(--app-h, 100svh)  window.innerHeight, published before first paint by
-                           ViewportScript. The authoritative one.
+                           ViewportScript. The authoritative one (with the iOS 26
+                           exception described there).
 
-   Why the last line has to exist. svh is wrong in exactly one configuration,
-   and it is a configuration real phones are stuck in: an iOS home-screen web
+   Why the last line has to exist. svh is wrong in two configurations real
+   phones are in. On iOS 26, installed with the translucent bar, it is SHORT by
+   the status bar and leaves a dead strip at the bottom. And in an older iOS home-screen web
    clip whose status bar is not `black-translucent`. iOS gives that web view the
    screen MINUS the status bar, but still resolves svh/lvh/dvh against the whole
    screen — so the layout runs 44pt long and the floating nav bar hangs off the
@@ -228,10 +230,10 @@ html, body {
    `apple-mobile-web-app-status-bar-style` into the web clip at Add-to-Home-Screen
    time and never re-reads it, so every icon added before that tag changed is in
    that mode permanently, whatever the server serves now. innerHeight is the web
-   view, so it is correct there AND everywhere else.
+   view there, so it is correct.
 
    The two failure directions are not symmetric, which is why this takes
-   innerHeight flat rather than the tallest plausible candidate (which is what
+   innerHeight rather than the tallest plausible candidate (which is what
    the old probe did, and why it broke): too tall pushes the bar off the screen
    and makes the document scroll; too short floats it a few pixels high.
 
@@ -332,7 +334,10 @@ h1, h2, h3, .font-display { font-family: var(--font-display); letter-spacing: -0
 }
 
 /* Aurora: faint indigo wash for page/sidebar atmosphere (very subtle). */
-.aurora { position: relative; isolation: isolate; }
+/* position in the base layer so `absolute` on the element wins: unlayered, this
+   rule turned the decorative ones into real boxes that pushed the page down. */
+@layer base { .aurora { position: relative; } }
+.aurora { isolation: isolate; }
 .aurora::before {
   content: ""; position: absolute; inset: -20% 0 auto 0; height: 50%; z-index: -1;
   background:

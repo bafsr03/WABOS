@@ -2,10 +2,9 @@
  * Blocking inline script, next to ThemeScript in <head>: publishes the web
  * view's height as --app-h, in pixels.
  *
- * It is `window.innerHeight`. Nothing else. That is the whole script, and the
- * restraint is the point — this file previously ran a probe that took the
- * TALLEST of innerHeight, `-webkit-fill-available` and `100lvh` under a fudge
- * cap, and every value above innerHeight it ever picked was wrong.
+ * It is `window.innerHeight`, with one exception (below). The restraint is the
+ * point — this file previously ran a probe that took the TALLEST of innerHeight,
+ * `-webkit-fill-available` and `100lvh` under a fudge cap, and it was wrong.
  *
  * Why not pure CSS. `100svh` is the right instinct and it is correct in a
  * browser tab and in a correctly-installed web app, but it overshoots in one
@@ -25,6 +24,16 @@
  *   installed, translucent bar    innerHeight == svh == screen (identical)
  *   installed, legacy opaque bar  innerHeight == screen - 44pt (svh overshoots)
  *
+ * The exception: iOS 26, installed, translucent bar. The web view does cover the
+ * whole screen, but iOS starts it with a viewport that is short by the status
+ * bar (iPhone 17: innerHeight 812, screen 874) and never corrects it, which left
+ * a dead strip under the nav bar. Reproduced on the 26.4 simulator, cold start:
+ * laying the document out at screen.height makes iOS grow the viewport to match,
+ * and the strip becomes drawable and tappable. It applies only when all of this
+ * holds: installed, portrait, and the missing piece is no more than the top
+ * inset. The legacy opaque bar reports that inset as 0, so it never qualifies.
+ * WebKit bug: https://bugs.webkit.org/show_bug.cgi?id=313800
+ *
  * The two directions are not equally bad, which is why "just take innerHeight"
  * beats "take the tallest plausible candidate". Too tall pushes the nav bar off
  * the screen and lets the document scroll; too short floats it a few pixels
@@ -42,9 +51,19 @@ function typing(){
   var t=(a.tagName||'').toLowerCase();
   return t==='input'||t==='textarea'||a.isContentEditable===true;
 }
+function insetTop(){
+  var p=document.createElement('div');
+  p.style.cssText='position:fixed;top:0;left:0;width:0;visibility:hidden;height:env(safe-area-inset-top)';
+  e.appendChild(p);
+  var t=p.getBoundingClientRect().height;
+  e.removeChild(p);
+  return t;
+}
 function set(){
   var h=window.innerHeight||0;
   if(!h)return;
+  var gap=screen.height-h;
+  if(navigator.standalone===true&&h>window.innerWidth&&gap>0&&gap<=insetTop()+1)h=screen.height;
   /* The on-screen keyboard leaves innerHeight alone on iOS and on Chrome's
      default interactive-widget=resizes-visual, but not on every Android web
      view. Never let a shrink land while a field has focus — the shell would

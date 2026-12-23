@@ -8,10 +8,14 @@ export interface Product {
   image: string | null; soldOut: boolean; options: OptionGroup[];
 }
 export type Hours = ({ open: string; close: string } | null)[] | null;
+export type Background = 'liso' | 'cuadros' | 'puntos' | 'diagonal' | 'foto';
 export interface Carta {
   slug: string; url: string; preview: boolean; version: number;
-  title: string; tagline: string; notice: string; color: string; theme: 'light' | 'dark'; font: 'moderna' | 'audaz' | 'elegante';
-  hasLogo: boolean; cover: string | null; phone: string; address: string;
+  title: string; tagline: string; badge: string; color: string; accent: string | null;
+  theme: 'light' | 'dark'; font: 'moderna' | 'audaz' | 'elegante';
+  background: Background; layout: 'fotos' | 'cuadricula' | 'lista';
+  notice: string; noticeMoving: boolean; promoTitle: string; promoText: string;
+  hasLogo: boolean; cover: string | null; backgroundPhoto: string | null; phone: string; address: string;
   instagram: string; facebook: string; tiktok: string;
   delivery: boolean; pickup: boolean; deliveryNote: string;
   /** null = the store confirms the cost by WhatsApp. */
@@ -52,6 +56,38 @@ export function readableOn(brand: string, bg: string): string {
     if (contrast(c, bg) >= 4.5) return c;
   }
   return toHex(target);
+}
+
+const mix = (a: string, b: string, t: number) => { const [x, y] = [toRgb(a), toRgb(b)]; return toHex(x.map((v, i) => v + (y[i] - v) * t) as RGB); };
+
+/**
+ * Every colour of the page, from the one or two the owner picked. The neutrals
+ * lean slightly toward the brand, which is what keeps two stores from looking
+ * like the same page with another logo.
+ * Ajustes → Marca previews this: keep apps/dashboard/components/brand/look.ts equal.
+ */
+export function look(c: Pick<Carta, 'color' | 'accent' | 'theme' | 'background'>) {
+  const dark = c.theme === 'dark';
+  const bg = dark ? mix('#131211', c.color, 0.06) : mix('#fffdfa', c.color, 0.035);
+  const surface = dark ? mix('#201e1d', c.color, 0.05) : '#ffffff';
+  const accent = c.accent ?? c.color;
+  const on = onColor(c.color);
+  return {
+    bg, surface, accent, on, brand: c.color, onAccent: onColor(accent),
+    fg: dark ? '#f6f1ec' : '#1f1a17', muted: dark ? '#b3aaa3' : '#645b55',
+    line: mix(dark ? '#38332f' : '#ebe5de', c.color, 0.08),
+    brandText: readableOn(c.color, dark ? surface : bg),
+    // The banner ends away from its text colour, so the text reads all the way across.
+    brandEnd: on === '#ffffff' ? mix(c.color, '#140f0e', 0.72) : mix(c.color, '#ffffff', 0.4),
+    pattern: pattern(c.background, c.color),
+  };
+}
+
+function pattern(kind: Background, color: string): { image: string; size: string } | null {
+  if (kind === 'cuadros') return { image: `linear-gradient(90deg, ${color}0c 50%, transparent 50%), linear-gradient(${color}0c 50%, transparent 50%)`, size: '44px 44px' };
+  if (kind === 'puntos') return { image: `radial-gradient(${color}38 1.6px, transparent 2px)`, size: '20px 20px' };
+  if (kind === 'diagonal') return { image: `repeating-linear-gradient(135deg, ${color}0e 0 14px, transparent 14px 28px)`, size: 'auto' };
+  return null;
 }
 
 // ---------------------------------------------------------------------------

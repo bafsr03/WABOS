@@ -2,34 +2,27 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { Copy, Download, ExternalLink, Lock, Share2 } from 'lucide-react';
+import { ChevronRight, Copy, Download, ExternalLink, Lock, Palette, Share2 } from 'lucide-react';
 import Shell from '@/components/Shell';
 import { api, getStatus } from '@/lib/api';
-import { cn } from '@/lib/cn';
 import { Badge, Button, Card, EmptyState, Field, Input, PageBody, PageHeader, SectionCard, Segmented, Spinner, Switch } from '@/components/ui/primitives';
 import { useConfirm } from '@/components/ui/Modal';
 import { useToast } from '@/components/ui/Toast';
-import BrandImages from '@/components/carta/BrandImages';
+import SaveBar from '@/components/ui/SaveBar';
 import CartaProducts from '@/components/carta/CartaProducts';
 import HoursEditor from '@/components/carta/HoursEditor';
 import { toForm, type Carta, type CartaForm } from '@/components/carta/types';
 import type { Product } from '@/components/products/types';
 
-type Tab = 'marca' | 'pedidos' | 'productos';
-const TABS: { id: Tab; label: string }[] = [{ id: 'marca', label: 'Marca' }, { id: 'pedidos', label: 'Pedidos' }, { id: 'productos', label: 'Productos' }];
-const COLORS = ['#D6282F', '#E4572E', '#F2A900', '#2E7D32', '#00796B', '#1565C0', '#5B4BFF', '#8E24AA', '#C2185B', '#161616'];
-const FONTS: { id: CartaForm['font']; label: string; desc: string }[] = [
-  { id: 'moderna', label: 'Moderna', desc: 'Limpia y clara' },
-  { id: 'audaz', label: 'Audaz', desc: 'Títulos grandes en mayúsculas' },
-  { id: 'elegante', label: 'Elegante', desc: 'Con serifa, para cafés y restaurantes' },
-];
+type Tab = 'portada' | 'pedidos' | 'productos';
+const TABS: { id: Tab; label: string }[] = [{ id: 'portada', label: 'Portada' }, { id: 'pedidos', label: 'Pedidos' }, { id: 'productos', label: 'Productos' }];
 
 export default function CartaPage() {
   const [state, setState] = useState<'loading' | 'locked' | 'error' | 'ready'>('loading');
   const [carta, setCarta] = useState<Carta | null>(null);
   const [form, setForm] = useState<CartaForm | null>(null);
   const [products, setProducts] = useState<Product[]>([]);
-  const [tab, setTab] = useState<Tab>('marca');
+  const [tab, setTab] = useState<Tab>('portada');
   const [saving, setSaving] = useState(false);
   const toast = useToast();
   const confirm = useConfirm();
@@ -47,13 +40,6 @@ export default function CartaPage() {
   useEffect(() => { void load(); }, [load]);
 
   const dirty = !!carta && !!form && JSON.stringify(form) !== JSON.stringify(toForm(carta));
-  useEffect(() => {
-    if (!dirty) return;
-    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
-    window.addEventListener('beforeunload', warn);
-    return () => window.removeEventListener('beforeunload', warn);
-  }, [dirty]);
-
   const set = (p: Partial<CartaForm>) => setForm((f) => f && { ...f, ...p });
 
   async function save(patch: Partial<CartaForm> = {}) {
@@ -95,7 +81,7 @@ export default function CartaPage() {
         )}
 
         {state === 'ready' && carta && form && (
-          <div className="grow-0 space-y-6 pb-20">
+          <div className="grow-0 space-y-6 pb-6">
             <Card className="flex flex-col gap-5 p-5 sm:flex-row">
               <div className="min-w-0 flex-1">
                 <Badge tone={carta.published ? 'success' : 'neutral'} dot>{carta.published ? 'Publicada' : 'Sin publicar'}</Badge>
@@ -125,51 +111,37 @@ export default function CartaPage() {
               )}
             </Card>
 
+            <Link href="/settings?tab=marca&from=carta" className="group flex items-center gap-4 rounded-2xl border border-border bg-surface p-4 shadow-[var(--shadow-card)] transition hover:border-border-strong">
+              {carta.brand.logo
+                ? <span className="grid h-12 w-12 shrink-0 place-items-center rounded-xl border border-border bg-white p-1"><img src={carta.brand.logo} alt="" className="h-full w-full object-contain" /></span>
+                : <span className="grid h-12 w-12 shrink-0 place-items-center rounded-xl text-white" style={{ background: carta.brand.color }}><Palette size={20} /></span>}
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-sm font-semibold text-fg">{carta.brand.name || 'Ponle nombre a tu negocio'}</span>
+                <span className="mt-0.5 block text-xs text-muted">Logo, colores, fondo, redes y dirección</span>
+              </span>
+              <span className="inline-flex shrink-0 items-center gap-1 text-sm font-medium text-brand">Editar marca <ChevronRight size={16} className="transition group-hover:translate-x-0.5" /></span>
+            </Link>
+
             <Segmented value={tab} onChange={setTab} options={TABS} />
 
-            {tab === 'marca' && (
+            {tab === 'portada' && (
               <>
-                <SectionCard title="Imágenes"><BrandImages carta={carta} onChange={(p) => setCarta((c) => c && { ...c, ...p })} toast={toast} /></SectionCard>
-                <SectionCard title="Textos">
+                <SectionCard title="Aviso" desc="Una franja arriba de todo. Vacío = no se muestra.">
                   <div className="space-y-4">
-                    <Field label="Nombre"><Input value={form.title} maxLength={80} onChange={(e) => set({ title: e.target.value })} placeholder={carta.default_title || 'El nombre de tu negocio'} /></Field>
-                    <Field label="Frase"><Input value={form.tagline} maxLength={160} onChange={(e) => set({ tagline: e.target.value })} placeholder="Ej. El auténtico sabor de barrio desde 1999" /></Field>
-                    <Field label="Aviso o promoción" hint="Una franja arriba de la carta. Vacío = no se muestra."><Input value={form.notice} maxLength={140} onChange={(e) => set({ notice: e.target.value })} placeholder="Ej. Chaufa gratis en tu pedido de hoy" /></Field>
-                    <Field label="Enlace" hint={`${carta.url.slice(0, carta.url.lastIndexOf('/') + 1).replace(/^https?:\/\//, '')}…`}>
-                      <Input value={form.slug} maxLength={40} autoCapitalize="none" autoCorrect="off" spellCheck={false} onChange={(e) => set({ slug: e.target.value.toLowerCase().replace(/\s+/g, '-').replace(/[^a-z0-9-]/g, '') })} />
-                    </Field>
+                    <Input aria-label="Aviso" value={form.notice} maxLength={140} onChange={(e) => set({ notice: e.target.value })} placeholder="Ej. Hoy atendemos hasta las 11 p. m." />
+                    {form.notice && <Row label="En movimiento" desc="Pasa de lado a lado, como un letrero."><Switch label="Aviso en movimiento" checked={form.notice_moving} onChange={(notice_moving) => set({ notice_moving })} /></Row>}
                   </div>
                 </SectionCard>
-                <SectionCard title="Estilo">
-                  <div className="space-y-5">
-                    <div>
-                      <p className="mb-2 text-sm font-medium text-fg">Color de tu marca</p>
-                      <div className="flex flex-wrap items-center gap-2">
-                        {COLORS.map((c) => (
-                          <button key={c} type="button" aria-label={`Color ${c}`} aria-pressed={form.color.toUpperCase() === c} onClick={() => set({ color: c })}
-                            className={cn('h-9 w-9 rounded-full border border-border', form.color.toUpperCase() === c && 'ring-2 ring-fg ring-offset-2 ring-offset-surface')} style={{ background: c }} />
-                        ))}
-                        <label className="ml-1 inline-flex cursor-pointer items-center gap-2 text-sm text-muted">
-                          <input type="color" value={form.color} onChange={(e) => set({ color: e.target.value })} className="h-9 w-9 cursor-pointer rounded border-0 bg-transparent p-0" /> Otro
-                        </label>
-                      </div>
-                    </div>
-                    <div>
-                      <p className="mb-2 text-sm font-medium text-fg">Fondo</p>
-                      <Segmented size="sm" value={form.theme} onChange={(theme) => set({ theme })} options={[{ id: 'light', label: 'Claro' }, { id: 'dark', label: 'Oscuro' }]} />
-                    </div>
-                    <div>
-                      <p className="mb-2 text-sm font-medium text-fg">Letra de los títulos</p>
-                      <div className="grid gap-2 sm:grid-cols-3">
-                        {FONTS.map((f) => (
-                          <button key={f.id} type="button" aria-pressed={form.font === f.id} onClick={() => set({ font: f.id })}
-                            className={cn('rounded-xl border p-3 text-left transition', form.font === f.id ? 'border-brand bg-brand/5' : 'border-border hover:border-border-strong')}>
-                            <span className="block text-sm font-semibold text-fg">{f.label}</span><span className="mt-0.5 block text-xs text-muted">{f.desc}</span>
-                          </button>
-                        ))}
-                      </div>
-                    </div>
+                <SectionCard title="Promoción" desc="Un cartel grande antes de los productos. Vacío = no se muestra.">
+                  <div className="space-y-4">
+                    <Field label="Título"><Input value={form.promo_title} maxLength={80} onChange={(e) => set({ promo_title: e.target.value })} placeholder="Ej. ¡Chaufa gratis hasta agotar stock!" /></Field>
+                    <Field label="Detalle"><Input value={form.promo_text} maxLength={200} onChange={(e) => set({ promo_text: e.target.value })} placeholder="Ej. En todos los combos, de lunes a jueves." /></Field>
                   </div>
+                </SectionCard>
+                <SectionCard title="Enlace">
+                  <Field label="Dirección de tu carta" hint={`${carta.url.slice(0, carta.url.lastIndexOf('/') + 1).replace(/^https?:\/\//, '')}…`}>
+                    <Input value={form.slug} maxLength={40} autoCapitalize="none" autoCorrect="off" spellCheck={false} onChange={(e) => set({ slug: e.target.value.toLowerCase().replace(/\s+/g, '-').replace(/[^a-z0-9-]/g, '') })} />
+                  </Field>
                 </SectionCard>
               </>
             )}
@@ -177,17 +149,9 @@ export default function CartaPage() {
             {tab === 'pedidos' && (
               <>
                 <SectionCard title="Contacto">
-                  <div className="space-y-4">
                     <Field label="WhatsApp que recibe los pedidos" hint={carta.default_phone ? `Vacío = tu número conectado (${carta.default_phone}).` : 'Conecta tu número o escríbelo aquí.'}>
                       <Input value={form.phone} inputMode="tel" maxLength={30} onChange={(e) => set({ phone: e.target.value })} placeholder="987 654 321" />
                     </Field>
-                    <Field label="Dirección"><Input value={form.address} maxLength={240} onChange={(e) => set({ address: e.target.value })} placeholder="Ej. Av. Angamos 1234, Surquillo" /></Field>
-                    <div className="grid gap-4 sm:grid-cols-3">
-                      <Field label="Instagram"><Input value={form.instagram} autoCapitalize="none" onChange={(e) => set({ instagram: e.target.value })} placeholder="@tutienda" /></Field>
-                      <Field label="Facebook"><Input value={form.facebook} autoCapitalize="none" onChange={(e) => set({ facebook: e.target.value })} placeholder="tutienda" /></Field>
-                      <Field label="TikTok"><Input value={form.tiktok} autoCapitalize="none" onChange={(e) => set({ tiktok: e.target.value })} placeholder="@tutienda" /></Field>
-                    </div>
-                  </div>
                 </SectionCard>
                 <SectionCard title="Entrega">
                   <div className="space-y-4">
@@ -222,15 +186,7 @@ export default function CartaPage() {
 
             {tab === 'productos' && <CartaProducts products={products} order={form.category_order} onOrder={(category_order) => set({ category_order })} onChanged={loadProducts} toast={toast} />}
 
-            {dirty && (
-              <div className="sticky bottom-4 z-10 flex items-center justify-between gap-3 rounded-2xl border border-border bg-surface p-3 pl-4 shadow-[var(--shadow-card)]">
-                <span className="text-sm text-muted">Tienes cambios sin guardar</span>
-                <span className="flex gap-2">
-                  <Button variant="ghost" size="sm" onClick={() => setForm(toForm(carta))}>Descartar</Button>
-                  <Button size="sm" disabled={saving} onClick={() => save()}>{saving ? 'Guardando…' : 'Guardar'}</Button>
-                </span>
-              </div>
-            )}
+            <SaveBar dirty={dirty} saving={saving} onSave={() => save()} onDiscard={() => setForm(toForm(carta))} />
           </div>
         )}
       </PageBody>

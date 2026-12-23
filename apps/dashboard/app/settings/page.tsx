@@ -1,9 +1,10 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Bot, Sparkles, Wallet, ShieldCheck, HelpCircle, Trash2, AlertTriangle, Store, Wand2, CreditCard, Check, Bell, Coins, Send, Download, Database, Plus, ChevronDown, BookOpen, SunMoon, UserRound, FileText, type LucideIcon } from 'lucide-react';
+import { Bot, Sparkles, Wallet, ShieldCheck, HelpCircle, Trash2, AlertTriangle, Store, Wand2, CreditCard, Check, Bell, Coins, Send, Download, Database, Plus, ChevronDown, BookOpen, SunMoon, Palette, UserRound, FileText, type LucideIcon } from 'lucide-react';
 import Shell from '@/components/Shell';
 import { api, deleteAccount, getStatus, startCheckout, openBillingPortal, changePlan, cancelSubscription, resumeSubscription, syncBilling, changePassword, getToken, getBusinessId, ENGINE_URL, type Status, type CheckoutTier, type BillingInterval } from '@/lib/api';
 import { track } from '@/lib/analytics';
@@ -11,14 +12,15 @@ import { cn } from '@/lib/cn';
 import { PageHeader, PageBody, Card, SectionCard, Input, Textarea, Select, Switch, Button, Field, Badge } from '@/components/ui/primitives';
 import { useToast } from '@/components/ui/Toast';
 import { useConfirm } from '@/components/ui/Modal';
-import DocumentProfileCard from '@/components/documents/DocumentProfileCard';
+import BrandTab from '@/components/brand/BrandTab';
 import { ThemeToggle } from '@/components/ThemeToggle';
 import { useTheme } from '@/components/ThemeProvider';
 
-type TabId = 'ia' | 'perfil' | 'apariencia' | 'plan' | 'pagos' | 'caja' | 'facturas' | 'faqs';
+type TabId = 'ia' | 'perfil' | 'marca' | 'apariencia' | 'plan' | 'pagos' | 'caja' | 'facturas' | 'faqs';
 const TABS: { id: TabId; label: string; icon: LucideIcon }[] = [
   { id: 'ia', label: 'Empleado IA', icon: Bot },
   { id: 'perfil', label: 'Perfil', icon: Store },
+  { id: 'marca', label: 'Marca', icon: Palette },
   { id: 'apariencia', label: 'Apariencia', icon: SunMoon },
   { id: 'plan', label: 'Plan', icon: CreditCard },
   { id: 'pagos', label: 'Pagos', icon: Wallet },
@@ -45,23 +47,37 @@ const PROFILE: { key: string; label: string; hint?: string; textarea?: boolean }
   { key: 'ai_instructions', label: 'Instrucciones extra para la IA', hint: 'Reglas propias del negocio', textarea: true },
 ];
 
+// useSearchParams, not window.location: on an in-app link the page renders before
+// the browser's URL changes, so location still has the previous page's query.
+const tabFrom = (q: { get(k: string): string | null; has(k: string): boolean }): TabId => {
+  if (q.has('billing')) return 'plan';
+  return TABS.find((x) => x.id === q.get('tab'))?.id ?? 'ia';
+};
+
 export default function SettingsPage() {
+  return <Suspense><Settings /></Suspense>;
+}
+
+function Settings() {
+  const query = useSearchParams();
   const [settings, setSettings] = useState<Record<string, string>>({});
   const [aiAvailable, setAiAvailable] = useState(true);
-  const [tab, setTab] = useState<TabId>(() => {
-    if (typeof window === 'undefined') return 'ia';
-    const q = new URLSearchParams(window.location.search);
-    if (q.has('billing')) return 'plan';
-    const t = q.get('tab');
-    return TABS.some((x) => x.id === t) ? (t as TabId) : 'ia';
-  });
+  const [tab, setTab] = useState<TabId>(() => tabFrom(query));
+  // A link from one tab to another (Marca → Ver planes) stays on this page.
+  useEffect(() => { if (query.has('tab') || query.has('billing')) setTab(tabFrom(query)); }, [query]);
+  // A link can open a tab that is off the strip on a phone: bring it into view.
+  const strip = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const box = strip.current;
+    const on = box?.querySelector<HTMLElement>('[aria-current]');
+    if (box && on) box.scrollLeft = on.offsetLeft - (box.clientWidth - on.clientWidth) / 2;
+  }, [tab]);
   const toast = useToast();
   // Facturas (Cuadra) is a B2B integration for a single partner; an ordinary
   // shop has no use for it and would only be confused by it. The tab shows once
   // the business has it configured, or when opened through the
   // /settings?tab=facturas link used to set it up.
-  const [cuadraLink] = useState(() => typeof window !== 'undefined'
-    && new URLSearchParams(window.location.search).get('tab') === 'facturas');
+  const cuadraLink = query.get('tab') === 'facturas';
 
   const load = useCallback(() => {
     api<Record<string, any>>('/api/settings').then((s) => {
@@ -122,7 +138,7 @@ export default function SettingsPage() {
           } />
 
         {/* Segmented tabs */}
-        <div className="-mx-1 overflow-x-auto px-1 pb-1">
+        <div ref={strip} className="relative -mx-1 overflow-x-auto px-1 pb-1">
           <div className="flex w-max items-center gap-1 rounded-xl border border-border bg-surface-2 p-1">
             {visibleTabs.map((t) => {
               const Icon = t.icon;
@@ -130,6 +146,7 @@ export default function SettingsPage() {
               return (
                 <button
                   key={t.id}
+                  aria-current={active || undefined}
                   onClick={() => setTab(t.id)}
                   className={cn(
                     'inline-flex shrink-0 items-center gap-2 rounded-lg px-3.5 py-2 text-sm font-medium transition',
@@ -225,13 +242,14 @@ export default function SettingsPage() {
           </SectionCard>
         </form>
 
-        <DocumentProfileCard toast={toast} />
-
         <ChangePassword toast={toast} />
 
         <DangerZone />
         </div>
         )}
+
+        {/* ── Marca: carta digital + nota de venta ── */}
+        {tab === 'marca' && <BrandTab toast={toast} />}
 
         {/* ── Apariencia ── */}
         {tab === 'apariencia' && <div className="page-fill fade-up"><AppearanceTab /></div>}

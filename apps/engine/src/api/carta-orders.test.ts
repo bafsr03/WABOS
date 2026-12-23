@@ -29,8 +29,7 @@ let pollo = 0; let gaseosa = 0;
 const call = (method: 'GET' | 'PUT' | 'POST', url: string, h: Record<string, string> = {}, payload?: any) =>
   app.inject({ method, url, headers: h, ...(payload ? { payload } : {}) });
 const settings = (over = {}) => ({
-  slug: 'don-broaster', published: true, title: '', tagline: '', notice: '', color: '#D6282F', theme: 'light', font: 'audaz',
-  phone: '987654321', address: '', instagram: '', facebook: '', tiktok: '',
+  slug: 'don-broaster', published: true, notice: '', phone: '987654321',
   delivery: true, pickup: true, delivery_note: '', delivery_fee: 5, auto_orders: true, hours: null, orders_after_hours: false, category_order: [], ...over,
 });
 

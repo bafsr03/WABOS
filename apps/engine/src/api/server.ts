@@ -70,9 +70,10 @@ import {
 import { getKardex, getRestockInsights, setMinStock } from '../modules/kardex.js';
 import { suggestSku, findSkuOwner, type SkuProduct } from '../modules/sku.js';
 import {
-  CartaError, LOGO_RE, cartaInput, cartaProductInput, getCarta, getPublicCarta, getPublicCartaLogo, requireCarta,
-  saveCarta, saveCartaProduct, setCartaCover, setCartaLogo,
+  CARTA_FEATURE, CartaError, cartaInput, cartaProductInput, getCarta, getPublicCarta, getPublicCartaLogo, requireCarta,
+  saveCarta, saveCartaProduct,
 } from '../modules/carta.js';
+import { LOGO_RE, brandInput, getBrand, saveBrand, setBrandImage } from '../modules/brand.js';
 import { orderInput, registerOrder, confirmOrder } from '../modules/carta-orders.js';
 import { DocumentError, getDocumentProfile, saveDocumentProfile, getSaleDocument, saveSaleDocument, profileInput, documentInput } from '../modules/documents.js';
 import { isStorageConfigured, uploadProductImage, uploadImage } from '../modules/storage.js';
@@ -1540,26 +1541,33 @@ ${body.telefono ? `<tr><td><b>Teléfono</b></td><td>${esc(body.telefono)}</td></
     const body = cartaInput.parse(req.body ?? {});
     try { await saveCarta(body); return await cartaView(); } catch (err) { return cartaError(reply, err); }
   });
-  app.put('/api/carta/logo', async (req, reply) => {
+
+  // ---- marca: one place for the logo, the colours and the details (Ajustes → Marca) ----
+  const brandView = async () => ({ ...(await getBrand()), canUpload: isStorageConfigured(), carta: await isFeatureEnabled(CARTA_FEATURE) });
+  app.get('/api/brand', brandView);
+  app.put('/api/brand', async (req) => { await saveBrand(brandInput.parse(req.body ?? {})); return brandView(); });
+  app.put('/api/brand/logo', async (req) => {
     const { logo } = z.object({ logo: z.string().max(500_000, 'El logo es muy pesado').regex(LOGO_RE, 'Logo inválido').nullable() }).parse(req.body ?? {});
-    try { await setCartaLogo(logo); return { ok: true }; } catch (err) { return cartaError(reply, err); }
+    await setBrandImage('logo', logo);
+    return { url: logo };
   });
-  app.put('/api/carta/cover', async (req, reply) => {
+  app.put('/api/brand/photo/:slot', async (req, reply) => {
+    const slot = z.enum(['cover', 'background']).parse((req.params as any).slot);
     const { image } = z.object({ image: z.object({ contentType: z.string().min(1), data: z.string().min(1) }).nullable() }).parse(req.body ?? {});
     try {
-      await requireCarta();
-      if (!image) { await setCartaCover(null); return { cover_url: null }; }
+      if (!image) { await setBrandImage(slot, null); return { url: null }; }
+      await requireCarta(); // only the carta shows photos
       if (!isStorageConfigured()) return reply.code(503).send({ error: 'El almacenamiento de imágenes no está configurado' });
       const buffer = Buffer.from(image.data, 'base64');
       if (buffer.length === 0) return reply.code(400).send({ error: 'Imagen vacía' });
       if (buffer.length > 5 * 1024 * 1024) return reply.code(413).send({ error: 'La imagen supera 5 MB' });
-      const url = await uploadImage(`cartas/${currentBusinessId()}/portada`, buffer, image.contentType);
-      await setCartaCover(url);
-      return { cover_url: url };
+      const url = await uploadImage(`cartas/${currentBusinessId()}/${slot === 'cover' ? 'portada' : 'fondo'}`, buffer, image.contentType);
+      await setBrandImage(slot, url);
+      return { url };
     } catch (err: any) {
       if (err instanceof CartaError) return cartaError(reply, err);
       if (err.code === 'BAD_IMAGE') return reply.code(400).send({ error: err.message });
-      logger.error({ err }, 'carta cover upload failed');
+      logger.error({ err }, 'brand photo upload failed');
       return reply.code(502).send({ error: 'No se pudo subir la imagen' });
     }
   });

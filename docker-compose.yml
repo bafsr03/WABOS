@@ -68,6 +68,7 @@ services:
       NODE_ENV: production
       ENGINE_ORIGIN: http://engine:4000        # server-side target for /api/contact
       CONTACT_SECRET: "${CONTACT_SECRET:-}"
+      R2_PUBLIC_BASE_URL: "${R2_PUBLIC_BASE_URL:-}"   # public URL: lets the cartas resize product photos
     depends_on:
       - engine
 
@@ -80,6 +81,7 @@ services:
     environment:
       APP_DOMAIN: ${APP_DOMAIN}
       MARKETING_DOMAIN: ${MARKETING_DOMAIN:-}
+      CARTA_DOMAIN: ${CARTA_DOMAIN:-http://carta.localhost}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data

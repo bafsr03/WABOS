@@ -2,10 +2,13 @@
 // all agree on what a product is.
 import type { StockKind, StockOrigin } from '@/components/inventory/OriginBadge';
 
+export interface OptionGroup { name: string; required: boolean; max: number; choices: { name: string; price: number }[] }
+
 export interface Product {
   id: number; name: string; description: string; price: number; currency: string;
   cost: number | null; sku: string | null; category: string; active: number;
   stock: number | null; track_stock: number; image_path: string | null;
+  carta_visible: boolean; carta_options: OptionGroup[];   // carta digital (Pro)
   min_stock?: number | null;   // own stock mínimo; null = the business threshold
 }
 

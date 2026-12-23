@@ -1,6 +1,12 @@
 import type { NextConfig } from 'next';
 
+// Product photos in the cartas are up to 5 MB as uploaded, so Next resizes them
+// for the phone. Only our own bucket is allowed: an open pattern would let
+// anyone use this server as an image proxy. Read at start-up, not baked in.
+const r2 = process.env.R2_PUBLIC_BASE_URL;
+
 const nextConfig: NextConfig = {
+  images: { remotePatterns: r2 ? [new URL(`${r2.replace(/\/$/, '')}/**`)] : [] },
   async headers() {
     return [
       {

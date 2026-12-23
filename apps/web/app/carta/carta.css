@@ -1,0 +1,40 @@
+/* Carta digital: the store's page, so its colours come from the store. --c-brand
+   and friends are set inline by the page; the neutrals below follow the theme. */
+.carta {
+  --c-bg: #faf8f5; --c-fg: #1f1a17; --c-muted: #6b625c; --c-line: #e9e3dc;
+  min-height: 100vh; min-height: 100svh;
+  background: var(--c-bg); color: var(--c-fg);
+}
+.carta[data-theme='dark'] { --c-bg: #131211; --c-fg: #f6f1ec; --c-muted: #aba29b; --c-line: #35312e; color-scheme: dark; }
+/* globals.css sets border-color on every element outside any layer, which beats
+   Tailwind's border utilities. So border colours are decided here. */
+.carta * { border-color: var(--c-line); }
+.carta [aria-checked='true'] { border-color: var(--c-brand-text); background: color-mix(in oklab, var(--c-brand) 10%, transparent); }
+.carta .carta-logo { border-color: var(--c-bg); }
+.carta h1, .carta h2, .carta h3 { font-family: var(--c-display); }
+.carta[data-font='audaz'] :is(h1, h2) { font-weight: 400; letter-spacing: 0.01em; text-transform: uppercase; }
+.carta[data-font='audaz'] h3 { font-family: var(--font-sans); letter-spacing: -0.01em; }
+.carta[data-font='elegante'] :is(h1, h2, h3) { font-weight: 600; letter-spacing: -0.015em; }
+.carta :is(button, a, input, textarea):focus-visible { outline: 2px solid var(--c-brand-text); outline-offset: 2px; }
+
+.carta-tabs { scrollbar-width: none; }
+.carta-tabs::-webkit-scrollbar { display: none; }
+
+/* Native <dialog> as a bottom sheet on phones, a centred card on wider screens. */
+.carta-sheet {
+  position: fixed; inset: auto 0 0; margin: 0 auto; padding: 0; border: 0;
+  width: 100%; max-width: 34rem; max-height: 92dvh; overflow: hidden;
+  border-radius: 1.5rem 1.5rem 0 0; background: var(--c-surface); color: var(--c-fg);
+}
+.carta-sheet[open] { display: flex; flex-direction: column; animation: carta-up 0.28s cubic-bezier(0.25, 1, 0.5, 1); }
+.carta-sheet::backdrop { background: rgb(0 0 0 / 0.55); }
+@media (min-width: 640px) { .carta-sheet { inset: 0; margin: auto; height: fit-content; border-radius: 1.5rem; } }
+@keyframes carta-up { from { transform: translateY(2.5rem); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .carta-sheet[open] { animation: none; } }
+
+/* 16px: anything smaller makes iOS zoom the page on focus. */
+.carta-input {
+  width: 100%; border-radius: 0.875rem; border: 1px solid var(--c-line); background: var(--c-bg); color: var(--c-fg);
+  padding: 0.75rem 0.9rem; font-size: 1rem;
+}
+.carta-input::placeholder { color: var(--c-muted); }

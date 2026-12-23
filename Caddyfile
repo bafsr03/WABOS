@@ -81,3 +81,18 @@
 
 	reverse_proxy web:3001
 }
+
+# Optional short domain for the cartas digitales: carta.wabos.co/<tienda> is the
+# marketing app's /carta/<tienda>. Only that part of the site is reachable here.
+# Unset, compose passes a local placeholder, so no certificate is requested.
+{$CARTA_DOMAIN:http://carta.localhost} {
+	encode zstd gzip
+	import security_headers
+	header Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
+
+	redir / https://wabos.co
+
+	@store not path /_next/* /carta/*
+	rewrite @store /carta{uri}
+	reverse_proxy web:3001
+}

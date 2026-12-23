@@ -79,6 +79,10 @@ export const config = {
   // Where the checkout / customer portal redirects back to after payment, and
   // the base for password-reset links.
   dashboardUrl: process.env.DASHBOARD_URL ?? 'http://localhost:3000',
+  // Where the public cartas digitales live; a store's link is <cartaUrl>/<slug>.
+  // The marketing app serves them at /carta, or at the root of CARTA_DOMAIN when
+  // Caddy has one (then set CARTA_URL=https://carta.wabos.co).
+  cartaUrl: (process.env.CARTA_URL || (process.env.NODE_ENV === 'production' ? 'https://wabos.co/carta' : 'http://localhost:3001/carta')).replace(/\/$/, ''),
   // Outbound email (SMTP) for transactional mail like password resets. Empty
   // host = email disabled → reset links are logged to the console instead.
   smtpHost: process.env.SMTP_HOST ?? '',

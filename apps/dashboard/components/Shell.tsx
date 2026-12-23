@@ -7,7 +7,7 @@ import { LayoutGroup, motion } from 'framer-motion';
 import {
   LayoutDashboard, MessageCircle, Users, ShoppingBag, Wallet, Megaphone,
   Smartphone, Settings, LogOut, Plus, MoreHorizontal, X, Sparkles, Bot, BookOpen, BarChart3,
-  Receipt, Coins, type LucideIcon,
+  Receipt, Coins, Store, type LucideIcon,
 } from 'lucide-react';
 import { api, clearToken, getToken, getStatus, getFlag, setFlag } from '@/lib/api';
 import { connectWs } from '@/lib/ws';
@@ -38,6 +38,7 @@ const NAV: { group: string; items: NavItem[] }[] = [
     { href: '/inbox', label: 'Inbox', icon: MessageCircle },
     { href: '/contacts', label: 'Contactos', icon: Users },
     { href: '/catalog', label: 'Productos', icon: ShoppingBag },
+    { href: '/carta', label: 'Carta digital', icon: Store },
     { href: '/knowledge', label: 'Conocimiento', icon: BookOpen },
     { href: '/agents', label: 'Agentes IA', icon: Bot },
     { href: '/voice', label: 'ADN de voz', icon: Sparkles },

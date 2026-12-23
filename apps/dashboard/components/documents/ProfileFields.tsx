@@ -31,7 +31,7 @@ function contentBox(ctx: CanvasRenderingContext2D, w: number, h: number) {
  * come with (a square profile picture with the mark in the middle would print
  * tiny), fits it in 512 px, and returns a data URL small enough to store.
  */
-async function logoDataUrl(file: File): Promise<string> {
+export async function logoDataUrl(file: File): Promise<string> {
   const src = URL.createObjectURL(file);
   try {
     const img = await new Promise<HTMLImageElement>((resolve, reject) => {

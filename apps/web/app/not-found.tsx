@@ -1,7 +1,9 @@
+import SiteChrome from '@/components/SiteChrome';
 import { Container, Button, Backdrop } from '@/components/ui';
 
 export default function NotFound() {
   return (
+    <SiteChrome>
     <section className="relative isolate overflow-hidden">
       <Backdrop />
       <Container className="py-28 text-center lg:py-36">
@@ -19,5 +21,6 @@ export default function NotFound() {
         </div>
       </Container>
     </section>
+    </SiteChrome>
   );
 }

@@ -24,14 +24,17 @@ const hmac = (key: Buffer | string, data: string) => createHmac('sha256', key).u
 const enc = (s: string) => encodeURIComponent(s).replace(/[!*'()]/g, (c) => '%' + c.charCodeAt(0).toString(16).toUpperCase());
 
 // Upload the bytes and return the public URL to store in products.image_path.
-export async function uploadProductImage(
-  businessId: number, productId: number, body: Buffer, contentType: string,
-): Promise<string> {
+export function uploadProductImage(businessId: number, productId: number, body: Buffer, contentType: string): Promise<string> {
+  return uploadImage(`products/${businessId}/${productId}`, body, contentType);
+}
+
+/** Uploads to `<prefix>-<content hash>.<ext>`: a changed image is a new URL, so caches never go stale. */
+export async function uploadImage(prefix: string, body: Buffer, contentType: string): Promise<string> {
   const ext = extForMime(contentType);
   if (!ext) throw Object.assign(new Error('Formato de imagen no soportado'), { code: 'BAD_IMAGE' });
 
   const digest = sha256Hex(body).slice(0, 12);
-  const key = `products/${businessId}/${productId}-${digest}.${ext}`;
+  const key = `${prefix}-${digest}.${ext}`;
   const host = `${config.r2AccountId}.r2.cloudflarestorage.com`;
   const canonicalUri = '/' + [config.r2Bucket, ...key.split('/')].map(enc).join('/');
 

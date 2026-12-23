@@ -24,7 +24,7 @@ export function PricingTeaser() {
           center
           eyebrow="Precios"
           title={<>Desde <span className="tabular">S/<Counter value={cheapest} /></span> al mes</>}
-          subtitle="Todos los planes traen las mismas funciones. Lo único que cambia es el tamaño: cuántos contactos, cuántos productos y cuántas respuestas automáticas al mes."
+          subtitle="Todos los planes traen inbox, empleado IA, cobros y caja. Cambia el tamaño: cuántos contactos, productos y respuestas automáticas al mes. Pro suma tu carta digital."
         />
       </Reveal>
 

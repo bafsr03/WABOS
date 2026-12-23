@@ -1,15 +1,7 @@
 import type { Metadata } from 'next';
-import { Suspense } from 'react';
 import { Inter } from 'next/font/google';
 import './globals.css';
-import Nav from '@/components/Nav';
-import Footer from '@/components/Footer';
-import { MotionProvider } from '@/components/motion/MotionProvider';
-import { JsonLd } from '@/components/seo/JsonLd';
-import { Analytics } from '@/components/Analytics';
-import { MetaPixel } from '@/components/MetaPixel';
 import { SITE_URL } from '@/lib/site';
-import { graph, organizationSchema, websiteSchema } from '@/lib/seo';
 
 const inter = Inter({
   subsets: ['latin'],
@@ -45,28 +37,12 @@ export const metadata: Metadata = {
   twitter: { card: 'summary_large_image', title, description },
 };
 
+// Bare on purpose: the marketing chrome lives in components/SiteChrome, because
+// the cartas digitales share this layout.
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="es" className={inter.variable} suppressHydrationWarning>
-      <head>
-        <JsonLd data={graph(organizationSchema(), websiteSchema())} />
-        <MetaPixel />
-        {/* Reveal wrappers ship with opacity:0 and are animated in on scroll.
-            Without JS that content would never appear, so pin it visible. */}
-        <noscript>
-          <style>{'[data-reveal],.rise-word,.hero-in,.hero-lift{opacity:1 !important;transform:none !important;filter:none !important;animation:none !important}'}</style>
-        </noscript>
-      </head>
-      <body className="min-h-screen bg-bg text-fg antialiased">
-        {/* Suspense keeps useSearchParams() from forcing the whole static site
-            to render dynamically just so pageviews can be counted. */}
-        <Suspense fallback={null}><Analytics /></Suspense>
-        <MotionProvider>
-          <Nav />
-          <main>{children}</main>
-          <Footer />
-        </MotionProvider>
-      </body>
+      <body className="min-h-screen bg-bg text-fg antialiased">{children}</body>
     </html>
   );
 }

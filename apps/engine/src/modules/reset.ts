@@ -61,6 +61,7 @@ const BRAND_DELETES: string[] = [
   'DELETE FROM products WHERE business_id = $1',
   'DELETE FROM settings WHERE business_id = $1',
   'DELETE FROM document_profiles WHERE business_id = $1',
+  'DELETE FROM cartas WHERE business_id = $1',
 ];
 
 async function runDeletes(statements: string[]): Promise<void> {

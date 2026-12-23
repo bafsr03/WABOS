@@ -69,8 +69,12 @@ import {
 } from '../modules/inventory.js';
 import { getKardex, getRestockInsights, setMinStock } from '../modules/kardex.js';
 import { suggestSku, findSkuOwner, type SkuProduct } from '../modules/sku.js';
+import {
+  CartaError, LOGO_RE, cartaInput, cartaProductInput, getCarta, getPublicCarta, getPublicCartaLogo, requireCarta,
+  saveCarta, saveCartaProduct, setCartaCover, setCartaLogo,
+} from '../modules/carta.js';
 import { DocumentError, getDocumentProfile, saveDocumentProfile, getSaleDocument, saveSaleDocument, profileInput, documentInput } from '../modules/documents.js';
-import { isStorageConfigured, uploadProductImage } from '../modules/storage.js';
+import { isStorageConfigured, uploadProductImage, uploadImage } from '../modules/storage.js';
 import { safeEqual, clientIp, csvCell, safeMediaType } from '../security/index.js';
 import { RateLimiter, TOO_MANY } from '../security/rate-limit.js';
 import { role } from '../roles.js';
@@ -137,7 +141,9 @@ function contactRateLimited(ip: string): boolean {
  * anything not listed here requires a valid bearer token.
  *   - auth entry points (register/login/google/forgot/reset),
  *   - webhooks, which authenticate with their own secret or signature,
- *   - the marketing contact form (tenant-less, rate-limited on its own).
+ *   - the marketing contact form (tenant-less, rate-limited on its own),
+ *   - the carta digital, which is public by design: reads only, and only what
+ *     a published carta shows (see modules/carta.ts).
  */
 const PUBLIC_API_ROUTES = new Set([
   '/api/auth/register',
@@ -148,6 +154,8 @@ const PUBLIC_API_ROUTES = new Set([
   '/api/webhooks/payment',
   '/api/webhooks/billing',
   '/api/public/contact',
+  '/api/public/carta/:slug',
+  '/api/public/carta/:slug/logo',
 ]);
 
 /**
@@ -245,6 +253,19 @@ export async function buildApi() {
   });
 
   // ---- public (unauthenticated) routes ---------------------------------------
+  // Carta digital, read by apps/web over the internal network. 404 covers every
+  // "not visible" case, so an unpublished carta can't be told from a missing one.
+  const previewOf = (req: any) => (typeof req.query?.preview === 'string' ? req.query.preview : '');
+  app.get('/api/public/carta/:slug', async (req, reply) => {
+    const carta = await getPublicCarta((req.params as any).slug, previewOf(req));
+    return carta ?? reply.code(404).send({ error: 'Carta no encontrada' });
+  });
+  app.get('/api/public/carta/:slug/logo', async (req, reply) => {
+    const logo = await getPublicCartaLogo((req.params as any).slug, previewOf(req));
+    if (!logo) return reply.code(404).send({ error: 'Logo no encontrado' });
+    return reply.header('Content-Type', logo.type).send(logo.data);
+  });
+
   // Contact form on wabos.co. The marketing site forwards to this over the
   // internal network; it is NOT called by a browser (the engine's CORS is locked
   // to the dashboard origin).
@@ -1482,6 +1503,50 @@ ${body.telefono ? `<tr><td><b>Teléfono</b></td><td>${esc(body.telefono)}</td></
     method: z.string().max(40).optional(),
     channel: salesChannel.optional(),
   });
+  // ---- carta digital (Pro) ------------------------------------------------------
+  const cartaError = (reply: any, err: unknown) => {
+    if (err instanceof CartaError) return reply.code(err.status).send({ error: err.message, code: err.code });
+    throw err;
+  };
+  const cartaView = async () => {
+    const carta = await getCarta();
+    return { ...carta, qr: await QRCode.toDataURL(carta.url, { margin: 2, width: 1024, errorCorrectionLevel: 'M' }), canUpload: isStorageConfigured() };
+  };
+  app.get('/api/carta', async (_req, reply) => {
+    try { await requireCarta(); return await cartaView(); } catch (err) { return cartaError(reply, err); }
+  });
+  app.put('/api/carta', async (req, reply) => {
+    const body = cartaInput.parse(req.body ?? {});
+    try { await saveCarta(body); return await cartaView(); } catch (err) { return cartaError(reply, err); }
+  });
+  app.put('/api/carta/logo', async (req, reply) => {
+    const { logo } = z.object({ logo: z.string().max(500_000, 'El logo es muy pesado').regex(LOGO_RE, 'Logo inválido').nullable() }).parse(req.body ?? {});
+    try { await setCartaLogo(logo); return { ok: true }; } catch (err) { return cartaError(reply, err); }
+  });
+  app.put('/api/carta/cover', async (req, reply) => {
+    const { image } = z.object({ image: z.object({ contentType: z.string().min(1), data: z.string().min(1) }).nullable() }).parse(req.body ?? {});
+    try {
+      await requireCarta();
+      if (!image) { await setCartaCover(null); return { cover_url: null }; }
+      if (!isStorageConfigured()) return reply.code(503).send({ error: 'El almacenamiento de imágenes no está configurado' });
+      const buffer = Buffer.from(image.data, 'base64');
+      if (buffer.length === 0) return reply.code(400).send({ error: 'Imagen vacía' });
+      if (buffer.length > 5 * 1024 * 1024) return reply.code(413).send({ error: 'La imagen supera 5 MB' });
+      const url = await uploadImage(`cartas/${currentBusinessId()}/portada`, buffer, image.contentType);
+      await setCartaCover(url);
+      return { cover_url: url };
+    } catch (err: any) {
+      if (err instanceof CartaError) return cartaError(reply, err);
+      if (err.code === 'BAD_IMAGE') return reply.code(400).send({ error: err.message });
+      logger.error({ err }, 'carta cover upload failed');
+      return reply.code(502).send({ error: 'No se pudo subir la imagen' });
+    }
+  });
+  app.put('/api/carta/products/:id', async (req, reply) => {
+    const body = cartaProductInput.parse(req.body ?? {});
+    try { return await saveCartaProduct(z.coerce.number().int().positive().parse((req.params as any).id), body); } catch (err) { return cartaError(reply, err); }
+  });
+
   // ---- comprobantes (nota de venta; boleta/factura once SUNAT is connected) ----
   const docError = (reply: any, err: unknown) => {
     if (err instanceof DocumentError) return reply.code(err.status).send({ error: err.message, code: err.code });

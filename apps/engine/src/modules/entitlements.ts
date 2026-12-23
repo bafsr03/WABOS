@@ -6,12 +6,13 @@ import { getUsageRow } from './usage.js';
 // sync with the billing provider by its webhook. New signups start on 'free'
 // (a limited trial); the paid ladder is basico → avanzado → pro; 'enterprise'
 // is a manual contact-us tier (no self-serve checkout). Premium features
-// (Voice DNA / style analysis) unlock at avanzado+. Feature call sites use
+// unlock by tier: Voice DNA (style analysis) at avanzado+, the carta digital at
+// pro+. Feature call sites use
 // isFeatureEnabled()/assertWithinLimit() and need no per-tier changes.
 const FEATURE_MATRIX: Record<string, string[]> = {
   free: [],
   basico: [],
-  avanzado: ['*'],
+  avanzado: ['style_analysis'],
   pro: ['*'],
   enterprise: ['*'],
 };
@@ -110,7 +111,7 @@ export async function isFeatureEnabled(feature: string): Promise<boolean> {
 
 // Features the dashboard cares about, resolved for the current tier. Sent on
 // /api/status so the UI can gray out gated actions.
-export const GATED_FEATURES = ['style_analysis'] as const;
+export const GATED_FEATURES = ['style_analysis', 'carta'] as const;
 
 export async function featureFlags(): Promise<Record<string, boolean>> {
   const entries = await Promise.all(GATED_FEATURES.map(async (f) => [f, await isFeatureEnabled(f)] as const));

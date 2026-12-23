@@ -82,6 +82,9 @@ services:
     command: ["pnpm", "--filter", "@wabos/web", "start"]
     environment:
       NODE_ENV: production
+      ENGINE_ORIGIN: http://store:4000       # /api/contact and the cartas digitales
+      CONTACT_SECRET: "${CONTACT_SECRET:-}"
+      R2_PUBLIC_BASE_URL: "${R2_PUBLIC_BASE_URL:-}"
 
   caddy:
     image: caddy:2-alpine
@@ -92,6 +95,7 @@ services:
     environment:
       APP_DOMAIN: ${APP_DOMAIN}
       MARKETING_DOMAIN: ${MARKETING_DOMAIN:-}
+      CARTA_DOMAIN: ${CARTA_DOMAIN:-http://carta.localhost}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data

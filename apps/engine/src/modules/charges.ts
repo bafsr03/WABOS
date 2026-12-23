@@ -7,7 +7,11 @@ import { createSaleFromCharge } from './sales.js';
 // What a charge is for, when the AI raised it from the catalog. NULL on charges
 // created from the dashboard or the API, which know an amount and not much else.
 export interface ChargeItem {
-  productId: number;
+  /** null = a line that isn't a product (the delivery of a carta order); `name` says what. */
+  productId: number | null;
+  name?: string;
+  /** Options and note of a carta order, for whoever prepares it. */
+  detail?: string;
   qty: number;
   unitPrice?: number;
 }
@@ -30,6 +34,10 @@ export interface Charge {
   delivery_reference: string | null;
   /** When the AI asked for the address, so it never asks twice. */
   delivery_asked_at: number | null;
+  /** Set on orders from the carta digital (modules/carta-orders.ts). */
+  order_code: string | null;
+  delivery_mode: 'delivery' | 'pickup' | null;
+  needs_confirm: 'delivery' | 'edited' | null;
   created_at: number;
 }
 
@@ -137,6 +145,17 @@ export async function getPaymentSettings(): Promise<PaymentSettings> {
   };
 }
 
+/** "Yape: Don Broaster (987 654 321)", one entry per configured wallet. Empty = none configured. */
+export function paymentDetails(s: Pick<PaymentSettings, 'yapeName' | 'yapePhone' | 'plinName' | 'plinPhone'>, separator: string): string {
+  const entry = (label: string, name: string, phone: string) =>
+    (name || phone ? `${label}: ${name ? `${name}${phone ? ` (${phone})` : ''}` : phone}` : null);
+  return [entry('Yape', s.yapeName, s.yapePhone), entry('Plin', s.plinName, s.plinPhone)].filter(Boolean).join(separator);
+}
+
+/** Whether a paid charge still needs an address. A pickup order never does. */
+export const shouldAskDelivery = (s: Pick<PaymentSettings, 'deliveryEnabled'>, c: Pick<Charge, 'delivery_address' | 'delivery_mode'>) =>
+  s.deliveryEnabled && !c.delivery_address && c.delivery_mode !== 'pickup';
+
 // ---- charges ---------------------------------------------------------------
 
 /**
@@ -205,18 +224,21 @@ export async function createCharge(input: {
   concept?: string;
   dueAt?: number | null;
   items?: ChargeItem[] | null;
-  createdBy?: 'dashboard' | 'ai';
+  createdBy?: 'dashboard' | 'ai' | 'carta';
+  order?: { code: string; mode: 'delivery' | 'pickup'; address: string | null; reference: string | null; needsConfirm: Charge['needs_confirm'] };
 }): Promise<Charge> {
   // The tenant comes from the caller's context, and the contact must be one of
   // its own: deriving business_id from the contact let a charge be raised in
   // another tenant's books just by naming one of its contact ids.
   const charge = await one<Charge>(`
-    INSERT INTO charges (business_id, contact_id, amount, currency, concept, due_at, created_by, items)
-    SELECT business_id, id, $2, $3, $4, $5, $6, $7::jsonb FROM contacts WHERE id = $1 AND business_id = $8
+    INSERT INTO charges (business_id, contact_id, amount, currency, concept, due_at, created_by, items,
+                         order_code, delivery_mode, delivery_address, delivery_reference, needs_confirm)
+    SELECT business_id, id, $2, $3, $4, $5, $6, $7::jsonb, $9, $10, $11, $12, $13 FROM contacts WHERE id = $1 AND business_id = $8
     RETURNING *
   `, [
     input.contactId, input.amount, input.currency ?? 'PEN', input.concept ?? '', input.dueAt ?? null,
     input.createdBy ?? 'dashboard', input.items?.length ? JSON.stringify(input.items) : null, currentBusinessId(),
+    input.order?.code ?? null, input.order?.mode ?? null, input.order?.address ?? null, input.order?.reference ?? null, input.order?.needsConfirm ?? null,
   ]);
   if (!charge) throw Object.assign(new Error('Contact not found'), { code: 'CONTACT_NOT_FOUND' });
   recordEvent('charge.created', { contactId: charge.contact_id, amount: charge.amount, meta: { createdBy: charge.created_by } });

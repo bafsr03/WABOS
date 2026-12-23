@@ -9,6 +9,7 @@ import { getPinnedForPrompt } from '../modules/knowledge.js';
 import { sendText } from '../wa/outbound.js';
 import { executeTool, buildToolDefinitions, type ToolContext } from './tools.js';
 import { isAiWithinLimit, isAiSpendWithinLimit } from '../modules/entitlements.js';
+import { openOrderPrompt } from '../modules/carta-orders.js';
 import { recordAiUsage } from '../modules/usage.js';
 import { costUsd, usageOf } from './pricing.js';
 import { toWhatsApp } from './whatsapp-format.js';
@@ -224,6 +225,8 @@ export async function runAiEmployee(conversationId: number, routeDepth = 0, deli
     // The WhatsApp display name is chosen by the customer: keep it a name.
     { type: 'text', text: `El cliente se llama "${customerName(conversation.name)}".` },
   ];
+  const orderNote = await openOrderPrompt(conversation.contact_id);
+  if (orderNote) system.push({ type: 'text', text: orderNote });
   // Model tiering: default to the cheaper model, upgrade to the sales model once
   // the customer is tagged as a buyer (the AI's own tag_customer applies this on
   // buying intent). The agent may override either model; otherwise it falls back

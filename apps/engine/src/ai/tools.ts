@@ -4,7 +4,8 @@ import { currentBusinessId } from '../context.js';
 import { setConversationMode, type Conversation, type Contact } from '../modules/store.js';
 import { setConversationAgent, type RoutableAgent } from '../modules/agents.js';
 import { searchKnowledge } from '../modules/knowledge.js';
-import { createCharge, getPaymentSettings, setChargeDelivery, latestChargeAwaitingDelivery } from '../modules/charges.js';
+import { createCharge, getPaymentSettings, paymentDetails, setChargeDelivery, latestChargeAwaitingDelivery } from '../modules/charges.js';
+import { openOrder } from '../modules/carta-orders.js';
 import { recordEvent } from '../modules/analytics.js';
 import { logger } from '../logger.js';
 import { normalizeText, searchTerms } from './text-search.js';
@@ -313,6 +314,13 @@ export async function executeTool(name: string, input: any, ctx: ToolContext): P
       return `Conversation routed to "${target.name}". Do not reply further; they will take over.`;
     }
     case 'create_charge': {
+      // An order from the carta already has its charge; a second one would have
+      // the customer owing the same food twice.
+      const open = await openOrder(ctx.conversation.contact_id);
+      if (open) {
+        return `Charge NOT created: order #${open.order_code} from the online menu is already registered and unpaid. ` +
+          'If the customer wants to add, change or cancel something, use handoff_to_human.';
+      }
       const amount = Number(input.amount);
       if (!Number.isFinite(amount) || amount <= 0) return 'Invalid amount. Ask the customer to confirm the price and try again.';
       const concept = String(input.concept ?? '').trim();
@@ -336,10 +344,7 @@ export async function executeTool(name: string, input: any, ctx: ToolContext): P
       const charge = await createCharge({ contactId: ctx.conversation.contact_id, amount, concept, dueAt, items, createdBy: 'ai' });
       const s = await getPaymentSettings();
       const cur = charge.currency === 'PEN' ? 'S/' : charge.currency;
-      const details: string[] = [];
-      if (s.yapeName || s.yapePhone) details.push(`Yape: ${s.yapeName || ''}${s.yapePhone ? ` (${s.yapePhone})` : ''}`.trim());
-      if (s.plinName || s.plinPhone) details.push(`Plin: ${s.plinName || ''}${s.plinPhone ? ` (${s.plinPhone})` : ''}`.trim());
-      const pay = details.length ? details.join(' · ') : 'the business has not configured Yape/Plin yet — hand off to a human to arrange payment';
+      const pay = paymentDetails(s, ' · ') || 'the business has not configured Yape/Plin yet — hand off to a human to arrange payment';
       return `Charge created for ${cur} ${amount.toFixed(2)}${concept ? ` (${concept})` : ''}. ` +
         `Share these payment details with the customer and ask for the payment screenshot: ${pay}.`;
     }

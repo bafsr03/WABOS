@@ -226,12 +226,19 @@ async function materializeChargeItems(saleId: number, businessId: number, items:
     await runWithBusiness(businessId, () => tx(async (client) => {
       const products = (await client.query<{ id: number; name: string; price: number; cost: number | null }>(
         'SELECT id, name, price, cost FROM products WHERE business_id = $1 AND id = ANY($2::bigint[])',
-        [businessId, items.map((it) => it.productId)],
+        [businessId, items.map((it) => it.productId).filter((id) => id !== null)],
       )).rows;
       const byId = new Map(products.map((p) => [p.id, p]));
 
       let costTotal = 0;
       for (const it of items) {
+        if (it.productId === null) { // delivery and the like: a line, but no product behind it
+          await client.query(
+            `INSERT INTO sale_items (sale_id, product_id, name, qty, unit_price, unit_cost, line_total) VALUES ($1, NULL, $2, $3, $4, 0, $5)`,
+            [saleId, it.name ?? 'Otro', it.qty, it.unitPrice ?? 0, round2(it.qty * (it.unitPrice ?? 0))],
+          );
+          continue;
+        }
         const product = byId.get(it.productId);
         if (!product) throw new Error(`charge ${chargeId} references unknown product ${it.productId}`);
         const unitPrice = it.unitPrice ?? product.price;

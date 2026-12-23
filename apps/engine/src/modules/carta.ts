@@ -73,6 +73,9 @@ export const cartaInput = z.object({
   delivery: z.boolean(),
   pickup: z.boolean(),
   delivery_note: z.string().trim().max(200),
+  // null = the store confirms the cost order by order.
+  delivery_fee: z.number().min(0).max(10_000).nullable().default(null),
+  auto_orders: z.boolean().default(true),
   hours: z.array(day).length(7).nullable(),
   orders_after_hours: z.boolean(),
   category_order: z.array(z.string().max(120)).max(200),
@@ -103,7 +106,7 @@ export const cartaProductInput = z.object({
 export interface CartaRow extends CartaInput { cover_url: string | null; preview_token: string; updated_at: number }
 
 const COLUMNS = `slug, published, preview_token, title, tagline, notice, color, theme, font, cover_url, phone, address,
-  instagram, facebook, tiktok, delivery, pickup, delivery_note, hours, orders_after_hours, category_order, updated_at`;
+  instagram, facebook, tiktok, delivery, pickup, delivery_note, delivery_fee, auto_orders, hours, orders_after_hours, category_order, updated_at`;
 
 const loadRow = () => one<CartaRow>(`SELECT ${COLUMNS} FROM cartas WHERE business_id = $1`, [currentBusinessId()]);
 export const cartaUrl = (slug: string) => `${config.cartaUrl}/${slug}`;
@@ -155,11 +158,12 @@ export async function saveCarta(c: CartaInput) {
       `UPDATE cartas SET slug = $2, published = $3, title = $4, tagline = $5, notice = $6, color = $7, theme = $8, font = $9,
               phone = $10, address = $11, instagram = $12, facebook = $13, tiktok = $14, delivery = $15, pickup = $16,
               delivery_note = $17, hours = $18::jsonb, orders_after_hours = $19, category_order = $20::jsonb,
+              delivery_fee = $21, auto_orders = $22,
               updated_at = extract(epoch from now())::bigint
         WHERE business_id = $1`,
       [currentBusinessId(), c.slug, c.published, c.title, c.tagline, c.notice, c.color, c.theme, c.font, c.phone, c.address,
         c.instagram, c.facebook, c.tiktok, c.delivery, c.pickup, c.delivery_note,
-        c.hours ? JSON.stringify(c.hours) : null, c.orders_after_hours, JSON.stringify(c.category_order)]);
+        c.hours ? JSON.stringify(c.hours) : null, c.orders_after_hours, JSON.stringify(c.category_order), c.delivery_fee, c.auto_orders]);
   } catch (err: any) {
     if (err?.code === '23505') throw new CartaError(409, 'SLUG_TAKEN', 'Ese enlace ya lo usa otra tienda. Prueba con otro.');
     throw err;
@@ -209,7 +213,7 @@ export interface PublicCarta {
   title: string; tagline: string; notice: string; color: string; theme: 'light' | 'dark'; font: CartaInput['font'];
   hasLogo: boolean; cover: string | null; phone: string; address: string;
   instagram: string; facebook: string; tiktok: string;
-  delivery: boolean; pickup: boolean; deliveryNote: string;
+  delivery: boolean; pickup: boolean; deliveryNote: string; deliveryFee: number | null;
   hours: CartaInput['hours']; ordersAfterHours: boolean;
   categories: { name: string; products: PublicProduct[] }[];
 }
@@ -219,7 +223,7 @@ export interface PublicProduct {
 }
 
 /** Runs `fn` as the store that owns `slug`; null when the page may not be shown. */
-async function asOwner<T>(slug: string, preview: string, fn: (row: CartaRow, isPreview: boolean) => Promise<T>): Promise<T | null> {
+export async function asCartaOwner<T>(slug: string, preview: string, fn: (row: CartaRow, isPreview: boolean) => Promise<T>): Promise<T | null> {
   if (!/^[a-z0-9-]{3,40}$/i.test(slug)) return null;
   const row = await one<CartaRow & { business_id: number }>(`SELECT business_id, ${COLUMNS} FROM cartas WHERE slug = $1`, [slug.toLowerCase()]);
   if (!row) return null;
@@ -243,7 +247,7 @@ export function groupByCategory<T extends { category: string }>(items: T[], orde
 }
 
 export function getPublicCarta(slug: string, preview = ''): Promise<PublicCarta | null> {
-  return asOwner(slug, preview, async (c, isPreview) => {
+  return asCartaOwner(slug, preview, async (c, isPreview) => {
     const profile = await getDocumentProfile();
     const products = await many<PublicProduct & { category: string }>(
       `SELECT id, name, description, price, currency, category, image_path AS image,
@@ -255,7 +259,7 @@ export function getPublicCarta(slug: string, preview = ''): Promise<PublicCarta 
       color: c.color, theme: c.theme, font: c.font, hasLogo: !!profile.logo, cover: c.cover_url,
       phone: waPhone(c.phone || await getSetting('account_phone', '')), address: c.address,
       instagram: c.instagram, facebook: c.facebook, tiktok: c.tiktok,
-      delivery: c.delivery, pickup: c.pickup, deliveryNote: c.delivery_note,
+      delivery: c.delivery, pickup: c.pickup, deliveryNote: c.delivery_note, deliveryFee: c.delivery_fee,
       hours: c.hours, ordersAfterHours: c.orders_after_hours,
       categories: groupByCategory(products, c.category_order).map((g) => ({
         name: g.name, products: g.products.map(({ category: _c, ...p }) => ({ ...p, id: Number(p.id) })),
@@ -265,7 +269,7 @@ export function getPublicCarta(slug: string, preview = ''): Promise<PublicCarta 
 }
 
 export function getPublicCartaLogo(slug: string, preview = ''): Promise<{ type: string; data: Buffer } | null> {
-  return asOwner(slug, preview, async () => {
+  return asCartaOwner(slug, preview, async () => {
     const m = LOGO_RE.exec((await getDocumentProfile()).logo ?? '');
     return m ? { type: m[1], data: Buffer.from(m[2], 'base64') } : null;
   });

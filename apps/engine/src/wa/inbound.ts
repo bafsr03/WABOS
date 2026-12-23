@@ -14,6 +14,7 @@ import { runAiEmployee } from '../ai/employee.js';
 import { handleInboundImage, handleInboundAudio, handleInboundIntake, type IntakeOutcome } from './media.js';
 import { getIntakeSettings, isAllowedSender, isIntakeConfigured } from '../modules/cuadra-intake.js';
 import { ingestForwardedNotification, type BridgeResult } from '../modules/notification-bridge.js';
+import { claimOrder } from '../modules/carta-orders.js';
 import { sendText } from './outbound.js';
 
 const AI_DEBOUNCE_MS = 4000;
@@ -101,6 +102,22 @@ export async function handleInbound(upsert: { messages: WAMessage[]; type: strin
         humanized: false,
       });
       continue;
+    }
+
+    // An order from the carta digital becomes a charge and gets a fixed reply:
+    // no AI cost, and the amount is never up to a model. If anything fails the
+    // message is answered like any other, since it spells out the whole order.
+    if (extracted.type === 'text') {
+      const order = await claimOrder(extracted.text, contact.id)
+        .catch((err) => { logger.error({ err, messageId: stored.id }, 'carta order failed'); return null; });
+      if (order) {
+        // A reply already counting down for an earlier "hola" would answer over this one.
+        const pending = pendingAi.get(conversation.id);
+        if (pending) { clearTimeout(pending); pendingAi.delete(conversation.id); }
+        // Not awaited: the send queue waits seconds, and more messages may follow.
+        void sendText({ conversationId: conversation.id, text: order.reply, fromAi: true });
+        continue;
+      }
     }
 
     // Cuadra intake: invoice files from allow-listed senders are forwarded to

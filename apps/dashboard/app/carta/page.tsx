@@ -193,8 +193,19 @@ export default function CartaPage() {
                   <div className="space-y-4">
                     <Row label="Delivery"><Switch label="Delivery" checked={form.delivery} onChange={(delivery) => set({ delivery })} /></Row>
                     <Row label="Recojo en tienda"><Switch label="Recojo en tienda" checked={form.pickup} onChange={(pickup) => set({ pickup })} /></Row>
+                    {form.delivery && (
+                      <Field label="Costo del delivery (S/)" hint="Vacío = lo confirmas en cada pedido. Pon 0 si es gratis.">
+                        <Input type="number" inputMode="decimal" min={0} step="0.5" value={form.delivery_fee ?? ''} placeholder="Por confirmar"
+                          onChange={(e) => set({ delivery_fee: e.target.value === '' ? null : Math.max(0, Number(e.target.value)) })} />
+                      </Field>
+                    )}
                     {form.delivery && <Field label="Nota de delivery"><Input value={form.delivery_note} maxLength={200} onChange={(e) => set({ delivery_note: e.target.value })} placeholder="Ej. El costo del delivery se confirma por WhatsApp" /></Field>}
                   </div>
+                </SectionCard>
+                <SectionCard title="Pedidos automáticos">
+                  <Row label="Crear el cobro cuando llega un pedido" desc="WABOS registra el pedido en Cobros y le responde al cliente con el total y tu Yape o Plin. Funciona con los pedidos que llegan al número conectado a WABOS.">
+                    <Switch label="Crear el cobro cuando llega un pedido" checked={form.auto_orders} onChange={(auto_orders) => set({ auto_orders })} />
+                  </Row>
                 </SectionCard>
                 <SectionCard title="Horario">
                   <HoursEditor value={form.hours} onChange={(hours) => set({ hours })} />

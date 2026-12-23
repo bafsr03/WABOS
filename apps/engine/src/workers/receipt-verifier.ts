@@ -11,7 +11,7 @@ import { extractReceipt, isExtractorAvailable } from '../ai/receipt-extractor.js
 import { decideOutcome, matchCharge } from '../modules/verification.js';
 import { enqueueJob, pokePoller } from '../jobs/queue.js';
 import {
-  getCharge, getReceipt, getReceiptDetailed, getMedia, getPaymentSettings, markDeliveryAsked,
+  getCharge, getReceipt, getReceiptDetailed, getMedia, getPaymentSettings, markDeliveryAsked, shouldAskDelivery,
   listPendingCharges, markChargePaid, setChargeStatus, setReceiptOutcome, setReceiptNotification,
   saveReceiptExtraction, isOperationNumberUsed, emitChargeUpdated,
   type Charge, type Receipt, type PaymentSettings,
@@ -107,6 +107,14 @@ export async function processReceiptJob(payload: { receiptId: number; tryCount?:
     return;
   }
 
+  // The total isn't final yet (delivery cost, edited order), so a payment that
+  // matches it may still be short: a person decides.
+  if (charge?.needs_confirm) {
+    await sendToReview(receipt, ['order_unconfirmed', ...decision.reasons], charge, settings);
+    if (firstPass) await sendReply({ conversationId: receipt.conversation_id, text: ACK_MESSAGE, fromAi: true });
+    return;
+  }
+
   if (decision.outcome === 'recheck') {
     // The screenshot looks good but the merchant's alert hasn't arrived yet.
     // Ack once, then poll the ledger again shortly (reuses jobs.run_at).
@@ -131,7 +139,7 @@ export async function processReceiptJob(payload: { receiptId: number; tryCount?:
     // notification, and the customer answers the question they just read. The
     // conversation stays in 'ai' mode, so their reply runs the AI normally and
     // it calls save_delivery_address — no extra state machine.
-    const askDelivery = settings.deliveryEnabled && !charge.delivery_address;
+    const askDelivery = shouldAskDelivery(settings, charge);
     if (askDelivery) await markDeliveryAsked(charge.id);
 
     await sendReply({
@@ -256,7 +264,7 @@ export async function approveReceipt(receiptId: number): Promise<{ ok: boolean; 
   // Same delivery question as the automatic path — approving by hand from the
   // review queue must not quietly skip collecting the address.
   const manualSettings = await getPaymentSettings();
-  const askDelivery = manualSettings.deliveryEnabled && !charge.delivery_address;
+  const askDelivery = shouldAskDelivery(manualSettings, charge);
   if (askDelivery) await markDeliveryAsked(charge.id);
 
   await sendReply({

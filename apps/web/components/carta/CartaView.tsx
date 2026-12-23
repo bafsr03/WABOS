@@ -4,8 +4,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Image from 'next/image';
 import { ArrowLeft, Clock, MapPin, MessageCircle, Minus, Plus, Search, ShoppingBag, Trash2, X } from 'lucide-react';
 import {
-  DAYS, fold, hour12, isOpen, limaNow, money, nextOpening, orderMessage, picksValid, priceLines, totalText, unitPrice,
-  type Carta, type Customer, type Line, type OptionGroup, type PricedLine, type Product,
+  DAYS, feeFor, fold, hour12, isOpen, limaNow, money, newOrderCode, nextOpening, orderMessage, picksValid, priceLines, totalText, unitPrice,
+  type Carta, type Customer, type Line, type OptionGroup, type OrderRequest, type PricedLine, type Product,
 } from '@/lib/carta';
 import { SITE_URL } from '@/lib/site';
 
@@ -372,7 +372,23 @@ function CartSheet({ carta, cart, customer, setCustomer, setQty, canOrder, openi
   const clean = { ...customer, name: customer.name.trim(), address: customer.address.trim(), reference: customer.reference.trim() };
   const noName = clean.name === '';
   const noAddress = clean.mode === 'delivery' && clean.address === '';
-  const href = `https://wa.me/${carta.phone}?text=${encodeURIComponent(orderMessage(carta, cart, clean))}`;
+  const fee = feeFor(carta, clean);
+  // A different order gets a different code, so going back to add a drink never
+  // sends new contents under the old one.
+  const lines: Line[] = cart.map(({ key, productId, picks, note, qty }) => ({ key, productId, picks, note, qty }));
+  const contents = JSON.stringify([lines, clean]);
+  const code = useMemo(newOrderCode, [contents]);
+  const href = `https://wa.me/${carta.phone}?text=${encodeURIComponent(orderMessage(carta, cart, clean, code))}`;
+
+  // Not awaited: iOS only lets the tap itself open WhatsApp. If this fails, the
+  // message still carries the whole order and the store answers it by hand.
+  function register() {
+    const body: OrderRequest = { code, lines, customer: clean };
+    const preview = new URLSearchParams(window.location.search).get('preview');
+    void fetch(`/carta/${carta.slug}/order${preview ? `?preview=${encodeURIComponent(preview)}` : ''}`, {
+      method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+    }).catch(() => {});
+  }
 
   if (cart.length === 0) {
     return (
@@ -433,10 +449,13 @@ function CartSheet({ carta, cart, customer, setCustomer, setQty, canOrder, openi
         </div>
       </div>
       <div className="border-t p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
-        <p className="mb-3 flex justify-between font-semibold"><span>Total</span><span className="tabular text-lg">{totalText(cart)}</span></p>
+        {customer.mode === 'delivery' && (
+          <p className={`mb-1 flex justify-between text-sm ${muted}`}><span>Delivery</span><span className="tabular">{fee === null ? 'Por confirmar' : fee ? money(fee, cart[0].product.currency) : 'Gratis'}</span></p>
+        )}
+        <p className="mb-3 flex justify-between font-semibold"><span>{fee === null ? 'Subtotal' : 'Total'}</span><span className="tabular text-lg">{totalText(cart, fee ?? 0)}</span></p>
         {canOrder ? (
           <a href={href} target="_blank" rel="noopener noreferrer"
-            onClick={(e) => { if (noName || noAddress) { e.preventDefault(); setTried(true); } }}
+            onClick={(e) => { if (noName || noAddress) { e.preventDefault(); setTried(true); } else register(); }}
             className={`flex items-center justify-center gap-2.5 rounded-2xl px-5 py-4 ${primary}`}>
             <MessageCircle size={20} /> Pedir por WhatsApp
           </a>

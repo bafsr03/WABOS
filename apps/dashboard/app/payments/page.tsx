@@ -11,7 +11,7 @@ import { PageHeader, PageBody, Card, SectionCard, Select, Input, Button, Badge, 
 import { Modal, useConfirm } from '@/components/ui/Modal';
 import { useToast } from '@/components/ui/Toast';
 
-interface Charge { id: number; contact_id: number; amount: number; currency: string; concept: string; status: string; due_at: number | null; paid_at: number | null; reminder_count: number; last_reminded_at: number | null; created_at: number; contact_name: string; contact_phone: string; method: string | null; delivery_address: string | null; delivery_reference: string | null; delivery_asked_at: number | null }
+interface Charge { id: number; contact_id: number; amount: number; currency: string; concept: string; status: string; due_at: number | null; paid_at: number | null; reminder_count: number; last_reminded_at: number | null; created_at: number; contact_name: string; contact_phone: string; method: string | null; delivery_address: string | null; delivery_reference: string | null; delivery_asked_at: number | null; order_code: string | null; delivery_mode: 'delivery' | 'pickup' | null; needs_confirm: 'delivery' | 'edited' | null; items: { productId: number | null; name?: string; detail?: string; qty: number; unitPrice?: number }[] | null }
 interface PaymentNotification { id: number; source: string; provider: string | null; amount: number | null; currency: string; operation_number: string | null; sender_name: string | null; received_at: number; consumed_by_receipt_id: number | null }
 interface Receipt { id: number; media_id: number; charge_id: number | null; contact_name: string; contact_phone: string; provider: string | null; amount: number | null; currency: string | null; date: string | null; operation_number: string | null; sender_name: string | null; recipient_name: string | null; confidence: number | null; outcome: string; reasons: string[]; created_at: number; charge_amount: number | null; charge_currency: string | null; charge_concept: string | null }
 interface Contact { id: number; name: string; phone: string }
@@ -24,12 +24,42 @@ const REASON_LABEL: Record<string, string> = {
   date_out_of_window: 'Comprobante antiguo', operation_number_missing: 'Sin N° de operación', operation_number_reused: '⚠️ N° ya usado',
   low_confidence: 'Lectura poco confiable', auto_confirm_disabled: 'Auto-confirmación off', no_bank_match: 'Sin cruce bancario',
   awaiting_bank_match: 'Esperando banco', extraction_unavailable: 'Lectura AI no disponible', processing_failed: 'Error de procesamiento',
-  sender_mismatch: '⚠️ Pagó otra persona', notification_already_used: '⚠️ Notificación ya usada',
+  order_unconfirmed: 'Pedido sin confirmar', sender_mismatch: '⚠️ Pagó otra persona', notification_already_used: '⚠️ Notificación ya usada',
 };
 
 function money(amount: number | null, currency: string | null) {
   if (amount === null) return '—';
   return `${currency === 'PEN' || !currency ? 'S/' : currency} ${amount.toFixed(2)}`;
+}
+
+/** An order from the carta: what to prepare and, if it's waiting, the total to settle. */
+function OrderDetail({ charge: c, onConfirm }: { charge: Charge; onConfirm: (id: number, fee: number) => Promise<void> }) {
+  const items = c.items ?? [];
+  const [fee, setFee] = useState(String(items.find((i) => i.productId === null)?.unitPrice ?? ''));
+  const [busy, setBusy] = useState(false);
+  const waiting = c.needs_confirm && (c.status === 'pending' || c.status === 'review');
+  const delivery = c.delivery_mode === 'delivery';
+  return (
+    <div className="mt-1.5 text-xs text-muted">
+      <p className="font-medium text-fg">Pedido #{c.order_code} · {delivery ? 'Delivery' : 'Recojo en tienda'}</p>
+      <ul className="mt-0.5 space-y-0.5">
+        {items.map((i, n) => (
+          <li key={n}>{i.productId === null ? `${i.name}: ${money(i.unitPrice ?? 0, c.currency)}` : `${i.qty} x ${i.name}`}{i.detail && <span className="text-subtle"> · {i.detail}</span>}</li>
+        ))}
+      </ul>
+      {waiting && (
+        <form className="mt-2 flex flex-wrap items-center gap-2" onSubmit={async (e) => {
+          e.preventDefault(); setBusy(true); await onConfirm(c.id, delivery ? Number(fee) : 0); setBusy(false);
+        }}>
+          <p className="basis-full text-warn">{c.needs_confirm === 'edited'
+            ? 'El mensaje no coincide con el pedido de la carta. Revisa el chat; si cambió algo, cancela este cobro y crea otro.'
+            : 'Falta el costo del delivery. El cliente espera el total.'}</p>
+          {delivery && <div className="w-28"><Input type="number" inputMode="decimal" min={0} step="0.1" required value={fee} onChange={(e) => setFee(e.target.value)} aria-label="Costo del delivery" placeholder="Delivery S/" className="py-1.5 text-xs" /></div>}
+          <Button size="sm" disabled={busy}>{busy ? 'Enviando…' : 'Confirmar y enviar total'}</Button>
+        </form>
+      )}
+    </div>
+  );
 }
 
 function ReceiptImage({ mediaId }: { mediaId: number }) {
@@ -126,6 +156,14 @@ export default function PaymentsPage() {
     catch (err: any) { toast(err.message, 'error'); }
   }
 
+  async function confirmOrder(id: number, deliveryFee: number) {
+    try {
+      const { sent } = await api<{ sent: boolean }>(`/api/charges/${id}/confirm-order`, { method: 'POST', body: JSON.stringify({ deliveryFee }) });
+      toast(sent ? 'Total enviado al cliente' : 'Pedido confirmado, pero no se pudo enviar el mensaje. Escríbele tú.', sent ? 'success' : 'error');
+      load();
+    } catch (err: any) { toast(err.message, 'error'); }
+  }
+
   return (
     <Shell>
       <PageBody className="max-w-4xl p-6 lg:p-8">
@@ -206,12 +244,13 @@ export default function PaymentsPage() {
             <div key={c.id} className="flex flex-col gap-2 border-b border-border px-5 py-3.5 last:border-0 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
               <div className="min-w-0">
                 <div className="truncate text-sm font-medium text-fg">{c.contact_name || c.contact_phone}
-                  {c.concept && <span className="ml-2 text-xs font-normal text-subtle">{c.concept}</span>}</div>
+                  {c.concept && !c.order_code && <span className="ml-2 text-xs font-normal text-subtle">{c.concept}</span>}</div>
                 <div className="tabular flex items-center gap-2 text-xs text-subtle">
                   <span>{new Date(c.created_at * 1000).toLocaleDateString('es-PE', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}</span>
                   {c.due_at !== null && <span className={cn(overdue && 'font-medium text-danger')}>· vence {new Date(c.due_at * 1000).toLocaleDateString('es-PE', { day: '2-digit', month: 'short' })}</span>}
                   {c.reminder_count > 0 && <span className="inline-flex items-center gap-0.5"><Bell size={11} /> {c.reminder_count}</span>}
                 </div>
+                {c.order_code && <OrderDetail charge={c} onConfirm={confirmOrder} />}
                 {/* The address is the half of a paid delivery order that actually
                     needs acting on, so it sits on the row, not behind a click. */}
                 {c.delivery_address ? (
@@ -234,7 +273,7 @@ export default function PaymentsPage() {
                 <Badge tone={overdue ? 'danger' : CHARGE_TONE[c.status] ?? 'neutral'}>{overdue ? 'Vencido' : CHARGE_LABEL[c.status] ?? c.status}</Badge>
                 {(c.status === 'pending' || c.status === 'review') && (
                   <>
-                    <button onClick={() => remind(c.id)} className="text-xs text-subtle transition hover:text-brand">Recordar</button>
+                    {!c.needs_confirm && <button onClick={() => remind(c.id)} className="text-xs text-subtle transition hover:text-brand">Recordar</button>}
                     <button onClick={() => cancelCharge(c.id)} className="text-xs text-subtle transition hover:text-danger">Cancelar</button>
                   </>
                 )}

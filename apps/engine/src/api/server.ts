@@ -19,7 +19,7 @@ import { sendText } from '../wa/outbound.js';
 import { isAiAvailable } from '../ai/employee.js';
 import {
   listConversations, listMessages, getConversation,
-  setConversationMode, markConversationRead, upsertContactByJid,
+  setConversationMode, markConversationRead, upsertContactByJid, getOrCreateConversation,
 } from '../modules/store.js';
 import { createBroadcast, getBroadcast, listBroadcasts } from '../modules/broadcasts.js';
 import { listAgents, getAgent, createAgent, updateAgent, deleteAgent, setConversationAgent } from '../modules/agents.js';
@@ -73,6 +73,7 @@ import {
   CartaError, LOGO_RE, cartaInput, cartaProductInput, getCarta, getPublicCarta, getPublicCartaLogo, requireCarta,
   saveCarta, saveCartaProduct, setCartaCover, setCartaLogo,
 } from '../modules/carta.js';
+import { orderInput, registerOrder, confirmOrder } from '../modules/carta-orders.js';
 import { DocumentError, getDocumentProfile, saveDocumentProfile, getSaleDocument, saveSaleDocument, profileInput, documentInput } from '../modules/documents.js';
 import { isStorageConfigured, uploadProductImage, uploadImage } from '../modules/storage.js';
 import { safeEqual, clientIp, csvCell, safeMediaType } from '../security/index.js';
@@ -142,8 +143,8 @@ function contactRateLimited(ip: string): boolean {
  *   - auth entry points (register/login/google/forgot/reset),
  *   - webhooks, which authenticate with their own secret or signature,
  *   - the marketing contact form (tenant-less, rate-limited on its own),
- *   - the carta digital, which is public by design: reads only, and only what
- *     a published carta shows (see modules/carta.ts).
+ *   - the carta digital, which is public by design: it shows only what a published
+ *     carta shows (modules/carta.ts) and takes orders (modules/carta-orders.ts).
  */
 const PUBLIC_API_ROUTES = new Set([
   '/api/auth/register',
@@ -156,6 +157,7 @@ const PUBLIC_API_ROUTES = new Set([
   '/api/public/contact',
   '/api/public/carta/:slug',
   '/api/public/carta/:slug/logo',
+  '/api/public/carta/:slug/orders',
 ]);
 
 /**
@@ -342,6 +344,14 @@ ${body.telefono ? `<tr><td><b>Teléfono</b></td><td>${esc(body.telefono)}</td></
   const tooMany = (reply: any, limiter: RateLimiter, key: string) =>
     reply.code(429).header('Retry-After', String(limiter.retryAfter(key))).send({ error: TOO_MANY });
   const AI_SPEND_REACHED = 'Llegaste al límite de uso de IA de tu plan este mes.';
+
+  // The page registers the order as the customer leaves for WhatsApp. It becomes
+  // a charge only if their message arrives, so a fake order costs nothing.
+  const orderLimit = new RateLimiter(40, 10 * 60_000);
+  app.post('/api/public/carta/:slug/orders', async (req, reply) => {
+    if (orderLimit.hit(clientIp(req))) return reply.code(429).send({ error: TOO_MANY });
+    return { registered: await registerOrder((req.params as any).slug, previewOf(req), orderInput.parse(req.body ?? {})) };
+  });
 
   // ---- auth routes ----------------------------------------------------------
   // First-touch attribution, sent by the dashboard's signup forms. Optional and
@@ -1383,9 +1393,20 @@ ${body.telefono ? `<tr><td><b>Teléfono</b></td><td>${esc(body.telefono)}</td></
     return { ok: true };
   });
 
+  // An order from the carta that was waiting for the owner (delivery cost, edited message).
+  app.post('/api/charges/:id/confirm-order', async (req, reply) => {
+    const id = z.coerce.number().int().positive().parse((req.params as any).id);
+    const { deliveryFee } = z.object({ deliveryFee: z.number().min(0).max(10_000) }).parse(req.body ?? {});
+    const done = await confirmOrder(id, deliveryFee);
+    if (!done) return reply.code(409).send({ error: 'Ese pedido ya no está por confirmar' });
+    const conversation = await getOrCreateConversation(done.charge.contact_id);
+    return { ok: true, sent: await sendText({ conversationId: conversation.id, text: done.reply, fromAi: true, humanized: false }) };
+  });
+
   app.post('/api/charges/:id/remind', async (req, reply) => {
     const id = Number((req.params as any).id);
     if (!(await getCharge(id))) return reply.code(404).send({ error: 'Charge not found' });
+    if ((await getCharge(id))?.needs_confirm) return reply.code(409).send({ error: 'Primero confirma el pedido: el cliente todavía no sabe el total' });
     const result = await remindNow(id);
     if (!result.ok) return reply.code(409).send({ error: result.error });
     return { ok: true };

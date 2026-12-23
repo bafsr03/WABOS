@@ -14,6 +14,8 @@ export interface Carta {
   hasLogo: boolean; cover: string | null; phone: string; address: string;
   instagram: string; facebook: string; tiktok: string;
   delivery: boolean; pickup: boolean; deliveryNote: string;
+  /** null = the store confirms the cost by WhatsApp. */
+  deliveryFee: number | null;
   hours: Hours; ordersAfterHours: boolean;
   categories: { name: string; products: Product[] }[];
 }
@@ -126,16 +128,30 @@ export function priceLines(lines: Line[], carta: Carta): PricedLine[] {
   });
 }
 
-export function totalText(lines: PricedLine[]): string {
+export function totalText(lines: PricedLine[], fee = 0): string {
   const sums = new Map<string, number>();
+  if (fee && lines.length) sums.set(lines[0].product.currency, fee);
   for (const l of lines) sums.set(l.product.currency, (sums.get(l.product.currency) ?? 0) + l.total);
   return sums.size === 0 ? money(0) : [...sums].map(([c, n]) => money(n, c)).join(' + ');
 }
 
 export interface Customer { name: string; mode: 'delivery' | 'pickup'; address: string; reference: string }
 
-export function orderMessage(carta: Carta, lines: PricedLine[], who: Customer): string {
-  const out = [`*Nuevo pedido · ${carta.title}*`, ''];
+export const feeFor = (carta: Carta, who: Customer) => (who.mode === 'delivery' ? carta.deliveryFee : 0);
+
+/** The body of POST /carta/[slug]/order. */
+export interface OrderRequest { code: string; lines: Line[]; customer: Customer }
+
+/** Ties the WhatsApp message to the registered order. No 0/O or 1/I/L: people read it aloud. */
+export function newOrderCode(): string {
+  const letters = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+  return [...crypto.getRandomValues(new Uint8Array(6))].map((b) => letters[b % letters.length]).join('');
+}
+
+/** The engine reads "Pedido #CODE" back (modules/carta-orders.ts). */
+export function orderMessage(carta: Carta, lines: PricedLine[], who: Customer, code: string): string {
+  const fee = feeFor(carta, who);
+  const out = [`*Nuevo pedido · ${carta.title}*`, `Pedido #${code}`, ''];
   for (const l of lines) {
     out.push(`*${l.qty} x ${l.product.name}* — ${money(l.total, l.product.currency)}`);
     l.product.options.forEach((g, i) => {
@@ -144,7 +160,10 @@ export function orderMessage(carta: Carta, lines: PricedLine[], who: Customer): 
     });
     if (l.note) out.push(`   Nota: ${l.note}`);
   }
-  out.push('', `*Total: ${totalText(lines)}*`, '', `Nombre: ${who.name}`);
+  out.push('');
+  if (fee === null) out.push('Delivery: por confirmar');
+  else if (who.mode === 'delivery') out.push(`Delivery: ${fee ? money(fee, lines[0]?.product.currency) : 'gratis'}`);
+  out.push(`*${fee === null ? 'Subtotal' : 'Total'}: ${totalText(lines, fee ?? 0)}*`, '', `Nombre: ${who.name}`);
   if (who.mode === 'delivery') {
     out.push('Entrega: Delivery', `Dirección: ${who.address}`);
     if (who.reference) out.push(`Referencia: ${who.reference}`);

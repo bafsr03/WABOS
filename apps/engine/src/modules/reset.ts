@@ -17,6 +17,7 @@ import { currentBusinessId } from '../context.js';
 // parent's business_id. Agents survive a wipe so the AI always has a default.
 
 const CONNECTION_DELETES: string[] = [
+  'DELETE FROM carta_orders WHERE business_id = $1',
   'DELETE FROM receipts WHERE business_id = $1',
   'DELETE FROM media WHERE message_id IN (SELECT m.id FROM messages m JOIN conversations c ON c.id = m.conversation_id WHERE c.business_id = $1)',
   'DELETE FROM messages WHERE conversation_id IN (SELECT id FROM conversations WHERE business_id = $1)',

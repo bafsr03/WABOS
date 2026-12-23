@@ -35,6 +35,7 @@ const charge: Charge = {
   status: 'pending', created_by: 'dashboard', due_at: null, paid_at: null, receipt_id: null,
   last_reminded_at: null, reminder_count: 0, items: null,
   delivery_address: null, delivery_reference: null, delivery_asked_at: null,
+  order_code: null, delivery_mode: null, needs_confirm: null,
   created_at: Math.floor(NOW.getTime() / 1000),
 };
 

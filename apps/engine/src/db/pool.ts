@@ -1,5 +1,6 @@
 import pg from 'pg';
 import { config } from '../config.js';
+import { logger } from '../logger.js';
 
 // Async Postgres access layer, replacing the synchronous better-sqlite3 handle.
 // The whole engine now awaits the DB. Query helpers mirror the old shapes:
@@ -16,10 +17,16 @@ pg.types.setTypeParser(20, (v) => (v === null ? null : Number(v)));
 
 export const pool = new pg.Pool({
   connectionString: config.databaseUrl,
+  max: 20,
+  // Fail a request instead of waiting forever when every connection is busy.
+  connectionTimeoutMillis: 10_000,
   // Tests bind each suite to its own schema; production leaves this empty and
   // uses the default search_path (public).
   ...(config.pgSchema ? { options: `-c search_path=${config.pgSchema}` } : {}),
 });
+
+// Without a listener, a dropped idle connection crashes the process.
+pool.on('error', (err) => logger.error({ err }, 'idle postgres connection failed'));
 
 export async function one<T = any>(text: string, params: any[] = []): Promise<T | undefined> {
   const res = await pool.query(text, params);

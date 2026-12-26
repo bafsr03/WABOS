@@ -162,7 +162,7 @@ export async function adjustStock(input: AdjustStockInput, client?: PoolClient):
   // sending, because this runs inside the caller's transaction.
   if (delta < 0 && stockAfter != null) {
     const level = stockAfter <= 0 && before > 0 ? 'out' as const : null;
-    const min = level ? 0 : (product.min_stock ?? await getLowStockThreshold());
+    const min = level ? 0 : (product.min_stock ?? await getLowStockThreshold(run));
     const alert = level ?? (stockAfter <= min && before > min ? 'low' as const : null);
     if (alert) {
       bus.emitEvent({ type: 'stock.alert', level: alert, product: { id: product.id, name: product.name, stock: stockAfter, min } });
@@ -209,8 +209,15 @@ export async function listStockMovements(f: MovementFilter = {}): Promise<StockM
 // ---- low stock ---------------------------------------------------------------
 
 // Was hardcoded at 3 in both the digest and the catalog; now one setting.
-export async function getLowStockThreshold(): Promise<number> {
-  const raw = (await getAllSettings())['inventory_low_stock_threshold'];
+// Inside a transaction, pass its runner: asking the pool for a second connection
+// while holding one deadlocks the whole engine once enough sales run at once.
+export async function getLowStockThreshold(
+  run: (text: string, params: any[]) => Promise<{ rows: any[] }> = (text, params) => pool.query(text, params),
+): Promise<number> {
+  const raw = (await run(
+    'SELECT value FROM settings WHERE business_id = $1 AND key = $2',
+    [currentBusinessId(), 'inventory_low_stock_threshold'],
+  )).rows[0]?.value;
   const n = Number(raw);
   return Number.isFinite(n) && n >= 0 ? n : DEFAULT_LOW_STOCK;
 }

@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import path from 'node:path';
 import { getSetting, setSetting, tx } from '../db/index.js';
 import { config } from '../config.js';
 import { logger } from '../logger.js';
@@ -65,26 +66,31 @@ const BRAND_DELETES: string[] = [
   'DELETE FROM cartas WHERE business_id = $1',
 ];
 
+// Every caller includes CONNECTION_DELETES, so this business's media rows always
+// go. The files live in ONE directory shared by every business and are named by
+// content hash (two shops can own the same file): delete only what this business
+// had and nobody else still references. Never the directory itself.
 async function runDeletes(statements: string[]): Promise<void> {
   const businessId = currentBusinessId();
-  await tx(async (client) => {
+  const orphans = await tx(async (client) => {
+    const { rows: mine } = await client.query(
+      `SELECT DISTINCT md.path FROM media md JOIN messages m ON m.id = md.message_id
+         JOIN conversations c ON c.id = m.conversation_id WHERE c.business_id = $1`, [businessId]);
     for (const text of statements) await client.query(text, [businessId]);
+    const paths = mine.map((r: { path: string }) => r.path);
+    const { rows: kept } = await client.query('SELECT DISTINCT path FROM media WHERE path = ANY($1::text[])', [paths]);
+    const inUse = new Set(kept.map((r: { path: string }) => r.path));
+    return paths.filter((p: string) => !inUse.has(p));
   });
-}
-
-function clearMediaFiles(): void {
-  try {
-    fs.rmSync(config.mediaDir, { recursive: true, force: true });
-    fs.mkdirSync(config.mediaDir, { recursive: true });
-  } catch (err) {
-    logger.warn({ err }, 'reset: could not clear media directory');
+  for (const file of orphans) {
+    try { fs.rmSync(path.join(config.mediaDir, file), { force: true }); }
+    catch (err) { logger.warn({ err, file }, 'reset: could not delete media file'); }
   }
 }
 
 // Used when unlinking the number entirely ("Borrar todo y empezar de cero").
 export async function wipeAllData(): Promise<void> {
   await runDeletes([...REGISTER_DELETES, ...CONNECTION_DELETES, ...BRAND_DELETES]);
-  clearMediaFiles();
   logger.info('all local data wiped');
 }
 
@@ -100,7 +106,6 @@ export async function purgeBusiness(): Promise<void> {
     'DELETE FROM memberships WHERE business_id = $1',
     'DELETE FROM businesses WHERE id = $1',
   ]);
-  clearMediaFiles();
   logger.info({ businessId: currentBusinessId() }, 'business purged');
 }
 
@@ -108,7 +113,6 @@ export async function purgeBusiness(): Promise<void> {
 // old number's chats. Brand settings persist; only the transient full-sync flag resets.
 export async function clearConnectionData(): Promise<void> {
   await runDeletes(CONNECTION_DELETES);
-  clearMediaFiles();
   await setSetting('history_full_sync', '0');
   logger.info('connection data cleared (brand + CRM kept)');
 }

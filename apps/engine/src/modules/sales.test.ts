@@ -58,13 +58,13 @@ describe('createSale', () => {
     expect(after.stock).toBe(18);
   });
 
-  it('applies the exact card fee (0.35%)', async () => {
+  it('applies the default card fee (3.5%)', async () => {
     const sale = await sales.createSale({
-      items: [{ productId: null, name: 'Servicio', qty: 1, unitPrice: 100 }],
+      items: [{ productId: null, name: 'Servicio', qty: 1, unitPrice: 246.5 }],
       paymentMethod: 'card',
     });
-    expect(sale.fee_amount).toBe(0.35);
-    expect(sale.net).toBe(99.65);
+    expect(sale.fee_amount).toBe(8.63);
+    expect(sale.net).toBe(237.87);
   });
 
   it('logs exactly one stock movement per tracked line, tagged to the sale', async () => {
@@ -279,15 +279,15 @@ describe('getDaySummary + cash position', () => {
   it('unifies revenue by method and computes the cash drawer', async () => {
     const p = (await newProduct())!;
     await sales.createSale({ items: [{ productId: p.id, name: p.name, qty: 2, unitPrice: 10, unitCost: 4 }], paymentMethod: 'cash' }); // 20 cash
-    await sales.createSale({ items: [{ productId: null, name: 'Serv', qty: 1, unitPrice: 100 }], paymentMethod: 'card' });             // 100 card, fee .35
+    await sales.createSale({ items: [{ productId: null, name: 'Serv', qty: 1, unitPrice: 100 }], paymentMethod: 'card' });             // 100 card, fee 3.5
     await ledger.addCashMovement({ kind: 'expense', amount: 5, category: 'agua' });
     await ledger.addCashMovement({ kind: 'income', amount: 30 });
 
     const sum = await sales.getDaySummary(today());
     expect(sum.count).toBe(2);
     expect(sum.gross).toBe(120);
-    expect(sum.fees).toBe(0.35);
-    expect(sum.net).toBe(119.65);
+    expect(sum.fees).toBe(3.5);
+    expect(sum.net).toBe(116.5);
     expect(sum.byMethod.find((m) => m.method === 'cash')!.total).toBe(20);
     expect(sum.byMethod.find((m) => m.method === 'card')!.total).toBe(100);
 

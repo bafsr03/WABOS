@@ -14,12 +14,13 @@ import { logger } from '../logger.js';
 
 export interface PaymentMethod { id: string; label: string; fee_pct: number }
 
-// Sensible Peru-first defaults. Card carries a small processor fee so nets are exact.
+// Sensible Peru-first defaults. fee_pct is a percentage: 3.5 means 3.5%, about what
+// card processors charge here. Each shop sets its exact rate in Ajustes.
 export const DEFAULT_PAYMENT_METHODS: PaymentMethod[] = [
   { id: 'cash', label: 'Efectivo', fee_pct: 0 },
   { id: 'yape', label: 'Yape', fee_pct: 0 },
   { id: 'plin', label: 'Plin', fee_pct: 0 },
-  { id: 'card', label: 'Tarjeta', fee_pct: 0.35 },
+  { id: 'card', label: 'Tarjeta', fee_pct: 3.5 },
 ];
 export const DEFAULT_TIMEZONE = 'America/Lima';
 

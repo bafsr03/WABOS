@@ -172,7 +172,7 @@ export default function FeaturesPage() {
             title="Caja · hoy"
             rows={[
               { icon: Store, primary: 'Ventas', secondary: '12 operaciones', tag: 'S/ 842' },
-              { icon: Percent, primary: 'Comisiones', secondary: 'Tarjeta 0.35%', tag: '− S/ 23' },
+              { icon: Percent, primary: 'Comisiones', secondary: 'Tarjeta 3.5%', tag: '− S/ 23' },
               { icon: Wallet, primary: 'Gastos del día', secondary: 'Movilidad, envases', tag: '− S/ 95' },
               { icon: TrendingUp, primary: 'Efectivo en caja', secondary: 'Después de todo', tag: 'S/ 410' },
             ]}

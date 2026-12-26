@@ -1017,9 +1017,12 @@ function CajaTab({ settings, saveOne, toast }: {
 // Editable payment methods + commissions. The register resolves each sale's fee
 // from this list (settings key `sales_payment_methods`), so a shop can set the
 // exact card processor rate or add its own providers. Default ids stay fixed so
-// historical sales keep mapping; new methods get a slugified id.
-interface MethodRow { id: string; label: string; fee_pct: number; isDefault: boolean }
+// historical sales keep mapping; new methods get a slugified id. The fee stays as
+// typed until saving: parsing each keystroke turned "3.05" into 35.
+interface MethodRow { id: string; label: string; fee: string; isDefault: boolean }
 const DEFAULT_METHOD_IDS = ['cash', 'yape', 'plin', 'card'];
+const toRow = (m: { id: string; label: string; fee_pct: number }): MethodRow =>
+  ({ id: m.id, label: m.label, fee: String(m.fee_pct), isDefault: DEFAULT_METHOD_IDS.includes(m.id) });
 
 function MethodsEditor({ toast }: { toast: (msg: string, tone?: 'success' | 'info' | 'error') => void }) {
   const [rows, setRows] = useState<MethodRow[]>([]);
@@ -1028,7 +1031,7 @@ function MethodsEditor({ toast }: { toast: (msg: string, tone?: 'success' | 'inf
 
   useEffect(() => {
     api<{ id: string; label: string; fee_pct: number }[]>('/api/sales/payment-methods')
-      .then((ms) => setRows(ms.map((m) => ({ ...m, isDefault: DEFAULT_METHOD_IDS.includes(m.id) }))))
+      .then((ms) => setRows(ms.map(toRow)))
       .catch(() => {});
   }, []);
 
@@ -1037,7 +1040,7 @@ function MethodsEditor({ toast }: { toast: (msg: string, tone?: 'success' | 'inf
     setDirty(true);
   };
   const remove = (i: number) => { setRows((prev) => prev.filter((_, idx) => idx !== i)); setDirty(true); };
-  const add = () => { setRows((prev) => [...prev, { id: '', label: '', fee_pct: 0, isDefault: false }]); setDirty(true); };
+  const add = () => { setRows((prev) => [...prev, { id: '', label: '', fee: '0', isDefault: false }]); setDirty(true); };
 
   const slug = (s: string) => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '') || 'metodo';
 
@@ -1053,14 +1056,15 @@ function MethodsEditor({ toast }: { toast: (msg: string, tone?: 'success' | 'inf
       let base = id, n = 2;
       while (seen.has(id)) id = `${base}_${n++}`;
       seen.add(id);
-      const fee = Math.min(100, Math.max(0, Number(r.fee_pct) || 0));
+      const fee = Number(r.fee.replace(',', '.'));
+      if (!(fee >= 0 && fee <= 100)) { toast(`Revisa la comisión de ${label}: debe ser un número entre 0 y 100`, 'error'); return; }
       out.push({ id, label, fee_pct: fee });
     }
     if (out.length === 0) { toast('Agrega al menos un método', 'error'); return; }
     setSaving(true);
     try {
       await api('/api/settings', { method: 'PUT', body: JSON.stringify({ sales_payment_methods: JSON.stringify(out) }) });
-      setRows(out.map((m) => ({ ...m, isDefault: DEFAULT_METHOD_IDS.includes(m.id) })));
+      setRows(out.map(toRow));
       setDirty(false);
       toast('Métodos guardados', 'success');
     } catch { toast('No se pudo guardar', 'error'); } finally { setSaving(false); }
@@ -1079,7 +1083,7 @@ function MethodsEditor({ toast }: { toast: (msg: string, tone?: 'success' | 'inf
           <div key={i} className="flex items-center gap-2">
             <Input value={r.label} onChange={(e) => update(i, { label: e.target.value })} placeholder="Ej. Tarjeta Visa" className="flex-1" />
             <div className="relative w-28">
-              <Input value={String(r.fee_pct)} onChange={(e) => update(i, { fee_pct: Number(e.target.value) })} type="number" step="0.01" min="0" max="100" className="pr-7 text-right" />
+              <Input aria-label={`Comisión de ${r.label || 'método nuevo'}`} value={r.fee} inputMode="decimal" onChange={(e) => update(i, { fee: e.target.value.replace(/[^\d.,]/g, '') })} className="pr-7 text-right" />
               <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-sm text-subtle">%</span>
             </div>
             <button onClick={() => remove(i)} title="Quitar" className="grid h-9 w-8 shrink-0 place-items-center rounded-lg text-subtle transition hover:text-danger">

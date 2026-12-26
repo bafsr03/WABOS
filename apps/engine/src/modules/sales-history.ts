@@ -136,8 +136,8 @@ export function buildHistoryWhere(f: HistoryFilter, tz: string, businessId: numb
   const parts = ['s.business_id = $1'];
 
   const { from, to } = resolveRange(f, today);
-  if (from) parts.push(`s.sold_at >= extract(epoch from (${add(from)}::date::timestamp AT TIME ZONE ${zone}))`);
-  if (to) parts.push(`s.sold_at < extract(epoch from ((${add(to)}::date + 1)::timestamp AT TIME ZONE ${zone}))`);
+  if (from) parts.push(`s.sold_at >= extract(epoch from (${add(from)}::date::timestamp AT TIME ZONE ${zone}))::bigint`);
+  if (to) parts.push(`s.sold_at < extract(epoch from ((${add(to)}::date + 1)::timestamp AT TIME ZONE ${zone}))::bigint`);
   if (f.method) parts.push(`s.payment_method = ${add(f.method)}`);
   if (f.channel) parts.push(`s.channel = ${add(f.channel)}`);
 

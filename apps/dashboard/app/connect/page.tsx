@@ -24,15 +24,14 @@ export default function ConnectPage() {
   const toast = useToast();
 
   const refresh = useCallback(() => { api<Status>('/api/status').then(setStatus).catch(() => {}); }, []);
+  const open = useCallback(() => api('/api/session/open', { method: 'POST' }).catch(() => {}).then(refresh), [refresh]);
   const refreshHistory = useCallback(() => { api<HistoryStatus>('/api/history/status').then(setHist).catch(() => {}); }, []);
 
   useEffect(() => {
     // Ensure this business's socket is running — a freshly-registered tenant has
     // no stored credentials, so nothing started it at boot. session/open lazily
     // starts the socket (which emits the QR); it's a no-op if already connected.
-    api('/api/session/open', { method: 'POST' })
-      .catch(() => {})
-      .finally(() => { refresh(); refreshHistory(); });
+    void open().then(refreshHistory);
     return connectWs((event) => {
       if (event.type === 'wa.status') refresh();
       if (event.type === 'account.number_changed') {
@@ -45,7 +44,7 @@ export default function ConnectPage() {
         if (['done', 'stopped', 'failed'].includes(event.import?.status)) refreshHistory();
       }
     });
-  }, [refresh, refreshHistory, toast]);
+  }, [open, refresh, refreshHistory, toast]);
 
   // Activation. This is the step the whole funnel hinges on, and the only place
   // in the app where it can be observed as it happens. The ref keeps a
@@ -179,10 +178,17 @@ export default function ConnectPage() {
           {status && status.status !== 'connected' && status.status !== 'qr' && (
             <div className="py-6">
               <div className="mx-auto grid h-14 w-14 place-items-center rounded-full bg-surface-2 text-subtle"><Smartphone size={24} /></div>
-              <Spinner className="mx-auto mt-4 h-6 w-6" />
-              <p className="mt-3 text-sm text-muted">
-                {status.status === 'disconnected' ? 'Desconectado. Preparando un código nuevo…' : 'Conectando con WhatsApp…'}
-              </p>
+              {status.status === 'disconnected' ? (
+                <>
+                  <p className="mt-3 text-sm text-muted">WhatsApp está desconectado.</p>
+                  <Button className="mt-4" onClick={open}>Conectar</Button>
+                </>
+              ) : (
+                <>
+                  <Spinner className="mx-auto mt-4 h-6 w-6" />
+                  <p className="mt-3 text-sm text-muted">Conectando con WhatsApp…</p>
+                </>
+              )}
             </div>
           )}
         </Card>

@@ -4,6 +4,11 @@
 # (see docs/deploy-vps.md). Only Caddy is exposed publicly; everything else talks
 # over the internal Docker network.
 
+# Docker keeps every log line forever by default; a full disk stops Postgres.
+x-logs: &logs
+  driver: json-file
+  options: { max-size: 10m, max-file: "3" }
+
 services:
   postgres:
     image: postgres:16-alpine
@@ -33,6 +38,22 @@ services:
         NEXT_PUBLIC_POSTHOG_HOST: "${NEXT_PUBLIC_POSTHOG_HOST:-https://us.i.posthog.com}"
     image: wabos
     restart: unless-stopped
+    # Node directly, not through pnpm, so a deploy's stop signal reaches it: it
+    # finishes the replies and jobs in progress before leaving (src/index.ts).
+    init: true
+    working_dir: /app/apps/engine
+    command: ["node", "--import", "tsx", "src/index.ts"]
+    stop_grace_period: 30s
+    # Limits so one runaway process can't take the database down with it.
+    mem_limit: 1400m
+    # Asks the database too. ops/watchdog.sh restarts the engine when this fails.
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4000/api/up',{signal:AbortSignal.timeout(12000)}).then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 30s
+      timeout: 15s
+      retries: 4
+      start_period: 60s
+    logging: *logs
     env_file: .env
     environment:
       ROLE: all
@@ -50,6 +71,8 @@ services:
     image: wabos
     restart: unless-stopped
     command: ["pnpm", "--filter", "@wabos/dashboard", "start"]
+    mem_limit: 600m
+    logging: *logs
     environment:
       NODE_ENV: production
       ENGINE_ORIGIN: http://engine:4000
@@ -61,6 +84,8 @@ services:
     image: wabos
     restart: unless-stopped
     command: ["pnpm", "--filter", "@wabos/web", "start"]
+    mem_limit: 1000m
+    logging: *logs
     # Explicit vars only — deliberately NOT env_file: .env, which would inject
     # ANTHROPIC_API_KEY / JWT_SECRET / DATABASE_URL into the public marketing
     # container for no reason.
@@ -77,6 +102,7 @@ services:
   caddy:
     image: caddy:2-alpine
     restart: unless-stopped
+    logging: *logs
     ports:
       - "80:80"
       - "443:443"

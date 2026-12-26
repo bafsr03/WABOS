@@ -24,6 +24,9 @@ function queueFor(businessId: number) {
   return q;
 }
 
+/** True when no message is waiting to go out. */
+export const sendsIdle = () => [...queues.values()].every((q) => !q.processing && q.queue.length === 0);
+
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const jitter = (min: number, max: number) => min + Math.random() * (max - min);
 

@@ -19,6 +19,9 @@ import { sendText } from './outbound.js';
 
 const AI_DEBOUNCE_MS = 4000;
 const pendingAi = new Map<number, NodeJS.Timeout>();
+let replying = 0;
+/** True when no customer is waiting for an AI reply. */
+export const repliesIdle = () => pendingAi.size === 0 && replying === 0;
 
 export function extractText(message: proto.IMessage | null | undefined): { text: string; type: string } | null {
   if (!message) return null;
@@ -187,10 +190,17 @@ export async function scheduleAiReply(conversationId: number): Promise<void> {
   // business now and re-enter it when the deferred reply runs.
   const businessId = currentBusinessId();
   pendingAi.set(conversationId, setTimeout(() => runWithBusiness(businessId, async () => {
+    replying++;
     pendingAi.delete(conversationId);
-    // Re-check right before running: the owner may have taken over meanwhile
-    const fresh = await getConversation(conversationId);
-    if (!fresh || fresh.mode !== 'ai' || (await getSetting('ai_enabled', '1')) !== '1') return;
-    runAiEmployee(conversationId).catch((err) => logger.error({ err, conversationId }, 'AI employee failed'));
+    try {
+      // Re-check right before running: the owner may have taken over meanwhile
+      const fresh = await getConversation(conversationId);
+      if (!fresh || fresh.mode !== 'ai' || (await getSetting('ai_enabled', '1')) !== '1') return;
+      await runAiEmployee(conversationId);
+    } catch (err) {
+      logger.error({ err, conversationId }, 'AI employee failed');
+    } finally {
+      replying--;
+    }
   }), AI_DEBOUNCE_MS));
 }

@@ -1,9 +1,10 @@
+import { every, eachLimit } from '../jobs/schedule.js';
 import { logger } from '../logger.js';
 import { runWithBusiness } from '../context.js';
 import { sendText } from '../wa/outbound.js';
 import { getOrCreateConversation } from '../modules/store.js';
 import {
-  businessesWithDueCharges, listDueCharges, markReminded, setChargeStatus, getPaymentSettings, getCharge,
+  businessesWithDueCharges, listDueCharges, claimReminder, unclaimReminder, setChargeStatus, getPaymentSettings, getCharge,
 } from '../modules/charges.js';
 import { decideReminder, renderReminder, parseOffsets, type ReminderPolicy } from '../modules/reminders.js';
 
@@ -31,13 +32,16 @@ async function sweepBusiness(businessId: number, now = new Date()): Promise<void
       logger.info({ chargeId: charge.id, businessId }, 'charge expired (overdue)');
     } else if (decision.action === 'remind') {
       const conversation = await getOrCreateConversation(charge.contact_id);
+      // Claimed before sending, so no other sweep can send the same one.
+      if (!(await claimReminder(charge))) continue;
       const ok = await sendText({
         conversationId: conversation.id,
         text: renderReminder(settings.reminderTemplate, charge),
         fromAi: true,
-      });
-      if (ok) {
-        await markReminded(charge.id);
+      }).catch(() => false);
+      if (!ok) {
+        await unclaimReminder(charge);
+      } else {
         logger.info({ chargeId: charge.id, businessId, nextCount: decision.nextCount }, 'payment reminder sent');
       }
     }
@@ -46,17 +50,17 @@ async function sweepBusiness(businessId: number, now = new Date()): Promise<void
 
 export async function sweepReminders(now = new Date()): Promise<void> {
   const businessIds = await businessesWithDueCharges();
-  for (const businessId of businessIds) {
+  await eachLimit(businessIds, 10, async (businessId) => {
     try {
       await runWithBusiness(businessId, () => sweepBusiness(businessId, now));
     } catch (err) {
       logger.warn({ err, businessId }, 'reminder sweep failed for business');
     }
-  }
+  });
 }
 
 export function startCollectionsScheduler(): void {
-  setInterval(() => void sweepReminders().catch((err) => logger.warn({ err }, 'reminder sweep failed')), SWEEP_INTERVAL_MS).unref();
+  every(SWEEP_INTERVAL_MS, 'reminder sweep', () => sweepReminders());
 }
 
 // Manual "send reminder now" from the dashboard: force one reminder for a charge
@@ -67,12 +71,13 @@ export async function remindNow(chargeId: number): Promise<{ ok: boolean; error?
   if (charge.status !== 'pending') return { ok: false, error: 'Solo se puede recordar un cobro pendiente' };
   const settings = await getPaymentSettings();
   const conversation = await getOrCreateConversation(charge.contact_id);
+  if (!(await claimReminder(charge))) return { ok: false, error: 'Ese recordatorio ya se está enviando' };
   const ok = await sendText({
     conversationId: conversation.id,
     text: renderReminder(settings.reminderTemplate, charge),
     fromAi: true,
-  });
+  }).catch(() => false);
+  if (!ok) await unclaimReminder(charge);
   if (!ok) return { ok: false, error: 'No se pudo enviar el recordatorio. Revisa que tu WhatsApp esté conectado.' };
-  await markReminded(charge.id);
   return { ok: true };
 }

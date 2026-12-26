@@ -126,6 +126,8 @@ export const config = {
   backupDir: process.env.BACKUP_DIR ?? '',
   backupRetention: Number(process.env.BACKUP_RETENTION ?? 14),
   rootDir,
+  /** Shops whose background jobs (receipts, broadcasts) run at the same time. */
+  jobConcurrency: Math.max(1, Number(process.env.JOB_CONCURRENCY) || 4),
   dataDir,
   mediaDir: path.join(dataDir, 'media'),
   authDir: path.join(rootDir, 'auth'),

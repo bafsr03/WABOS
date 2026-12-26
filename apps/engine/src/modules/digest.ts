@@ -1,6 +1,6 @@
 import { one, many, getAllSettings } from '../db/index.js';
 import { currentBusinessId } from '../context.js';
-import { getSalesSettings, getDaySummary, dayExpr } from './sales.js';
+import { getSalesSettings, getDaySummary, onDay } from './sales.js';
 import { getCashPosition } from './ledger.js';
 import { listLowStock, getEntriesDaySummary, PURCHASE_CATEGORY } from './inventory.js';
 
@@ -48,7 +48,7 @@ export async function composeDigest(day: string): Promise<Digest> {
   const topProducts = await many<{ name: string; qty: number }>(
     `SELECT si.name AS name, SUM(si.qty)::float8 AS qty
      FROM sale_items si JOIN sales s ON s.id = si.sale_id
-     WHERE s.business_id = $1 AND s.status = 'completed' AND ${dayExpr('s.sold_at', timezone)} = $2
+     WHERE s.business_id = $1 AND s.status = 'completed' AND ${onDay('s.sold_at', timezone, '$2')}
      GROUP BY si.name ORDER BY qty DESC LIMIT 3`,
     [biz, day],
   );
@@ -58,7 +58,7 @@ export async function composeDigest(day: string): Promise<Digest> {
   // when the goods sell — subtracting both would double-count them out of profit.
   const purchases = (await one<{ total: number }>(
     `SELECT COALESCE(SUM(amount),0)::float8 AS total FROM cash_movements
-      WHERE business_id = $1 AND kind = 'expense' AND category = $2 AND ${dayExpr('sold_at', timezone)} = $3`,
+      WHERE business_id = $1 AND kind = 'expense' AND category = $2 AND ${onDay('sold_at', timezone, '$3')}`,
     [biz, PURCHASE_CATEGORY, day],
   ))?.total ?? 0;
   const pending = await one<{ n: number; total: number }>(
@@ -71,7 +71,7 @@ export async function composeDigest(day: string): Promise<Digest> {
     `SELECT ct.name AS contact_name, ct.phone AS contact_phone, ch.amount, ch.delivery_address, ch.delivery_reference
        FROM charges ch JOIN contacts ct ON ct.id = ch.contact_id
       WHERE ch.business_id = $1 AND ch.status = 'paid' AND ch.delivery_address IS NOT NULL
-        AND ${dayExpr('ch.paid_at', timezone)} = $2
+        AND ${onDay('ch.paid_at', timezone, '$2')}
       ORDER BY ch.paid_at`,
     [biz, day],
   );

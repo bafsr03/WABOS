@@ -1,7 +1,9 @@
 import makeWASocket, {
+  BufferJSON,
   DisconnectReason,
   fetchLatestBaileysVersion,
   useMultiFileAuthState,
+  type AuthenticationCreds,
   type WASocket,
 } from '@whiskeysockets/baileys';
 import { Boom } from '@hapi/boom';
@@ -12,6 +14,7 @@ import pino from 'pino';
 import { config } from '../config.js';
 import { logger } from '../logger.js';
 import { bus } from '../events.js';
+import { eachLimit } from '../jobs/schedule.js';
 import { getSetting } from '../db/index.js';
 import { currentBusinessId, runWithBusiness } from '../context.js';
 import { wipeAllData, reconcileLinkedNumber } from '../modules/reset.js';
@@ -33,6 +36,11 @@ interface Conn {
   sock: WASocket | null;
   stopping: boolean;
   reconnectDelay: number;
+  retry: NodeJS.Timeout | null;
+  /** Goes up whenever the socket is replaced; events of older sockets are ignored. */
+  attempt: number;
+  /** Rounds of QR codes shown in a row without a scan. */
+  qrRounds: number;
 }
 
 const conns = new Map<number, Conn>();
@@ -40,7 +48,7 @@ const conns = new Map<number, Conn>();
 function conn(businessId: number): Conn {
   let c = conns.get(businessId);
   if (!c) {
-    c = { status: 'disconnected', qr: null, me: null, sock: null, stopping: false, reconnectDelay: 2000 };
+    c = { status: 'disconnected', qr: null, me: null, sock: null, stopping: false, reconnectDelay: 2000, retry: null, attempt: 0, qrRounds: 0 };
     conns.set(businessId, c);
   }
   return c;
@@ -68,44 +76,121 @@ function setStatus(businessId: number, status: WaStatus, qr: string | null = nul
   bus.emitEvent({ type: 'wa.status', businessId, status, qr, me: c.me });
 }
 
+/** Ends the live socket and any scheduled reconnect: one number, one socket. */
+function closeSocket(c: Conn): void {
+  c.attempt++; // whatever the old socket still emits is ignored
+  if (c.retry) { clearTimeout(c.retry); c.retry = null; }
+  const old = c.sock;
+  c.sock = null;
+  try { old?.end(undefined); } catch { /* already down */ }
+}
+
+// Asked once every 6 h, not on every reconnect of every shop. If the lookup is
+// slow or down, connect with the last known version.
+const VERSION_TTL_MS = 6 * 60 * 60_000;
+type WaVersion = [number, number, number];
+let waVersion: { value: WaVersion; at: number } | null = null;
+async function currentWaVersion(): Promise<WaVersion | undefined> {
+  if (waVersion && Date.now() - waVersion.at < VERSION_TTL_MS) return waVersion.value;
+  const latest = await Promise.race([
+    fetchLatestBaileysVersion().then((v) => v.version as WaVersion).catch(() => null),
+    new Promise<null>((resolve) => setTimeout(resolve, 5000, null).unref()),
+  ]);
+  if (latest) waVersion = { value: latest, at: Date.now() };
+  return latest ?? waVersion?.value;
+}
+
+/** creds.json through a temp file: a restart mid-write must not cost the shop its session. */
+function credsSaver(dir: string, creds: AuthenticationCreds): () => Promise<void> {
+  let last: Promise<void> = Promise.resolve();
+  return () => (last = last.catch(() => {}).then(async () => {
+    const file = path.join(dir, 'creds.json');
+    await fs.promises.writeFile(`${file}.tmp`, JSON.stringify(creds, BufferJSON.replacer));
+    await fs.promises.rename(`${file}.tmp`, file);
+  }));
+}
+
+function scheduleReconnect(businessId: number, c: Conn): void {
+  const delay = c.reconnectDelay * (0.75 + Math.random() * 0.5); // spread out: a restart drops every shop at once
+  c.reconnectDelay = Math.min(c.reconnectDelay * 2, 60_000);
+  if (c.retry) clearTimeout(c.retry);
+  c.retry = setTimeout(() => void runWithBusiness(businessId, () => connect(businessId)), delay);
+}
+
+// Nobody scanned after this many rounds of codes (~3 min each): stop until the
+// owner opens Conexión again. An abandoned signup must not reconnect forever.
+const MAX_QR_ROUNDS = 3;
+
 export async function startWhatsApp(businessId: number = currentBusinessId()): Promise<void> {
   const c = conn(businessId);
   c.stopping = false;
+  c.qrRounds = 0;
+  await connect(businessId);
+}
+
+async function connect(businessId: number): Promise<void> {
+  const c = conn(businessId);
+  closeSocket(c);
+  const attempt = c.attempt;
+  try {
+    await openSocket(businessId, c, attempt);
+  } catch (err) {
+    if (c.attempt !== attempt || c.stopping) return;
+    logger.error({ err, businessId }, 'could not start WhatsApp — will retry');
+    setStatus(businessId, 'disconnected');
+    scheduleReconnect(businessId, c);
+  }
+}
+
+async function openSocket(businessId: number, c: Conn, attempt: number): Promise<void> {
   setStatus(businessId, 'connecting');
 
-  const { state: authState, saveCreds } = await useMultiFileAuthState(authDirFor(businessId));
-  const { version } = await fetchLatestBaileysVersion();
+  const authDir = authDirFor(businessId);
+  const { state: authState } = await useMultiFileAuthState(authDir);
+  const saveCreds = credsSaver(authDir, authState.creds);
+  const version = await currentWaVersion();
+  const syncFullHistory = (await getSetting('history_full_sync', '0')) === '1';
+  // Paused, unlinked or restarted while we were reading: that call wins.
+  if (c.attempt !== attempt || c.stopping) return;
+  const isCurrent = () => c.attempt === attempt;
   logger.info({ version, businessId }, 'starting WhatsApp socket');
 
   const sock = makeWASocket({
-    version,
+    ...(version ? { version } : {}),
     auth: authState,
     logger: pino({ level: 'silent' }) as any,
     markOnlineOnConnect: false,
-    syncFullHistory: (await getSetting('history_full_sync', '0')) === '1',
+    syncFullHistory,
     generateHighQualityLinkPreview: false,
   });
   c.sock = sock;
 
-  sock.ev.on('creds.update', saveCreds);
+  sock.ev.on('creds.update', () => {
+    if (!isCurrent()) return;
+    saveCreds().catch((err) => logger.error({ err, businessId }, 'could not save the WhatsApp session'));
+  });
 
   sock.ev.on('messaging-history.set', (payload) => {
+    if (!isCurrent()) return;
     void runWithBusiness(businessId, () =>
       handleHistorySync(payload).catch((err) => logger.error({ err, businessId }, 'history sync handler failed')));
   });
 
   sock.ev.on('connection.update', (update) => {
+    if (!isCurrent()) return;
     void runWithBusiness(businessId, async () => {
       const { connection, lastDisconnect, qr } = update;
 
       if (qr) {
         logger.info({ businessId }, 'QR code updated — scan it from WhatsApp > Linked Devices');
-        qrTerminal.generate(qr, { small: true });
+        // Whoever reads this code can link the shop's WhatsApp: never in production logs.
+        if (process.env.NODE_ENV !== 'production') qrTerminal.generate(qr, { small: true });
         setStatus(businessId, 'qr', qr);
       }
 
       if (connection === 'open') {
         c.reconnectDelay = 2000;
+        c.qrRounds = 0;
         const id = sock.user?.id ?? '';
         c.me = { id, name: sock.user?.name };
         // If a different number just linked, reset the connection layer (keeping
@@ -127,11 +212,12 @@ export async function startWhatsApp(businessId: number = currentBusinessId()): P
           logger.warn({ businessId }, 'session logged out — clearing credentials, a new QR scan is required');
           fs.rmSync(authDirFor(businessId), { recursive: true, force: true });
           void runWithBusiness(businessId, () => startWhatsApp(businessId));
+        } else if (!authState.creds.me && ++c.qrRounds >= MAX_QR_ROUNDS) {
+          logger.info({ businessId }, 'QR not scanned — waiting for the owner to ask again');
+          closeSocket(c);
         } else {
           logger.warn({ businessId, statusCode }, `connection closed — reconnecting in ${c.reconnectDelay}ms`);
-          const delay = c.reconnectDelay;
-          c.reconnectDelay = Math.min(c.reconnectDelay * 2, 60_000);
-          setTimeout(() => void runWithBusiness(businessId, () => startWhatsApp(businessId)), delay);
+          scheduleReconnect(businessId, c);
         }
       }
     });
@@ -148,7 +234,7 @@ export async function logoutWhatsApp(businessId: number = currentBusinessId()): 
   const c = conn(businessId);
   c.stopping = true;
   try { await c.sock?.logout(); } catch { /* socket may already be dead */ }
-  c.sock = null;
+  closeSocket(c);
   fs.rmSync(authDirFor(businessId), { recursive: true, force: true });
   await wipeAllData();
   c.me = null;
@@ -162,7 +248,7 @@ export async function changeNumber(businessId: number = currentBusinessId()): Pr
   const c = conn(businessId);
   c.stopping = true;
   try { await c.sock?.logout(); } catch { /* already dead */ }
-  c.sock = null;
+  closeSocket(c);
   fs.rmSync(authDirFor(businessId), { recursive: true, force: true });
   c.me = null;
   setStatus(businessId, 'disconnected');
@@ -174,8 +260,7 @@ export async function changeNumber(businessId: number = currentBusinessId()): Pr
 export async function pauseWhatsApp(businessId: number = currentBusinessId()): Promise<void> {
   const c = conn(businessId);
   c.stopping = true;
-  try { c.sock?.end(undefined); } catch { /* already down */ }
-  c.sock = null;
+  closeSocket(c);
   c.me = null;
   setStatus(businessId, 'disconnected');
 }
@@ -186,7 +271,7 @@ export async function purgeConnection(businessId: number): Promise<void> {
   const c = conns.get(businessId);
   if (c) {
     c.stopping = true;
-    try { c.sock?.end(undefined); } catch { /* already down */ }
+    closeSocket(c);
     conns.delete(businessId);
   }
   fs.rmSync(authDirFor(businessId), { recursive: true, force: true });
@@ -205,12 +290,17 @@ export async function resumeConnections(): Promise<void> {
   const authRoot = path.join(config.rootDir, 'auth');
   let entries: string[] = [];
   try { entries = fs.readdirSync(authRoot); } catch { return; }
-  for (const entry of entries) {
-    const m = /^business_(\d+)$/.exec(entry);
-    if (!m) continue;
-    if (!fs.existsSync(path.join(authRoot, entry, 'creds.json'))) continue;
-    const businessId = Number(m[1]);
+  const ids = entries
+    .map((entry) => /^business_(\d+)$/.exec(entry)?.[1])
+    .filter((id): id is string => Boolean(id) && fs.existsSync(path.join(authRoot, `business_${id}`, 'creds.json')))
+    .map(Number);
+  await eachLimit(ids, 8, async (businessId) => {
     await runWithBusiness(businessId, () => startWhatsApp(businessId))
       .catch((err) => logger.error({ err, businessId }, 'failed to resume connection'));
-  }
+  });
+}
+
+/** Shutdown: end every socket cleanly, keeping the sessions. */
+export function closeAllConnections(): void {
+  for (const c of conns.values()) { c.stopping = true; closeSocket(c); }
 }

@@ -1,5 +1,6 @@
 import { ImapFlow } from 'imapflow';
 import { simpleParser } from 'mailparser';
+import { every, eachLimit } from '../jobs/schedule.js';
 import { logger } from '../logger.js';
 import { getAllSettings, many } from '../db/index.js';
 import { runWithBusiness } from '../context.js';
@@ -73,16 +74,25 @@ function topAuthenticationResults(headers: Map<string, unknown> | undefined): st
   return typeof first === 'string' ? first : null;
 }
 
+export function openMailbox(cfg: { host: string; port: number; user: string; pass: string }): ImapFlow {
+  const client = new ImapFlow({
+    host: cfg.host, port: cfg.port, secure: true,
+    auth: { user: cfg.user, pass: cfg.pass }, logger: false,
+    connectionTimeout: 15_000, greetingTimeout: 10_000, socketTimeout: 45_000,
+  });
+  // Without a listener, one shop's mailbox dropping the connection exits the
+  // process for every shop. The pending call still rejects and is handled there.
+  client.on('error', (err) => logger.warn({ err }, 'mailbox connection failed'));
+  return client;
+}
+
 // One IMAP sweep: fetch UNSEEN mail, parse payment alerts into the ledger, mark seen.
 export async function pollPaymentEmails(): Promise<void> {
   const cfg = await emailConfig();
   if (!cfg.enabled || !cfg.host || !cfg.user || !cfg.pass) return;
   await assertPublicHost(cfg.host); // the host is tenant-typed: no internal network
 
-  const client = new ImapFlow({
-    host: cfg.host, port: cfg.port, secure: true,
-    auth: { user: cfg.user, pass: cfg.pass }, logger: false,
-  });
+  const client = openMailbox(cfg);
   await client.connect();
   let ingested = 0;
   try {
@@ -167,10 +177,7 @@ export async function testImapConnection(): Promise<ImapTestResult> {
     return { ok: false, message: 'Usa el puerto IMAP de tu proveedor (normalmente 993).' };
   }
 
-  const client = new ImapFlow({
-    host: cfg.host, port: cfg.port, secure: true,
-    auth: { user: cfg.user, pass: cfg.pass }, logger: false,
-  });
+  const client = openMailbox(cfg);
 
   try {
     await client.connect();
@@ -251,18 +258,15 @@ export async function businessesWithEmailIngest(): Promise<number[]> {
  * logged and skipped, never allowed to stop the others.
  */
 export async function sweepPaymentEmails(): Promise<void> {
-  for (const businessId of await businessesWithEmailIngest()) {
+  await eachLimit(await businessesWithEmailIngest(), 8, async (businessId) => {
     try {
       await runWithBusiness(businessId, () => pollPaymentEmails());
     } catch (err) {
       logger.warn({ err, businessId }, 'payment email poll failed for business');
     }
-  }
+  });
 }
 
 export function startEmailPolling(): void {
-  setInterval(
-    () => void sweepPaymentEmails().catch((err) => logger.warn({ err }, 'payment email sweep failed')),
-    SWEEP_INTERVAL_MS,
-  ).unref();
+  every(SWEEP_INTERVAL_MS, 'payment email sweep', () => sweepPaymentEmails());
 }

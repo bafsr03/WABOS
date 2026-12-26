@@ -37,3 +37,21 @@ export function connectWs(onEvent: (event: EngineEvent) => void): () => void {
     ws?.close();
   };
 }
+
+/**
+ * Calls fn at once, then at most every `ms` while calls keep coming (the last one
+ * is never lost). For screens that reload everything on each customer message.
+ */
+export function throttled(fn: () => void, ms: number): { call: () => void; cancel: () => void } {
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  let last = 0;
+  const run = () => { timer = null; last = Date.now(); fn(); };
+  return {
+    call: () => {
+      if (timer) return;
+      const wait = last + ms - Date.now();
+      if (wait <= 0) run(); else timer = setTimeout(run, wait);
+    },
+    cancel: () => { if (timer) clearTimeout(timer); },
+  };
+}

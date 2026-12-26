@@ -1,10 +1,10 @@
-import argon2 from 'argon2';
 import { randomUUID, randomBytes, createHash } from 'node:crypto';
 import { SignJWT, jwtVerify, createRemoteJWKSet } from 'jose';
 import { one, many, none, setSetting } from '../db/index.js';
 import { config } from '../config.js';
 import { runWithBusiness } from '../context.js';
 import { purgeBusiness } from './reset.js';
+import { hashPassword, needsRehash, verifyPassword } from './password.js';
 
 // Google's public signing keys (cached by jose). Used to verify the ID token the
 // "Sign in with Google" button returns.
@@ -120,7 +120,7 @@ export async function registerUser(email: string, password: string, businessName
   if (await one('SELECT id FROM users WHERE lower(email) = $1', [normalized])) {
     throw Object.assign(new Error('Ese correo ya está registrado'), { code: 'EMAIL_TAKEN' });
   }
-  const hash = await argon2.hash(password);
+  const hash = await hashPassword(password);
   const user = (await one<User>('INSERT INTO users (email, password_hash) VALUES ($1, $2) RETURNING id, email', [normalized, hash]))!;
   const business = await insertBusiness(businessName, attribution);
   await none('INSERT INTO memberships (user_id, business_id, role) VALUES ($1, $2, $3)', [user.id, business.id, 'owner']);
@@ -141,15 +141,19 @@ export async function createBusinessForUser(userId: number, name: string): Promi
 // account costs the same argon2 work as a real one (no timing oracle for
 // which emails are registered).
 let dummyHash: Promise<string> | null = null;
-const getDummyHash = () => (dummyHash ??= argon2.hash(randomUUID()));
+const getDummyHash = () => (dummyHash ??= hashPassword(randomUUID()));
 
 export async function loginUser(email: string, password: string): Promise<{ token: string; user: User }> {
   const row = await one<{ id: number; email: string; password_hash: string }>(
     'SELECT id, email, password_hash FROM users WHERE lower(email) = $1', [email.trim().toLowerCase()],
   );
-  if (!row) await argon2.verify(await getDummyHash(), password).catch(() => false);
-  if (!row || !(await argon2.verify(row.password_hash, password))) {
+  if (!row) await verifyPassword(await getDummyHash(), password).catch(() => false);
+  if (!row || !(await verifyPassword(row.password_hash, password))) {
     throw Object.assign(new Error('Correo o contraseña incorrectos'), { code: 'INVALID_CREDENTIALS' });
+  }
+  if (needsRehash(row.password_hash)) {
+    await none('UPDATE users SET password_hash = $1 WHERE id = $2 AND password_hash = $3',
+      [await hashPassword(password), row.id, row.password_hash]);
   }
   return { token: await issueToken(row.id), user: { id: row.id, email: row.email } };
 }
@@ -161,10 +165,10 @@ export async function loginUser(email: string, password: string): Promise<{ toke
 // caller gets a fresh token so the device that made the change stays in.
 export async function changePassword(userId: number, current: string, next: string): Promise<{ token: string }> {
   const row = await one<{ password_hash: string }>('SELECT password_hash FROM users WHERE id = $1', [userId]);
-  if (!row || !(await argon2.verify(row.password_hash, current))) {
+  if (!row || !(await verifyPassword(row.password_hash, current))) {
     throw Object.assign(new Error('La contraseña actual es incorrecta'), { code: 'INVALID_CREDENTIALS' });
   }
-  await none('UPDATE users SET password_hash = $1 WHERE id = $2', [await argon2.hash(next), userId]);
+  await none('UPDATE users SET password_hash = $1 WHERE id = $2', [await hashPassword(next), userId]);
   await revokeSessions(userId);
   return { token: await issueToken(userId) };
 }
@@ -198,7 +202,7 @@ export async function loginWithGoogle(credential: string, attribution?: Attribut
 
   // First Google sign-in → create the account + a fresh workspace (no password;
   // a random hash keeps the column non-null).
-  const hash = await argon2.hash(randomUUID());
+  const hash = await hashPassword(randomUUID());
   const user = (await one<User>('INSERT INTO users (email, password_hash) VALUES ($1, $2) RETURNING id, email', [email, hash]))!;
   const businessName = String(payload.name ?? email.split('@')[0]);
   const business = await insertBusiness(businessName, attribution);
@@ -259,7 +263,7 @@ export async function resetPassword(token: string, newPassword: string): Promise
     [sha256(token), now],
   );
   if (!row) return false;
-  const hash = await argon2.hash(newPassword);
+  const hash = await hashPassword(newPassword);
   await none('UPDATE users SET password_hash = $1 WHERE id = $2', [hash, row.user_id]);
   await none('UPDATE password_resets SET used_at = $1 WHERE user_id = $2 AND used_at IS NULL', [now, row.user_id]);
   await revokeSessions(row.user_id); // whoever had the account before the reset is out

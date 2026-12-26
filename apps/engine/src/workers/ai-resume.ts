@@ -1,3 +1,4 @@
+import { every } from '../jobs/schedule.js';
 import { logger } from '../logger.js';
 import { many, none, getSetting } from '../db/index.js';
 import { runWithBusiness, currentBusinessId } from '../context.js';
@@ -70,8 +71,5 @@ export async function sweepAiResume(now?: number): Promise<void> {
 }
 
 export function startAiResumeScheduler(): void {
-  setInterval(
-    () => void sweepAiResume().catch((err) => logger.warn({ err }, 'AI resume sweep failed')),
-    SWEEP_INTERVAL_MS,
-  ).unref();
+  every(SWEEP_INTERVAL_MS, 'AI resume sweep', () => sweepAiResume());
 }

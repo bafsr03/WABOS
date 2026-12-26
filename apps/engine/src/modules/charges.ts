@@ -295,12 +295,24 @@ export async function listDueCharges(businessId: number): Promise<Charge[]> {
   );
 }
 
-export async function markReminded(id: number) {
-  await none(
-    `UPDATE charges SET reminder_count = reminder_count + 1, last_reminded_at = (extract(epoch from now())::bigint) WHERE id = $1 AND business_id = $2`,
-    [id, currentBusinessId()],
+/** Books the next reminder; false if it was already booked or the charge is no longer pending. */
+export async function claimReminder(charge: Charge): Promise<boolean> {
+  const row = await one<{ id: number }>(
+    `UPDATE charges SET reminder_count = reminder_count + 1, last_reminded_at = (extract(epoch from now())::bigint)
+      WHERE id = $1 AND business_id = $2 AND status = 'pending' AND reminder_count = $3 RETURNING id`,
+    [charge.id, currentBusinessId(), charge.reminder_count],
   );
-  await emitChargeUpdated(id);
+  if (row) await emitChargeUpdated(charge.id);
+  return Boolean(row);
+}
+
+/** The message didn't go out: put the charge back so the next sweep tries again. */
+export async function unclaimReminder(charge: Charge): Promise<void> {
+  await none(
+    `UPDATE charges SET reminder_count = $3, last_reminded_at = $4 WHERE id = $1 AND business_id = $2 AND reminder_count = $3 + 1`,
+    [charge.id, currentBusinessId(), charge.reminder_count, charge.last_reminded_at],
+  );
+  await emitChargeUpdated(charge.id);
 }
 
 export async function markChargePaid(chargeId: number, receiptId: number) {

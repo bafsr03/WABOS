@@ -3,7 +3,7 @@ import { one, many, pool } from '../db/index.js';
 import { currentBusinessId } from '../context.js';
 import { recordEvent } from './analytics.js';
 import { bus } from '../events.js';
-import { getSalesSettings, dayExpr } from './sales.js';
+import { getSalesSettings, onDay } from './sales.js';
 
 // The cash ledger: non-sale money movements (daily expenses like water/transport,
 // and extra income). Sales live in `sales` and are never mirrored here, so the two
@@ -59,7 +59,7 @@ export async function listCashMovements(day: string): Promise<CashMovement[]> {
   const { timezone } = await getSalesSettings();
   return many<CashMovement>(
     `SELECT * FROM cash_movements
-     WHERE business_id = $1 AND ${dayExpr('sold_at', timezone)} = $2
+     WHERE business_id = $1 AND ${onDay('sold_at', timezone, '$2')}
      ORDER BY sold_at DESC`,
     [currentBusinessId(), day],
   );
@@ -92,14 +92,14 @@ export async function getCashPosition(day: string): Promise<CashPosition> {
   const cashRow = await one<{ total: number }>(
     `SELECT COALESCE(SUM(total),0)::float8 AS total FROM sales s
      WHERE s.business_id = $1 AND s.status = 'completed' AND s.payment_method = 'cash'
-       AND ${dayExpr('s.sold_at', timezone)} = $2`,
+       AND ${onDay('s.sold_at', timezone, '$2')}`,
     [biz, day],
   );
   const mov = await one<{ income: number; expenses: number; adjustments: number }>(
     `SELECT COALESCE(SUM(amount) FILTER (WHERE kind='income'),0)::float8 AS income,
             COALESCE(SUM(amount) FILTER (WHERE kind='expense'),0)::float8 AS expenses,
             COALESCE(SUM(amount) FILTER (WHERE kind='adjustment'),0)::float8 AS adjustments
-     FROM cash_movements WHERE business_id = $1 AND ${dayExpr('sold_at', timezone)} = $2`,
+     FROM cash_movements WHERE business_id = $1 AND ${onDay('sold_at', timezone, '$2')}`,
     [biz, day],
   );
   const cashSales = cashRow?.total ?? 0;

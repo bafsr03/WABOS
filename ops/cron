@@ -1,0 +1,5 @@
+# Installed as /etc/cron.d/wabos. Server time is UTC: 08:30 is 3:30 am in Lima.
+SHELL=/bin/bash
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+30 8 * * * root flock -n /run/wabos-backup.lock /root/wabos/ops/backup.sh >> /var/log/wabos-backup.log 2>&1
+* * * * * root flock -n /run/wabos-watchdog.lock /root/wabos/ops/watchdog.sh >> /var/log/wabos-watchdog.log 2>&1

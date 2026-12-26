@@ -6,7 +6,7 @@ import { recordAiUsage } from '../modules/usage.js';
 import { costUsd, usageOf } from './pricing.js';
 
 // maxRetries 4 (SDK default 2): absorb transient 529 overloaded_error transparently.
-const client = config.anthropicApiKey ? new Anthropic({ apiKey: config.anthropicApiKey, maxRetries: 4 }) : null;
+const client = config.anthropicApiKey ? new Anthropic({ apiKey: config.anthropicApiKey, maxRetries: 2, timeout: 60_000 }) : null;
 
 export function isExtractorAvailable(): boolean {
   return client !== null;

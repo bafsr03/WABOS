@@ -2,7 +2,7 @@ import type { PoolClient } from 'pg';
 import { one, many, tx, pool, getAllSettings } from '../db/index.js';
 import { currentBusinessId } from '../context.js';
 import { recordEvent, PURCHASE_CATEGORY } from './analytics.js';
-import { dayExpr, getSalesSettings } from './sales.js';
+import { dayExpr, onDay, getSalesSettings } from './sales.js';
 import { bus } from '../events.js';
 
 export { PURCHASE_CATEGORY };
@@ -444,7 +444,7 @@ export async function getEntriesDaySummary(day: string): Promise<{ count: number
   const row = await one<{ count: number; total: number }>(
     `SELECT COUNT(*)::int AS count, COALESCE(SUM(total),0)::float8 AS total
        FROM stock_entries
-      WHERE business_id = $1 AND status = 'applied' AND ${dayExpr('received_at', timezone)} = $2`,
+      WHERE business_id = $1 AND status = 'applied' AND ${onDay('received_at', timezone, '$2')}`,
     [currentBusinessId(), day],
   );
   return { count: row?.count ?? 0, total: round2(row?.total ?? 0) };

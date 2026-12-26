@@ -311,6 +311,12 @@ export async function deleteSale(id: number): Promise<{ ok: boolean; error?: str
 export const dayExpr = (col: string, tz: string) =>
   `to_char(to_timestamp(${col}) AT TIME ZONE '${tz.replace(/[^A-Za-z0-9_/+-]/g, '')}', 'YYYY-MM-DD')`;
 
+/** Rows of one local day (`param` holds YYYY-MM-DD), as a range so an index on the column can serve it. */
+export const onDay = (col: string, tz: string, param: string) => {
+  const at = (day: string) => `extract(epoch from ((${day})::timestamp AT TIME ZONE '${tz.replace(/[^A-Za-z0-9_/+-]/g, '')}'))::bigint`;
+  return `(${col} >= ${at(`${param}::date`)} AND ${col} < ${at(`${param}::date + 1`)})`;
+};
+
 export async function listSales(day: string, opts: { channel?: 'pos' | 'whatsapp' | 'ai' } = {}): Promise<any[]> {
   const { timezone } = await getSalesSettings();
   const params: any[] = [currentBusinessId(), day];
@@ -322,7 +328,7 @@ export async function listSales(day: string, opts: { channel?: 'pos' | 'whatsapp
      FROM sales s
      LEFT JOIN contacts c ON c.id = s.contact_id
      LEFT JOIN sale_items si ON si.sale_id = s.id
-     WHERE s.business_id = $1 AND ${dayExpr('s.sold_at', timezone)} = $2${opts.channel ? ' AND s.channel = $3' : ''}
+     WHERE s.business_id = $1 AND ${onDay('s.sold_at', timezone, '$2')}${opts.channel ? ' AND s.channel = $3' : ''}
      GROUP BY s.id, c.name
      ORDER BY s.sold_at DESC`,
     params,
@@ -382,7 +388,7 @@ export interface DaySummary {
 export async function getDaySummary(day: string, opts: { channel?: 'pos' | 'whatsapp' | 'ai' } = {}): Promise<DaySummary> {
   const biz = currentBusinessId();
   const { timezone } = await getSalesSettings();
-  const base = `s.business_id = $1 AND s.status = 'completed' AND ${dayExpr('s.sold_at', timezone)} = $2`;
+  const base = `s.business_id = $1 AND s.status = 'completed' AND ${onDay('s.sold_at', timezone, '$2')}`;
   const where = base + (opts.channel ? ' AND s.channel = $3' : '');
   const params: any[] = opts.channel ? [biz, day, opts.channel] : [biz, day];
   const totals = await one<{ count: number; gross: number; net: number; fees: number; cost: number }>(

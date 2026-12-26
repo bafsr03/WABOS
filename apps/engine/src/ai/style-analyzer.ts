@@ -14,7 +14,7 @@ import { getSetting } from '../db/index.js';
 
 // maxRetries 4 (SDK default is 2): rides out transient 529 overloaded_error with
 // exponential backoff + retry-after, so brief Anthropic saturation rarely reaches the UI.
-const client = config.anthropicApiKey ? new Anthropic({ apiKey: config.anthropicApiKey, maxRetries: 4 }) : null;
+const client = config.anthropicApiKey ? new Anthropic({ apiKey: config.anthropicApiKey, maxRetries: 2, timeout: 60_000 }) : null;
 
 export function isAnalyzerAvailable(): boolean {
   return client !== null;

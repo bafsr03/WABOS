@@ -24,7 +24,7 @@ import { normalizeText, searchTerms } from './text-search.js';
 // hand it, and unknown ids are discarded, so a hallucinated id can never reach
 // the cart.
 
-const client = config.anthropicApiKey ? new Anthropic({ apiKey: config.anthropicApiKey, maxRetries: 3 }) : null;
+const client = config.anthropicApiKey ? new Anthropic({ apiKey: config.anthropicApiKey, maxRetries: 2, timeout: 60_000 }) : null;
 
 export function isIdentifierAvailable(): boolean {
   return client !== null;

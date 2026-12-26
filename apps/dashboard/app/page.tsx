@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { Wallet, Clock, ShieldCheck, MessageCircle, ArrowUpRight, Plus, QrCode, Coins, TrendingUp } from 'lucide-react';
 import Shell from '@/components/Shell';
 import { api, getToken } from '@/lib/api';
-import { connectWs } from '@/lib/ws';
+import { connectWs, throttled } from '@/lib/ws';
 import type { Analytics, CashPosition, DaySummary } from '@/lib/types';
 import { StatCard, PageBody, Card, SectionCard, Badge, Avatar, EmptyState, Button } from '@/components/ui/primitives';
 import { Sparkline, MiniBars } from '@/components/ui/Sparkline';
@@ -62,13 +62,15 @@ export default function Home() {
   useEffect(() => {
     if (!authed) return; // don't fetch (and trigger a 401 redirect loop) when logged out
     load();
-    return connectWs((e) => {
+    const reload = throttled(() => {
+      load();
+      setSignal((s) => s + 1); // nudge the checklist to re-check its steps
+    }, 5000);
+    const disconnect = connectWs((e) => {
       if (e.type === 'wa.status') setWaConnected(e.status === 'connected');
-      if (['charge.updated', 'receipt.review_needed', 'conversation.updated', 'payment.notification', 'register.updated'].includes(e.type)) {
-        load();
-        setSignal((s) => s + 1); // nudge the checklist to re-check its steps
-      }
+      if (['charge.updated', 'receipt.review_needed', 'conversation.updated', 'payment.notification', 'register.updated'].includes(e.type)) reload.call();
     });
+    return () => { reload.cancel(); disconnect(); };
   }, [load, authed]);
 
   const pending = useMemo(() => charges.filter((c) => c.status === 'pending').length, [charges]);

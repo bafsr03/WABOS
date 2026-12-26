@@ -21,7 +21,7 @@ import { bus } from '../events.js';
 export type ReplyDeliverer = (conversationId: number, text: string) => Promise<void>;
 
 // maxRetries 4 (SDK default 2): absorb transient 529 overloaded_error transparently.
-const client = config.anthropicApiKey ? new Anthropic({ apiKey: config.anthropicApiKey, maxRetries: 4 }) : null;
+const client = config.anthropicApiKey ? new Anthropic({ apiKey: config.anthropicApiKey, maxRetries: 2, timeout: 60_000 }) : null;
 
 // Cache breakpoint on the newest message, so each tool-loop iteration (and the
 // customer's next turn) reads the whole conversation so far from cache instead of

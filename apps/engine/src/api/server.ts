@@ -148,6 +148,7 @@ function contactRateLimited(ip: string): boolean {
  *     carta shows (modules/carta.ts) and takes orders (modules/carta-orders.ts).
  */
 const PUBLIC_API_ROUTES = new Set([
+  '/api/up',
   '/api/auth/register',
   '/api/auth/login',
   '/api/auth/google',
@@ -614,6 +615,12 @@ ${body.telefono ? `<tr><td><b>Teléfono</b></td><td>${esc(body.telefono)}</td></
   });
 
   // ---- whatsapp connection -------------------------------------------------
+  // For the container healthcheck and an outside uptime monitor. A stuck pool
+  // makes the query fail within its timeout, which is exactly what must show.
+  app.get('/api/up', async (_req, reply) => {
+    try { await one('SELECT 1'); return { ok: true }; } catch { return reply.code(503).send({ ok: false }); }
+  });
+
   app.get('/api/status', async () => {
     const wa = await waState();
     const usage = await getAiUsage();

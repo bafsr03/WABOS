@@ -1,3 +1,4 @@
+import { every } from '../jobs/schedule.js';
 import { logger } from '../logger.js';
 import { runWithBusiness, currentBusinessId } from '../context.js';
 import { many, setSetting } from '../db/index.js';
@@ -66,7 +67,7 @@ export async function sweepDigests(now = new Date()): Promise<void> {
 }
 
 export function startDigestScheduler(): void {
-  setInterval(() => void sweepDigests().catch((err) => logger.warn({ err }, 'digest sweep failed')), SWEEP_INTERVAL_MS).unref();
+  every(SWEEP_INTERVAL_MS, 'digest sweep', () => sweepDigests());
 }
 
 // Manual "send now" from the dashboard: compose + deliver today's close regardless

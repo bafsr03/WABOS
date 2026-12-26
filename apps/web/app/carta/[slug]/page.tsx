@@ -21,13 +21,20 @@ export async function generateMetadata(props: Props): Promise<Metadata> {
   const { carta, token } = await read(props);
   if (!carta) return { title: { absolute: 'Carta no disponible' }, robots: { index: false } };
   const title = `${carta.title} | Carta digital`;
-  const description = carta.tagline || `Mira la carta de ${carta.title} y haz tu pedido por WhatsApp.`;
+  // Shared in a chat, the store's name speaks for itself.
+  const shared = carta.badge ? `${carta.title} · ${carta.badge}` : carta.title;
+  const tagline = carta.tagline && (/[.!?…]$/.test(carta.tagline) ? carta.tagline : `${carta.tagline}.`);
+  const description = `${tagline ? `${tagline} ` : ''}Mira la carta y haz tu pedido por WhatsApp.`;
+  const image = {
+    url: `/carta/${carta.slug}/og?v=${carta.version}${carta.preview ? `&preview=${encodeURIComponent(token)}` : ''}`,
+    width: 1200, height: 630, type: 'image/png', alt: carta.title,
+  };
   return {
     title: { absolute: title },
     description,
     alternates: { canonical: carta.url },
-    openGraph: { title, description, url: carta.url, siteName: carta.title, type: 'website', locale: 'es_PE' },
-    twitter: { card: 'summary_large_image', title, description },
+    openGraph: { title: shared, description, images: [image], url: carta.url, siteName: carta.title, type: 'website', locale: 'es_PE' },
+    twitter: { card: 'summary_large_image', title: shared, description, images: [image] },
     robots: carta.preview ? { index: false, follow: false } : { index: true, follow: true },
     ...(carta.hasLogo ? { icons: { icon: logoUrl(carta.slug, carta.version, carta.preview ? token : '') } } : {}),
   };

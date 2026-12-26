@@ -135,12 +135,12 @@ describe('reopenCashDay', () => {
   });
 });
 
-describe('suggestOpeningAmount', () => {
+describe('suggestOpening', () => {
   it('uses yesterday\'s counted close when there is one', async () => {
     const y = dayBefore(today());
     await ledger.openCashDay({ day: y, amount: 0 });
     await ledger.closeCashDay({ day: y, counted: 120 });
-    expect(await ledger.suggestOpeningAmount(today())).toBe(120);
+    expect((await ledger.suggestOpening(today())).amount).toBe(120);
   });
 
   it('falls back to yesterday\'s computed cash when it was never closed', async () => {
@@ -149,11 +149,24 @@ describe('suggestOpeningAmount', () => {
       `INSERT INTO cash_movements (business_id, kind, amount, sold_at)
        VALUES (1,'income',75, extract(epoch from now())::bigint - 86400)`,
     );
-    expect(await ledger.suggestOpeningAmount(today())).toBe(75);
+    expect((await ledger.suggestOpening(today())).amount).toBe(75);
     expect(y).toBeTruthy();
   });
 
+  it('finds the last close across a day the shop did not open', async () => {
+    const twoAgo = dayBefore(dayBefore(today()));
+    await ledger.openCashDay({ day: twoAgo, amount: 0 });
+    await ledger.closeCashDay({ day: twoAgo, counted: 10.7 });
+    expect(await ledger.suggestOpening(today())).toEqual({ amount: 10.7, from: twoAgo, closed: true });
+  });
+
+  it('uses the computed cash of an older day that was never closed', async () => {
+    const twoAgo = dayBefore(dayBefore(today()));
+    await ledger.openCashDay({ day: twoAgo, amount: 100.2 });
+    expect(await ledger.suggestOpening(today())).toEqual({ amount: 100.2, from: twoAgo, closed: false });
+  });
+
   it('suggests nothing when there is no yesterday to speak of', async () => {
-    expect(await ledger.suggestOpeningAmount(today())).toBe(0);
+    expect((await ledger.suggestOpening(today())).amount).toBe(0);
   });
 });

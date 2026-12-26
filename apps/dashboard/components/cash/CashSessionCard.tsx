@@ -27,14 +27,22 @@ export interface CashSession {
 const money = (n: number) => `S/ ${n.toLocaleString('es-PE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const time = (epoch: number) => new Date(epoch * 1000).toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit' });
 
-export default function CashSessionCard({ day, session, suggestedOpening, expected, onChanged, autoOpen }: {
+// 'YYYY-MM-DD' is a calendar day: format it in UTC so no timezone can shift it.
+const dayLabel = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString('es-PE', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
+
+export default function CashSessionCard({ day, session, suggestedOpening, suggestedFrom, suggestedClosed, expected, onChanged, autoOpen }: {
   day: string;
   session: CashSession | null;
   suggestedOpening: number;
+  suggestedFrom: string | null;
+  suggestedClosed: boolean;
   expected: number;
   onChanged: () => void;
   autoOpen?: boolean;
 }) {
+  const lastCash = suggestedFrom && (suggestedClosed || suggestedOpening > 0)
+    ? `${suggestedClosed ? 'Último cierre' : 'Quedó en caja'} (${dayLabel(suggestedFrom)}): ${money(suggestedOpening)}`
+    : undefined;
   const [mode, setMode] = useState<'open' | 'close' | null>(autoOpen && !session ? 'open' : null);
 
   return (
@@ -45,6 +53,7 @@ export default function CashSessionCard({ day, session, suggestedOpening, expect
             <div>
               <p className="flex items-center gap-2 text-sm font-semibold text-fg"><Lock size={16} /> Caja sin abrir</p>
               <p className="mt-1 text-sm text-muted">Indica con cuánto efectivo empiezas el día para que el conteo cuadre.</p>
+              {lastCash && <p className="mt-1 text-sm text-fg">{lastCash}</p>}
             </div>
             <Button onClick={() => setMode('open')}>Abrir caja</Button>
           </div>
@@ -74,6 +83,7 @@ export default function CashSessionCard({ day, session, suggestedOpening, expect
         day={day}
         onClose={() => setMode(null)}
         suggestedOpening={session?.opening_amount ?? suggestedOpening}
+        hint={session ? undefined : lastCash}
         isCorrection={mode === 'open' && session?.status === 'open'}
         expected={expected}
         onDone={() => { setMode(null); onChanged(); }}
@@ -106,10 +116,11 @@ function ClosedSummary({ session, onReopen }: { session: CashSession; onReopen: 
   );
 }
 
-function OpenCloseCashModal({ mode, day, suggestedOpening, isCorrection, expected, onClose, onDone }: {
+function OpenCloseCashModal({ mode, day, suggestedOpening, hint, isCorrection, expected, onClose, onDone }: {
   mode: 'open' | 'close' | null;
   day: string;
   suggestedOpening: number;
+  hint?: string;
   isCorrection: boolean;
   expected: number;
   onClose: () => void;
@@ -153,7 +164,7 @@ function OpenCloseCashModal({ mode, day, suggestedOpening, isCorrection, expecte
         {mode === 'open' ? (
           <>
             <p className="text-sm text-muted">¿Con cuánto efectivo empiezas el día?</p>
-            <Field label="Inicio en efectivo" hint={suggestedOpening > 0 ? `Cierre de ayer: ${money(suggestedOpening)}` : undefined}>
+            <Field label="Inicio en efectivo" hint={hint}>
               <MoneyInput value={amount} onChange={setAmount} placeholder={suggestedOpening.toFixed(2)} />
             </Field>
             {amount === '' && suggestedOpening > 0 && (

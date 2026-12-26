@@ -143,15 +143,32 @@ export async function getCashSession(day: string): Promise<CashSession | null> {
   )) ?? null;
 }
 
-// What to prefill the apertura with: yesterday's counted close if it was closed,
-// otherwise yesterday's computed cash. Exactly one day back — a shop that skipped
-// a week should get 0 and count for itself, not a number invented from old data.
-export async function suggestOpeningAmount(day: string): Promise<number> {
+export interface OpeningSuggestion {
+  amount: number;
+  from: string | null; // the day the amount comes from
+  closed: boolean;     // true = somebody counted it at the close
+}
+
+// What to prefill the apertura with: the last counted close, or that day's
+// computed cash if it was never closed. The shop may have skipped days (a
+// holiday, a Sunday), so the day is returned too and the screen shows it: the
+// owner sees which close the number is from instead of taking it as yesterday's.
+export async function suggestOpening(day: string): Promise<OpeningSuggestion> {
   const yesterday = previousDay(day);
-  const prev = await getCashSession(yesterday);
-  if (prev?.status === 'closed' && prev.closing_counted != null) return round2(prev.closing_counted);
-  const position = await getCashPosition(yesterday);
-  return Math.max(0, round2(position.net));
+  const last = await one<CashSession>(
+    'SELECT * FROM cash_sessions WHERE business_id = $1 AND day < $2 ORDER BY day DESC LIMIT 1',
+    [currentBusinessId(), day],
+  );
+  // Cash moved yesterday without opening the register is newer than an older close.
+  if (last?.day !== yesterday) {
+    const net = round2((await getCashPosition(yesterday)).net);
+    if (net > 0) return { amount: net, from: yesterday, closed: false };
+  }
+  if (!last) return { amount: 0, from: null, closed: false };
+  if (last.status === 'closed' && last.closing_counted != null) {
+    return { amount: round2(last.closing_counted), from: last.day, closed: true };
+  }
+  return { amount: Math.max(0, round2((await getCashPosition(last.day)).net)), from: last.day, closed: false };
 }
 
 export async function openCashDay(input: { day: string; amount: number; createdBy?: string }):

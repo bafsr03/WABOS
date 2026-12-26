@@ -40,7 +40,7 @@ import { createSale, voidSale, deleteSale, listSales, getDaySummary, getSalesSet
 import { listSalesHistory, getSalesHistorySummary } from '../modules/sales-history.js';
 import {
   addCashMovement, listCashMovements, getCashPosition,
-  getCashSession, suggestOpeningAmount, openCashDay, closeCashDay, reopenCashDay,
+  getCashSession, suggestOpening, openCashDay, closeCashDay, reopenCashDay,
 } from '../modules/ledger.js';
 import { composeDigest } from '../modules/digest.js';
 import { sendDigestNow } from '../workers/digest.js';
@@ -1708,7 +1708,11 @@ ${body.telefono ? `<tr><td><b>Teléfono</b></td><td>${esc(body.telefono)}</td></
   app.get('/api/cash/session', async (req) => {
     const { day } = dayQuery.parse(req.query ?? {});
     const d = day ?? await todayInBusinessTz();
-    return { day: d, session: await getCashSession(d), suggestedOpening: await suggestOpeningAmount(d) };
+    const suggestion = await suggestOpening(d);
+    return {
+      day: d, session: await getCashSession(d),
+      suggestedOpening: suggestion.amount, suggestedFrom: suggestion.from, suggestedClosed: suggestion.closed,
+    };
   });
 
   app.post('/api/cash/session/open', async (req, reply) => {

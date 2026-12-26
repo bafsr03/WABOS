@@ -13,7 +13,7 @@ import type { CashPosition, DaySummary } from '@/lib/types';
 
 interface Movement { id: number; kind: 'expense' | 'income' | 'adjustment'; amount: number; category: string; note: string; method: string; sold_at: number }
 interface PayMethod { id: string; label: string }
-interface SessionInfo { day: string; session: CashSession | null; suggestedOpening: number }
+interface SessionInfo { day: string; session: CashSession | null; suggestedOpening: number; suggestedFrom: string | null; suggestedClosed: boolean }
 
 const money = (n: number) => `S/ ${n.toLocaleString('es-PE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
@@ -76,6 +76,8 @@ export default function CashflowPage() {
             day={sessionInfo.day}
             session={sessionInfo.session}
             suggestedOpening={sessionInfo.suggestedOpening}
+            suggestedFrom={sessionInfo.suggestedFrom}
+            suggestedClosed={sessionInfo.suggestedClosed}
             expected={position?.net ?? 0}
             autoOpen={autoOpen}
             onChanged={load}

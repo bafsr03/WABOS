@@ -14,10 +14,14 @@ export function connectWs(onEvent: (event: EngineEvent) => void): () => void {
   let retry: ReturnType<typeof setTimeout> | null = null;
 
   const open = () => {
-    const wsUrl = ENGINE_URL.replace(/^http/, 'ws');
+    // Always absolute: older browsers (iOS < 17.3, Chrome < 125) throw on "/ws".
+    const wsUrl = (ENGINE_URL || window.location.origin).replace(/^http/, 'ws');
     const biz = getBusinessId();
     const bizParam = biz ? `&businessId=${encodeURIComponent(biz)}` : '';
-    ws = new WebSocket(`${wsUrl}/ws?token=${encodeURIComponent(getToken())}${bizParam}`);
+    // Realtime is a nicety: failing to open it must never take the page down.
+    try {
+      ws = new WebSocket(`${wsUrl}/ws?token=${encodeURIComponent(getToken())}${bizParam}`);
+    } catch { return; }
     ws.onmessage = (e) => {
       try { onEvent(JSON.parse(e.data)); } catch { /* ignore malformed frames */ }
     };

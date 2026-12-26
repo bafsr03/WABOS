@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Image from 'next/image';
-import { ArrowLeft, Clock, MapPin, MessageCircle, Minus, Plus, Search, ShoppingBag, Trash2, X } from 'lucide-react';
+import { ArrowLeft, ChevronDown, Clock, MapPin, MessageCircle, Minus, Plus, Search, ShoppingBag, Trash2, X } from 'lucide-react';
 import {
   DAYS, feeFor, fold, hour12, isOpen, limaNow, money, newOrderCode, nextOpening, orderMessage, picksValid, priceLines, totalText, unitPrice,
   type Carta, type Customer, type Line, type OptionGroup, type OrderRequest, type PricedLine, type Product,
@@ -20,12 +20,15 @@ const GRID = {
   lista: 'gap-3 sm:grid-cols-2 lg:grid-cols-3',
 };
 const catId = (i: number) => `cat-${i}`;
+/** Beyond this a strip of tabs hides most of the carta: list them on the side, or fold them on a phone. */
+const MAX_TABS = 6;
 
 export default function CartaView({ carta, logo, now, imageHost }: { carta: Carta; logo: string | null; now: number; imageHost: string }) {
   const [clock, setClock] = useState(now); // the server's, so the first render matches
   const [query, setQuery] = useState('');
   const [product, setProduct] = useState<Product | null>(null);
   const [cartOpen, setCartOpen] = useState(false);
+  const [openCat, setOpenCat] = useState<string | null>(null); // phones, when the carta is long
   const [lines, setLines] = useState<Line[]>([]);
   const [customer, setCustomer] = useState<Customer>({ ...EMPTY, mode: carta.delivery ? 'delivery' : 'pickup' });
   const [loaded, setLoaded] = useState(false);
@@ -80,6 +83,24 @@ export default function CartaView({ carta, logo, now, imageHost }: { carta: Cart
       .filter((c) => c.products.length > 0);
   }, [carta.categories, query]);
 
+  const long = carta.categories.length > MAX_TABS;
+  const searching = query.trim() !== '';
+
+  // A shared link to a category (#cat-5) opens it.
+  useEffect(() => {
+    const fromHash = () => { if (/^#cat-\d+$/.test(location.hash)) setOpenCat(location.hash.slice(1)); };
+    fromHash();
+    window.addEventListener('hashchange', fromHash);
+    return () => window.removeEventListener('hashchange', fromHash);
+  }, []);
+
+  function toggleCat(id: string) {
+    const next = openCat === id ? null : id;
+    setOpenCat(next);
+    // Folding the one above moves this one: bring its heading back to the top.
+    if (next) requestAnimationFrame(() => requestAnimationFrame(() => document.getElementById(id)?.scrollIntoView({ block: 'start', behavior: 'instant' })));
+  }
+
   function add(p: Product, picks: string[][], note: string, qty: number) {
     const key = JSON.stringify([p.id, picks, note]);
     setLines((ls) => (ls.some((l) => l.key === key)
@@ -102,7 +123,7 @@ export default function CartaView({ carta, logo, now, imageHost }: { carta: Cart
         {carta.backgroundPhoto && <Photo src={carta.backgroundPhoto} host={imageHost} sizes="100vw" />}
       </div>
 
-      <header className="mx-auto max-w-5xl px-4 pt-5">
+      <header className={`mx-auto px-4 pt-5 ${long ? 'max-w-6xl' : 'max-w-5xl'}`}>
         <div className="flex items-center gap-3.5">
           {logo && (
             <span className="carta-logo grid h-16 w-16 shrink-0 place-items-center overflow-hidden rounded-2xl border-2 bg-white p-1 sm:h-20 sm:w-20">
@@ -139,25 +160,41 @@ export default function CartaView({ carta, logo, now, imageHost }: { carta: Cart
         )}
       </header>
 
-      {categories.length > 1 && (
+      {!long && categories.length > 1 && (
         <div className="sticky top-0 z-20 mt-4 border-b bg-[var(--c-bg)]">
           <div className="mx-auto max-w-5xl px-4 py-3"><CategoryTabs categories={categories} /></div>
         </div>
       )}
 
-      <main className="mx-auto max-w-5xl px-4 pb-32">
-        {categories.length === 0 && (
-          <p className={`py-20 text-center ${muted}`}>{query ? `No encontramos «${query}» en la carta.` : 'Pronto publicaremos nuestros productos.'}</p>
-        )}
-        {categories.map((c) => (
-          <section key={c.id} id={c.id} className="scroll-mt-16 pt-9">
-            <h2 className="carta-heading pb-2.5 text-2xl sm:text-3xl">{c.name}</h2>
-            <ul className={`mt-4 grid ${GRID[carta.layout]}`}>
-              {c.products.map((p) => <ProductCard key={p.id} product={p} layout={carta.layout} host={imageHost} onOpen={() => setProduct(p)} />)}
-            </ul>
-          </section>
-        ))}
-        <StoreInfo carta={carta} clock={clock} />
+      <main className={`mx-auto px-4 pb-32 ${long ? 'max-w-6xl lg:grid lg:grid-cols-[12.5rem_minmax(0,1fr)] lg:gap-x-8' : 'max-w-5xl'}`}>
+        {long && categories.length > 0 && <CategoryList categories={categories} />}
+        <div className={long ? 'mt-6 lg:mt-0' : ''}>
+          {categories.length === 0 && (
+            <p className={`py-20 text-center ${muted}`}>{query ? `No encontramos «${query}» en la carta.` : 'Pronto publicaremos nuestros productos.'}</p>
+          )}
+          {categories.map((c) => {
+            const shown = !long || searching || openCat === c.id;
+            return (
+              <section key={c.id} id={c.id} className={long ? 'border-b lg:scroll-mt-4 lg:border-0 lg:pt-9' : 'scroll-mt-16 pt-9'}>
+                <h2 className={long ? `carta-fold text-xl lg:static lg:pb-2.5 lg:text-3xl ${shown ? 'sticky top-0 z-10 bg-[var(--c-bg)] lg:bg-transparent' : ''}` : 'carta-heading pb-2.5 text-2xl sm:text-3xl'}>
+                  {long && (
+                    <button onClick={() => toggleCat(c.id)} disabled={searching} aria-expanded={shown} aria-controls={`${c.id}-items`}
+                      className="flex min-h-14 w-full items-center gap-3 py-3 text-left lg:hidden">
+                      <span className="min-w-0 flex-1 break-words">{c.name}</span>
+                      <span className={`tabular font-sans text-sm font-medium ${muted}`}>{c.products.length}</span>
+                      {!searching && <ChevronDown size={20} aria-hidden className={`shrink-0 transition-transform motion-reduce:transition-none ${shown ? 'rotate-180' : ''}`} />}
+                    </button>
+                  )}
+                  <span className={long ? 'hidden lg:inline' : ''}>{c.name}</span>
+                </h2>
+                <ul id={`${c.id}-items`} className={`${long ? `pb-6 pt-2 lg:mt-4 lg:grid lg:p-0 ${shown ? 'grid' : 'hidden'}` : 'mt-4 grid'} ${GRID[carta.layout]}`}>
+                  {c.products.map((p) => <ProductCard key={p.id} product={p} layout={carta.layout} host={imageHost} onOpen={() => setProduct(p)} />)}
+                </ul>
+              </section>
+            );
+          })}
+          <StoreInfo carta={carta} clock={clock} />
+        </div>
       </main>
 
       {count > 0 && (
@@ -198,13 +235,11 @@ function MapLink({ address }: { address: string }) {
   );
 }
 
-function CategoryTabs({ categories }: { categories: { id: string; name: string }[] }) {
+/** The last section whose heading passed under the top of the screen. */
+function useActiveCategory(categories: { id: string }[]): string {
   const [active, setActive] = useState(categories[0].id);
-  const strip = useRef<HTMLDivElement>(null);
   const ids = categories.map((c) => c.id).join();
-
   useEffect(() => {
-    // Active = the last section whose heading passed under the sticky bar.
     const update = () => {
       let current = ids.split(',')[0];
       for (const id of ids.split(',')) {
@@ -217,13 +252,43 @@ function CategoryTabs({ categories }: { categories: { id: string; name: string }
     window.addEventListener('scroll', update, { passive: true });
     return () => window.removeEventListener('scroll', update);
   }, [ids]);
+  return active;
+}
 
+/** Keeps the current entry in view. Moves the box only: scrollIntoView would also move the page. */
+function useFollow(active: string, axis: 'x' | 'y') {
+  const ref = useRef<HTMLElement>(null);
   useEffect(() => {
-    // Scrolls the strip only: scrollIntoView would also move the page.
-    const box = strip.current;
-    const tab = box?.querySelector<HTMLElement>('[aria-current]');
-    if (box && tab) box.scrollTo({ left: tab.offsetLeft - box.clientWidth / 2 + tab.clientWidth / 2, behavior: 'smooth' });
-  }, [active]);
+    const box = ref.current;
+    const el = box?.querySelector<HTMLElement>('[aria-current]');
+    if (!box || !el) return;
+    box.scrollTo(axis === 'x'
+      ? { left: el.offsetLeft - box.clientWidth / 2 + el.clientWidth / 2, behavior: 'smooth' }
+      : { top: el.offsetTop - box.clientHeight / 2 + el.clientHeight / 2, behavior: 'smooth' });
+  }, [active, axis]);
+  return ref;
+}
+
+/** Computers: every category at once, beside the products. */
+function CategoryList({ categories }: { categories: { id: string; name: string; products: Product[] }[] }) {
+  const active = useActiveCategory(categories);
+  const box = useFollow(active, 'y');
+  return (
+    <nav ref={box} aria-label="Categorías" className="sticky top-4 mt-9 hidden max-h-[calc(100vh-2rem)] self-start overflow-y-auto pb-24 lg:block">
+      {categories.map((c) => (
+        <a key={c.id} href={`#${c.id}`} aria-current={active === c.id || undefined}
+          className={`flex items-center justify-between gap-2 rounded-xl px-3 py-2 text-sm font-semibold transition ${active === c.id ? 'bg-[var(--c-brand)] text-[var(--c-on-brand)]' : 'hover:bg-[var(--c-surface)]'}`}>
+          <span className="min-w-0 break-words">{c.name}</span>
+          <span className={`tabular text-xs font-medium ${active === c.id ? 'opacity-80' : muted}`}>{c.products.length}</span>
+        </a>
+      ))}
+    </nav>
+  );
+}
+
+function CategoryTabs({ categories }: { categories: { id: string; name: string }[] }) {
+  const active = useActiveCategory(categories);
+  const strip = useFollow(active, 'x');
 
   return (
     <nav ref={strip} aria-label="Categorías" className="carta-tabs relative -mx-4 flex gap-2 overflow-x-auto px-4">
@@ -251,7 +316,7 @@ function ProductCard({ product: p, layout, host, onOpen }: { product: Product; l
           )}
           <span className={`flex w-full flex-1 flex-col ${small ? 'p-3' : 'p-4'}`}>
             <span className="flex items-start justify-between gap-3">
-              <h3 className={`font-bold leading-snug ${small ? 'line-clamp-2 text-[0.95rem]' : 'text-lg'}`}>{p.name}</h3>
+              <h3 className={`min-w-0 font-bold leading-snug [overflow-wrap:anywhere] ${small ? 'line-clamp-2 text-[0.95rem]' : 'text-lg'}`}>{p.name}</h3>
               {!small && <Price product={p} />}
             </span>
             {p.description && !small && <span className={`mt-1.5 line-clamp-2 text-sm leading-relaxed ${muted}`}>{p.description}</span>}

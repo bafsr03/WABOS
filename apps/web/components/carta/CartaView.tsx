@@ -19,6 +19,12 @@ const GRID = {
   cuadricula: 'grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4',
   lista: 'gap-3 sm:grid-cols-2 lg:grid-cols-3',
 };
+// How wide a card's photo really is. On phones it says a bit less than the truth
+// on purpose: 3x screens would fetch almost twice the bytes for no visible gain.
+const CARD_SIZES = {
+  big: '(min-width: 1024px) 300px, (min-width: 640px) 45vw, 70vw',
+  small: '(min-width: 1024px) 250px, (min-width: 640px) 30vw, 40vw',
+};
 const catId = (i: number) => `cat-${i}`;
 /** Beyond this a strip of tabs hides most of the carta: list them on the side, or fold them on a phone. */
 const MAX_TABS = 6;
@@ -311,7 +317,7 @@ function ProductCard({ product: p, layout, host, onOpen }: { product: Product; l
           className={`flex h-full w-full flex-col overflow-hidden rounded-3xl text-left transition enabled:active:scale-[0.99] disabled:opacity-60 ${surface}`}>
           {p.image && (
             <span className={`relative block w-full bg-white ${small ? 'aspect-square' : 'aspect-[4/3]'} ${p.soldOut ? 'grayscale' : ''}`}>
-              <Photo src={p.image} host={host} sizes={small ? '(min-width: 640px) 33vw, 50vw' : '(min-width: 640px) 50vw, 100vw'} />
+              <Photo src={p.image} host={host} sizes={CARD_SIZES[small ? 'small' : 'big']} />
             </span>
           )}
           <span className={`flex w-full flex-1 flex-col ${small ? 'p-3' : 'p-4'}`}>

@@ -69,6 +69,8 @@ services:
       ENGINE_ORIGIN: http://engine:4000        # server-side target for /api/contact
       CONTACT_SECRET: "${CONTACT_SECRET:-}"
       R2_PUBLIC_BASE_URL: "${R2_PUBLIC_BASE_URL:-}"   # public URL: lets the cartas resize product photos
+    volumes:
+      - web_images:/app/apps/web/.next/cache/images   # resized photos survive a deploy
     depends_on:
       - engine
 
@@ -94,5 +96,6 @@ volumes:
   pgdata:
   wa_auth:
   wa_data:
+  web_images:
   caddy_data:
   caddy_config:

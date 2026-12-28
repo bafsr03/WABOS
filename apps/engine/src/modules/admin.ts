@@ -19,7 +19,7 @@ export interface AdminBusinessRow {
   id: number; name: string; plan_tier: string; created_at: number;
   wa_phone: string | null; owner_email: string | null;
   /** First-touch acquisition source (migration 0017); null = direct/unknown. */
-  utm_source: string | null;
+  utm_source: string | null; utm_content: string | null;
   contacts: number; products: number; sales: number; revenue: number;
   ai_messages_month: number; ai_cost_month_usd: number; last_activity: number | null;
   /** The public page, if it was ever published. `carta_blocked` = we took it down. */
@@ -169,7 +169,7 @@ export async function getAdminOverview(): Promise<AdminOverview> {
   for (const r of sourceRows) bySource[r.utm_source ?? 'directo'] = r.n;
 
   const list = await many<AdminBusinessRow>(
-    `SELECT b.id, b.name, b.plan_tier, b.created_at, b.wa_phone, b.utm_source,
+    `SELECT b.id, b.name, b.plan_tier, b.created_at, b.wa_phone, b.utm_source, b.utm_content,
        (SELECT u.email FROM memberships m JOIN users u ON u.id = m.user_id
           WHERE m.business_id = b.id ORDER BY m.created_at LIMIT 1) AS owner_email,
        (SELECT COUNT(*)::int FROM contacts c WHERE c.business_id = b.id AND c.is_test = 0) AS contacts,

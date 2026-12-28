@@ -12,7 +12,7 @@ import { useToast } from '@/components/ui/Toast';
 
 interface BizRow {
   id: number; name: string; plan_tier: string; created_at: number;
-  wa_phone: string | null; owner_email: string | null; utm_source: string | null;
+  wa_phone: string | null; owner_email: string | null; utm_source: string | null; utm_content: string | null;
   contacts: number; products: number; sales: number; revenue: number;
   ai_messages_month: number; ai_cost_month_usd: number; last_activity: number | null;
   carta_url: string | null; carta_slug: string | null; carta_blocked: boolean | null; orders: number;
@@ -203,7 +203,7 @@ export default function AdminPage() {
                 <td className="px-3 py-2.5 text-muted">{b.owner_email ?? '—'}</td>
                 <td className="px-3 py-2.5"><Tier t={b.plan_tier} /></td>
                 <td className="px-3 py-2.5 text-muted">{day(b.created_at)}</td>
-                <td className="px-3 py-2.5 text-muted">{b.utm_source ?? <span className="text-subtle">directo</span>}</td>
+                <td className="px-3 py-2.5 text-muted">{b.utm_source ?? <span className="text-subtle">directo</span>}{b.utm_content && <span className="block text-xs text-subtle">{b.utm_content}</span>}</td>
                 <td className="px-3 py-2.5 text-muted">{ago(b.last_activity)}</td>
                 <td className="px-3 py-2.5 text-right text-muted">{int(b.contacts)}</td>
                 <td className="px-3 py-2.5 text-right text-muted">{int(b.products)}</td>

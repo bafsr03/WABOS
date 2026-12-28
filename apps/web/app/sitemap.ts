@@ -3,6 +3,7 @@ import { SITE_URL } from '@/lib/site';
 
 const ROUTES: { path: string; priority: number }[] = [
   { path: '/', priority: 1 },
+  { path: '/carta-digital', priority: 0.9 },
   { path: '/features', priority: 0.9 },
   { path: '/pricing', priority: 0.9 },
   { path: '/contacto', priority: 0.6 },

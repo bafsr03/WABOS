@@ -64,3 +64,20 @@ export const PRICING_FAQS: Faq[] = [
     a: 'No se borra nada. Tu cuenta vuelve al espacio gratuito y conservas tus conversaciones, tus contactos y tu catálogo; lo que cambia son los límites. Puedes exportar tus datos en CSV en cualquier momento, pagues o no.',
   },
 ];
+
+/** /carta-digital: the ad's landing page. */
+export const CARTA_FAQS: Faq[] = [
+  {
+    q: '¿De verdad es gratis?',
+    a: 'Sí, y no vence. El plan gratis incluye tu carta con hasta 20 productos, tus pedidos, punto de venta y caja, y no pide tarjeta. Al final de la carta dice «Hecho con WABOS». Si necesitas más productos o quitar esa marca, los planes empiezan en S/ 39 al mes.',
+  },
+  HOME_FAQS[1],
+  {
+    q: '¿Cómo me pagan mis clientes?',
+    a: 'Directo a ti, en efectivo o a tu Yape o Plin. Si quieres, tu número aparece al terminar el pedido. WABOS no recibe ese dinero ni cobra comisión por pedido.',
+  },
+  {
+    q: '¿Sirve si no vendo comida?',
+    a: 'Sí. Funciona igual para una tienda de ropa, una bodega o una florería: subes tus productos con foto y precio y compartes el enlace.',
+  },
+];

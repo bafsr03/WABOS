@@ -63,7 +63,7 @@ export function track(event: AnalyticsEvent, props?: Record<string, unknown>): v
  * The marketing site carries the full Pixel. Here it is loaded lazily, on the
  * first conversion only, and with autoConfig off, so it never scrapes buttons
  * or form fields on screens that hold customers' data — it sees exactly the
- * four events below and nothing else. Unset NEXT_PUBLIC_META_PIXEL_ID → no-op.
+ * events below and nothing else. Unset NEXT_PUBLIC_META_PIXEL_ID → no-op.
  */
 const PIXEL_ID = process.env.NEXT_PUBLIC_META_PIXEL_ID ?? '';
 const ANNUAL_MONTHS_CHARGED = 10; // keep in step with apps/web/lib/plans.ts
@@ -119,6 +119,7 @@ function metaPixel(event: AnalyticsEvent, props?: Record<string, unknown>): void
   if (!PIXEL_ID) return;
   try {
     if (event === 'register_done') send('track', 'CompleteRegistration', { currency: 'PEN', value: 0 });
+    else if (event === 'carta_published') send('trackCustom', 'CartaPublished');
     else if (event === 'wa_connected') send('trackCustom', 'WhatsAppConnected');
     else if (event === 'checkout_started') {
       const value = checkoutValue(props?.tier, props?.interval);

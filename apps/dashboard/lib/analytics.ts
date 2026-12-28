@@ -26,6 +26,7 @@ export const analyticsEnabled = Boolean(KEY);
 let started = false;
 
 export function initAnalytics(): void {
+  resendPixelEvents();
   if (!KEY || started || typeof window === 'undefined') return;
   started = true;
   posthog.init(KEY, {
@@ -77,11 +78,34 @@ function fbq(...args: unknown[]): void {
     w.fbq = n; w._fbq = n;
     const s = document.createElement('script');
     s.async = true; s.src = 'https://connect.facebook.net/en_US/fbevents.js';
+    // Loaded and still here two seconds later: what was waiting has been sent.
+    s.onload = () => setTimeout(() => sessionStorage.removeItem(PENDING_KEY), 2000);
     document.head.appendChild(s);
     n('set', 'autoConfig', false, PIXEL_ID);
     n('init', PIXEL_ID);
   }
   w.fbq(...args);
+}
+
+// Signing up and paying both leave the page at once, before the Pixel's script
+// has arrived, and the event died with the page: no ad ever got its sign-up.
+// Each event is also written down, and the next page of the app sends it again.
+const PENDING_KEY = 'wabos_pixel_pending';
+
+function send(...args: unknown[]): void {
+  const waiting = JSON.parse(sessionStorage.getItem(PENDING_KEY) ?? '[]') as unknown[];
+  const loaded = Boolean((window as unknown as { fbq?: Fbq }).fbq?.callMethod);
+  if (!loaded) sessionStorage.setItem(PENDING_KEY, JSON.stringify([...waiting, args]));
+  fbq(...args);
+}
+
+function resendPixelEvents(): void {
+  if (!PIXEL_ID || typeof window === 'undefined') return;
+  try {
+    const waiting = JSON.parse(sessionStorage.getItem(PENDING_KEY) ?? '[]') as unknown[][];
+    sessionStorage.removeItem(PENDING_KEY); // one retry only: better a lost event than one counted ten times
+    for (const args of waiting) fbq(...args);
+  } catch { /* analytics must never break the app */ }
 }
 
 function checkoutValue(tier: unknown, interval: unknown): number | undefined {
@@ -93,17 +117,17 @@ function checkoutValue(tier: unknown, interval: unknown): number | undefined {
 function metaPixel(event: AnalyticsEvent, props?: Record<string, unknown>): void {
   if (!PIXEL_ID) return;
   try {
-    if (event === 'register_done') fbq('track', 'CompleteRegistration', { currency: 'PEN', value: 0 });
-    else if (event === 'wa_connected') fbq('trackCustom', 'WhatsAppConnected');
+    if (event === 'register_done') send('track', 'CompleteRegistration', { currency: 'PEN', value: 0 });
+    else if (event === 'wa_connected') send('trackCustom', 'WhatsAppConnected');
     else if (event === 'checkout_started') {
       const value = checkoutValue(props?.tier, props?.interval);
       sessionStorage.setItem(CHECKOUT_KEY, JSON.stringify({ tier: props?.tier, interval: props?.interval }));
-      fbq('track', 'InitiateCheckout', value ? { currency: 'PEN', value } : { currency: 'PEN' });
+      send('track', 'InitiateCheckout', value ? { currency: 'PEN', value } : { currency: 'PEN' });
     } else if (event === 'subscribed') {
       const c = JSON.parse(sessionStorage.getItem(CHECKOUT_KEY) ?? 'null') as { tier?: string; interval?: string } | null;
       sessionStorage.removeItem(CHECKOUT_KEY);
       const value = c ? checkoutValue(c.tier, c.interval) : undefined;
-      fbq('track', 'Subscribe', value ? { currency: 'PEN', value, predicted_ltv: value } : { currency: 'PEN' });
+      send('track', 'Subscribe', value ? { currency: 'PEN', value, predicted_ltv: value } : { currency: 'PEN' });
     }
   } catch { /* analytics must never break the app */ }
 }

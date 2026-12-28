@@ -65,7 +65,8 @@ export function setPref(key: string, value: string) {
   } catch { /* private mode — preference just won't persist */ }
 }
 
-async function authRequest(path: string, payload: object): Promise<void> {
+/** True when the server answered with a business: only a new account does. */
+async function authRequest(path: string, payload: object): Promise<boolean> {
   const res = await fetch(`${ENGINE_URL}${path}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -75,29 +76,31 @@ async function authRequest(path: string, payload: object): Promise<void> {
     const body = await res.json().catch(() => ({}));
     throw new Error(body.error ?? 'No se pudo completar la solicitud');
   }
-  const { token } = await res.json();
+  const { token, business } = await res.json();
   setToken(token);
+  return Boolean(business);
 }
 
 // Auth: exchange credentials for a JWT and store it (see authRequest).
-export function login(email: string, password: string): Promise<void> {
-  return authRequest('/api/auth/login', { email, password });
+export async function login(email: string, password: string): Promise<void> {
+  await authRequest('/api/auth/login', { email, password });
 }
 
 // Both signup paths carry first-touch attribution (captured on the session's
 // first load — see lib/attribution.ts) so the admin console can tell which
 // channel produced a business. It is advisory: the engine ignores a malformed
 // blob rather than failing the signup.
-export function register(email: string, password: string, businessName: string): Promise<void> {
-  return authRequest('/api/auth/register', {
+export async function register(email: string, password: string, businessName: string): Promise<void> {
+  await authRequest('/api/auth/register', {
     email, password, business_name: businessName, attribution: getAttribution(),
   });
 }
 
 // Exchange a Google ID token (from the Google Identity Services button) for a JWT.
 // Attribution only lands if this is the user's first sign-in (it creates the
-// business); on a returning sign-in the engine ignores it.
-export function googleLogin(credential: string): Promise<void> {
+// business); on a returning sign-in the engine ignores it. Resolves to true when
+// the account is new.
+export function googleLogin(credential: string): Promise<boolean> {
   return authRequest('/api/auth/google', { credential, attribution: getAttribution() });
 }
 

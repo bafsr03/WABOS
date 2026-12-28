@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { googleLogin, api } from '@/lib/api';
+import { track } from '@/lib/analytics';
 import { GOOGLE_STATE_KEY, GOOGLE_NONCE_KEY, GOOGLE_NEXT_KEY } from '@/components/SocialAuth';
 
 // Where Google sends the browser back after "Continuar con Google" (see
@@ -60,7 +61,7 @@ export default function GoogleCallback() {
 
     (async () => {
       try {
-        await googleLogin(idToken);
+        if (await googleLogin(idToken)) track('register_done');
         // Resume the WhatsApp socket if a previous session paused it (best-effort).
         await api('/api/session/open', { method: 'POST' }).catch(() => {});
         window.location.href = next;

@@ -17,14 +17,13 @@ export default function TerminosPage() {
 
       {/* TODO(legal): completar razón social / RUC / domicilio y revisar con abogado. */}
       <div className="mt-6 rounded-xl border border-warn/25 bg-warn/[0.06] p-4 text-sm text-muted">
-        <strong className="text-fg">Pendiente de completar:</strong> falta la razón social, el RUC y el
-        domicilio fiscal. Este documento debe ser revisado por un abogado antes de publicarse.
+        <strong className="text-fg">Pendiente de completar:</strong> faltan la razón social y el domicilio fiscal. Este documento debe ser revisado por un abogado antes de publicarse.
       </div>
 
       <h2>1. Aceptación</h2>
       <p>
         Al crear una cuenta o usar WABOS aceptas estos términos. El servicio es prestado por{' '}
-        <strong>[RAZÓN SOCIAL]</strong>, RUC <strong>[RUC]</strong>, con domicilio en{' '}
+        <strong>[RAZÓN SOCIAL]</strong>, RUC <strong>10719654091</strong>, con domicilio en{' '}
         <strong>[DOMICILIO]</strong>, Perú.
       </p>
 

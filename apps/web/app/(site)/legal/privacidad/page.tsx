@@ -18,8 +18,7 @@ export default function PrivacidadPage() {
       {/* TODO(legal): reemplazar por la razón social, RUC y domicilio fiscal reales
           antes de publicar. Revisar con un abogado. */}
       <div className="mt-6 rounded-xl border border-warn/25 bg-warn/[0.06] p-4 text-sm text-muted">
-        <strong className="text-fg">Pendiente de completar:</strong> falta la razón social, el RUC y el
-        domicilio fiscal del responsable del tratamiento. Este documento debe ser revisado por un
+        <strong className="text-fg">Pendiente de completar:</strong> faltan la razón social y el domicilio fiscal del responsable del tratamiento. Este documento debe ser revisado por un
         abogado antes de publicarse.
       </div>
 
@@ -27,7 +26,7 @@ export default function PrivacidadPage() {
       <p>
         WABOS es una plataforma que permite a un negocio gestionar su atención, sus ventas y sus cobros
         a través de WhatsApp. El responsable del tratamiento de los datos es{' '}
-        <strong>[RAZÓN SOCIAL]</strong>, con RUC <strong>[RUC]</strong> y domicilio en{' '}
+        <strong>[RAZÓN SOCIAL]</strong>, con RUC <strong>10719654091</strong> y domicilio en{' '}
         <strong>[DOMICILIO]</strong>, Perú.
       </p>
 

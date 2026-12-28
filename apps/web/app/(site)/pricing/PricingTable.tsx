@@ -1,52 +1,27 @@
 'use client';
 
-import { useState } from 'react';
 import { Check, ArrowRight } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import { REGISTER_URL } from '@/lib/site';
-import { PLANS, annualMonthly, annualTotal, type Plan } from '@/lib/plans';
+import { PLANS, type Plan } from '@/lib/plans';
 import { Button } from '@/components/ui';
 
 /**
  * The only client component on this page — it exists purely so the
- * monthly/annual toggle can hold state. Everything else (hero, comparison
+ * plan cards can stay client-side. Everything else (hero, comparison
  * table, FAQ, CTA) stays server-rendered, which is why /pricing now has real
  * metadata instead of silently inheriting the site default.
  */
 export function PricingTable() {
-  const [annual, setAnnual] = useState(false);
   const selfServe = PLANS.filter((p) => p.id !== 'enterprise');
   const enterprise = PLANS.find((p) => p.id === 'enterprise')!;
 
   return (
     <>
-      {/* Billing toggle */}
-      <div className="mt-10 flex justify-center">
-        <div className="inline-flex rounded-full border border-border bg-surface p-1">
-          {[
-            { key: false, label: 'Mensual' },
-            { key: true, label: 'Anual · 2 meses gratis' },
-          ].map((o) => (
-            <button
-              key={String(o.key)}
-              type="button"
-              onClick={() => setAnnual(o.key)}
-              aria-pressed={annual === o.key}
-              className={cn(
-                'rounded-full px-4 py-2 text-sm font-medium transition-colors',
-                annual === o.key ? 'bg-brand text-white' : 'text-muted hover:text-fg',
-              )}
-            >
-              {o.label}
-            </button>
-          ))}
-        </div>
-      </div>
-
       {/* Self-serve tiers */}
       <div className="mt-12 grid gap-5 lg:grid-cols-3">
         {selfServe.map((p) => (
-          <PlanCard key={p.id} plan={p} annual={annual} />
+          <PlanCard key={p.id} plan={p} />
         ))}
       </div>
 
@@ -56,7 +31,7 @@ export function PricingTable() {
           <h3 className="text-lg font-semibold text-fg">{enterprise.name}</h3>
           <p className="mt-1.5 text-sm leading-relaxed text-muted">
             {enterprise.blurb} Sin límites de contactos, productos, agentes ni respuestas de IA,
-            con infraestructura dedicada y acuerdo de nivel de servicio.
+            con límites a tu medida y configuración acompañada.
           </p>
         </div>
         <div className="flex items-center gap-6">
@@ -71,9 +46,7 @@ export function PricingTable() {
   );
 }
 
-function PlanCard({ plan, annual }: { plan: Plan; annual: boolean }) {
-  const shown = annual ? annualMonthly(plan.monthly) : plan.monthly;
-
+function PlanCard({ plan }: { plan: Plan }) {
   return (
     <div
       className={cn(
@@ -93,11 +66,11 @@ function PlanCard({ plan, annual }: { plan: Plan; annual: boolean }) {
       <p className="mt-1 text-sm text-muted">{plan.blurb}</p>
 
       <div className="mt-6 flex items-end gap-1.5">
-        <span className="tabular text-4xl font-semibold tracking-tight text-fg">S/{shown}</span>
+        <span className="tabular text-4xl font-semibold tracking-tight text-fg">S/{plan.monthly}</span>
         <span className="pb-1 text-sm text-muted">/mes</span>
       </div>
       <p className="mt-1.5 text-xs text-subtle">
-        {annual ? `S/${annualTotal(plan.monthly)} al año · IGV incluido` : 'IGV incluido · sin permanencia'}
+        IGV incluido · sin permanencia
       </p>
 
       <Button href={REGISTER_URL} size="lg" variant={plan.popular ? 'primary' : 'secondary'} className="mt-6 w-full">

@@ -13,6 +13,14 @@ if [ -n "$ENGINE" ] && [ "$(docker inspect -f '{{.State.Health.Status}}' "$ENGIN
   ops/send.sh alert "WABOS se quedó congelado y se reinició solo. Si pasa seguido, revisar /var/log/wabos-watchdog.log."
 fi
 
+# Contact messages, signups and plans ending, queued by the engine (owner_notices).
+sql(){ docker compose exec -T postgres psql -U wabos -d wabos -At -c "$1" </dev/null; }
+for ROW in $(sql "SELECT id||':'||replace(encode(convert_to(text,'UTF8'),'base64'),chr(10),'') FROM owner_notices WHERE sent_at IS NULL ORDER BY id LIMIT 10" 2>/dev/null); do
+  # Marked only once it was accepted, so a mail outage delays it and loses nothing.
+  ops/send.sh alert "$(printf '%s' "${ROW#*:}" | base64 -d)" >/dev/null 2>&1 || break
+  sql "UPDATE owner_notices SET sent_at = extract(epoch from now())::bigint WHERE id = ${ROW%%:*}" >/dev/null
+done
+
 if [ "$(df --output=pcent / | tail -1 | tr -dc 0-9)" -ge 80 ]; then
   say "disk above 80%: removing old build files"
   docker builder prune -f --keep-storage 3GB 2>&1 | tail -1

@@ -104,10 +104,9 @@ export function screenshotSanityReasons(
   const configuredName = extraction.provider === 'plin' ? settings.plinName : settings.yapeName;
   const configuredPhone = extraction.provider === 'plin' ? settings.plinPhone : settings.yapePhone;
   const nameOk = Boolean(extraction.recipient_name && configuredName && namesMatch(extraction.recipient_name, configuredName));
-  const phoneOk = Boolean(
-    extraction.recipient_phone_suffix && configuredPhone &&
-    configuredPhone.replace(/\D/g, '').endsWith(extraction.recipient_phone_suffix.replace(/\D/g, '')),
-  );
+  // "***" has no digits, and every string ends with '': require three real ones.
+  const suffix = (extraction.recipient_phone_suffix ?? '').replace(/\D/g, '');
+  const phoneOk = suffix.length >= 3 && Boolean(configuredPhone) && configuredPhone.replace(/\D/g, '').endsWith(suffix);
   if (!nameOk && !phoneOk) reasons.push('recipient_mismatch');
 
   if (extraction.date) {

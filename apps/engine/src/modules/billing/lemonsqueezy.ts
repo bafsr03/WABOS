@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import { config } from '../../config.js';
-import { one, none } from '../../db/index.js';
+import { one, many, none } from '../../db/index.js';
 import { currentBusinessId } from '../../context.js';
 import { logger } from '../../logger.js';
 import { type BillingProvider, type CheckoutTier, type BillingInterval, billingDisabled, badPlan, tierForVariant, variantForTier } from './provider.js';
@@ -86,12 +86,30 @@ async function syncSubscription(businessId: number, sub: any): Promise<void> {
   const endsAt = toEpoch(attrs.ends_at);
   const periodEnd = toEpoch(attrs.renews_at) ?? endsAt;
   const tier = tierForSubscription(status, variantId, endsAt);
+  const subId = String(sub.id ?? '') || null;
+  const updatedAt = toEpoch(attrs.updated_at);
+  const createdAt = toEpoch(attrs.created_at);
+
+  // Webhooks arrive late, twice and out of order. Never let an older event, or
+  // the death of a previous subscription, overwrite the one the shop pays for.
+  const cur = await one<{ id: string | null; tier: string; updated: number | null; created: number | null }>(
+    `SELECT billing_subscription_id AS id, plan_tier AS tier, subscription_updated_at AS updated,
+            subscription_created_at AS created FROM businesses WHERE id = $1`, [businessId]);
+  const stale = cur?.id === subId
+    ? updatedAt != null && cur?.updated != null && updatedAt < cur.updated
+    : Boolean(cur?.id) && cur?.tier !== 'free' &&
+      (tier === 'free' || (createdAt != null && cur?.created != null && createdAt <= cur.created));
+  if (stale) {
+    logger.warn({ businessId, subId, current: cur?.id, status }, 'lemonsqueezy: stale subscription event ignored');
+    return;
+  }
 
   await none(
     `UPDATE businesses SET plan_tier = $1, subscription_status = $2, current_period_end = $3,
-       billing_customer_id = $4, billing_subscription_id = $5, billing_provider = 'lemonsqueezy'
+       billing_customer_id = $4, billing_subscription_id = $5, billing_provider = 'lemonsqueezy',
+       subscription_updated_at = $7, subscription_created_at = $8
      WHERE id = $6`,
-    [tier, status, periodEnd, String(attrs.customer_id ?? '') || null, String(sub.id ?? '') || null, businessId],
+    [tier, status, periodEnd, String(attrs.customer_id ?? '') || null, subId, businessId, updatedAt, createdAt],
   );
   logger.info({ businessId, tier, status }, 'lemonsqueezy subscription synced');
 }
@@ -170,7 +188,11 @@ export const lemonSqueezyProvider: BillingProvider = {
       query += `&filter[customer_id]=${encodeURIComponent(biz.billing_customer_id)}`;
     }
     const json = await lsFetch(`/subscriptions?${query}`);
-    const subs: any[] = Array.isArray(json?.data) ? json.data : [];
+    // One payer can own several shops: skip subscriptions that belong to another.
+    const taken = new Set((await many<{ id: string }>(
+      'SELECT billing_subscription_id AS id FROM businesses WHERE billing_subscription_id IS NOT NULL AND id <> $1',
+      [currentBusinessId()])).map((r) => r.id));
+    const subs: any[] = (Array.isArray(json?.data) ? json.data : []).filter((x: any) => !taken.has(String(x.id)));
     logger.info({ businessId: currentBusinessId(), match: email ? `email:${email}` : 'customer_id', found: subs.length }, 'billing reconcile');
     if (subs.length === 0) return false;
     // Prefer an access-granting sub, newest first (in case of leftover duplicates).
@@ -216,7 +238,9 @@ export const lemonSqueezyProvider: BillingProvider = {
     if (!businessId) {
       const customerId = String(sub.attributes?.customer_id ?? '');
       const row = customerId
-        ? await one<{ id: number }>('SELECT id FROM businesses WHERE billing_customer_id = $1', [customerId])
+        ? await one<{ id: number }>(
+            `SELECT id FROM businesses WHERE billing_subscription_id = $1 OR billing_customer_id = $2
+             ORDER BY (billing_subscription_id = $1) DESC NULLS LAST LIMIT 1`, [String(sub.id ?? ''), customerId])
         : undefined;
       if (!row) { logger.warn({ event: name }, 'lemonsqueezy webhook for unknown business'); return; }
       businessId = row.id;

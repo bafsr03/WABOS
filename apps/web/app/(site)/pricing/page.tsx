@@ -10,7 +10,7 @@ import { PricingTable } from './PricingTable';
 
 export const metadata = buildMetadata({
   title: 'Precios',
-  description: 'Planes de WABOS desde S/29 al mes, en soles e IGV incluido. Los planes cambian el volumen, no las funciones. Sin permanencia, cancela cuando quieras.',
+  description: 'Planes de WABOS desde S/29 al mes, en soles e IGV incluido. Empleado IA, cobros verificados, punto de venta y caja en todos. Sin permanencia.',
   path: '/pricing',
 });
 
@@ -34,7 +34,7 @@ export default function PricingPage() {
                 center
                 className="mt-6"
                 title="Un plan para cada etapa de tu negocio"
-                subtitle="En soles, IGV incluido y sin permanencia. Lo que cambia entre planes es el volumen — las funciones están todas incluidas siempre."
+                subtitle="En soles, IGV incluido y sin permanencia. Todos traen inbox, empleado IA, cobros verificados, punto de venta y caja. ADN de voz viene desde Avanzado y la carta digital, en Pro."
               />
             </div>
           </Reveal>

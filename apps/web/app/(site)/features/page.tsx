@@ -46,7 +46,7 @@ const SECONDARY = [
   { id: 'crm', icon: Users, title: 'CRM', desc: 'Cada contacto con sus etiquetas, sus notas y todo su historial. La IA también puede etiquetar sola a quien muestra interés.' },
   { id: 'campanas', icon: Megaphone, title: 'Campañas', desc: 'Difusiones a un segmento por etiqueta, con espaciado aleatorio de 6 a 12 segundos entre envíos para cuidar tu número.' },
   { id: 'conocimiento', icon: BookOpen, title: 'Base de conocimiento', desc: 'Tus preguntas frecuentes y tus documentos internos — políticas, garantías, zonas de reparto — para que la IA conteste con criterio.' },
-  { id: 'cierre', icon: Sun, title: 'Cierre de día', desc: 'Un resumen de ventas, cobros y caja que te llega por WhatsApp o correo a la hora que elijas.' },
+  { id: 'cierre', icon: Sun, title: 'Cierre de día', desc: 'Un resumen de ventas, cobros y caja que te llega por WhatsApp a la hora que elijas.' },
   { id: 'app', icon: Bell, title: 'App instalable', desc: 'Instálalo en tu teléfono como una app más y recibe notificaciones cuando llega un mensaje o un pago por revisar.' },
 ];
 

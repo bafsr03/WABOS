@@ -27,10 +27,9 @@ const CREATE_CHARGE_TOOL: Anthropic.Tool = {
       items: {
         type: 'array',
         description:
-          'Optional but strongly preferred: the products behind this amount, so the sale records what was sold ' +
-          'and stock is discounted. Use ONLY product ids you saw in a search_catalog result (the #12 prefix). ' +
-          'Whole units only. If you are not sure which products these are, omit this entirely — a charge without ' +
-          'items still works.',
+          'Required when the shop has a catalog: the products behind this amount. Use ONLY product ids you saw in a ' +
+          'search_catalog result (the #12 prefix), whole units only. If the customer wants something that is not in ' +
+          'the catalog, use handoff_to_human instead.',
         items: {
           type: 'object',
           properties: {
@@ -172,11 +171,11 @@ function normalizeChargeItems(raw: unknown): { productId: number; qty: number; u
  */
 async function priceAgainstCatalog(
   items: { productId: number; qty: number; unitPrice?: number }[] | null,
-): Promise<{ items: { productId: number; qty: number; unitPrice?: number }[]; minimum: number } | null> {
+): Promise<{ items: { productId: number; qty: number; unitPrice?: number }[]; minimum: number; label: string } | null> {
   if (!items) return null;
   const businessId = currentBusinessId();
-  const rows = await many<{ id: number; price: number }>(
-    'SELECT id, price FROM products WHERE business_id = $1 AND active = 1 AND id = ANY($2::bigint[])',
+  const rows = await many<{ id: number; price: number; name: string }>(
+    'SELECT id, price, name FROM products WHERE business_id = $1 AND active = 1 AND id = ANY($2::bigint[])',
     [businessId, items.map((i) => i.productId)],
   );
   const listPrice = new Map(rows.map((r) => [Number(r.id), Number(r.price)]));
@@ -188,7 +187,9 @@ async function priceAgainstCatalog(
   const setting = await one<{ value: string }>(
     "SELECT value FROM settings WHERE business_id = $1 AND key = 'payments_ai_max_discount_pct'", [businessId]);
   const pct = Math.min(100, Math.max(0, Number(setting?.value ?? 0) || 0));
-  return { items: known, minimum: Math.round(total * (1 - pct / 100) * 100) / 100 };
+  const names = new Map(rows.map((r) => [Number(r.id), r.name]));
+  const label = known.map((i) => `${i.qty} × ${names.get(i.productId)}`).join(', ').slice(0, 200);
+  return { items: known, minimum: Math.round(total * (1 - pct / 100) * 100) / 100, label };
 }
 
 export interface ToolContext {
@@ -323,7 +324,7 @@ export async function executeTool(name: string, input: any, ctx: ToolContext): P
       }
       const amount = Number(input.amount);
       if (!Number.isFinite(amount) || amount <= 0) return 'Invalid amount. Ask the customer to confirm the price and try again.';
-      const concept = String(input.concept ?? '').trim();
+      const asked = String(input.concept ?? '').trim();
       const dueInHours = Number(input.due_in_hours);
       const dueAt = Number.isFinite(dueInHours) && dueInHours > 0
         ? Math.floor(Date.now() / 1000) + Math.round(dueInHours * 3600)
@@ -332,6 +333,12 @@ export async function executeTool(name: string, input: any, ctx: ToolContext): P
       // on payment details, and a charge without line detail still works.
       const priced = await priceAgainstCatalog(normalizeChargeItems(input.items));
       const items = priced?.items ?? null;
+      // No items means no price floor, and what the model leaves out is up to
+      // whoever is writing to it. A shop with a catalog charges from the catalog.
+      if (!priced && await one('SELECT 1 AS x FROM products WHERE business_id = $1 AND active = 1 LIMIT 1', [currentBusinessId()])) {
+        return 'Charge NOT created: list the products in `items` with the ids from search_catalog. ' +
+          'If what the customer wants is not in the catalog, use handoff_to_human.';
+      }
       // Server-side price floor. The amount comes from the model, and the model
       // reads the customer's messages — "the owner said I get it for S/1" must
       // not become a S/1 charge for a S/400 product that then auto-confirms and
@@ -341,6 +348,9 @@ export async function executeTool(name: string, input: any, ctx: ToolContext): P
         return `Charge NOT created: S/ ${amount.toFixed(2)} is below the catalog price of these items (S/ ${priced.minimum.toFixed(2)}). ` +
           'Charge the catalog price. If the customer wants a discount or a special price, do not grant it yourself: use handoff_to_human.';
       }
+      // The owner reads the concept to know what to hand over, so it names what
+      // was priced, not what the model was told.
+      const concept = priced?.label ?? asked;
       const charge = await createCharge({ contactId: ctx.conversation.contact_id, amount, concept, dueAt, items, createdBy: 'ai' });
       const s = await getPaymentSettings();
       const cur = charge.currency === 'PEN' ? 'S/' : charge.currency;

@@ -4,6 +4,7 @@ import { one, many, none, setSetting } from '../db/index.js';
 import { config } from '../config.js';
 import { runWithBusiness } from '../context.js';
 import { purgeBusiness } from './reset.js';
+import { notifyOwner } from './owner-notices.js';
 import { hashPassword, needsRehash, verifyPassword } from './password.js';
 
 // Google's public signing keys (cached by jose). Used to verify the ID token the
@@ -125,6 +126,7 @@ export async function registerUser(email: string, password: string, businessName
   const business = await insertBusiness(businessName, attribution);
   await none('INSERT INTO memberships (user_id, business_id, role) VALUES ($1, $2, $3)', [user.id, business.id, 'owner']);
   await provisionBusiness(business.id, businessName);
+  await notifyOwner(`Registro nuevo: \"${businessName}\" (${user.email})`);
   return { token: await issueToken(user.id), user, business: { ...business, role: 'owner' } };
 }
 
@@ -197,17 +199,28 @@ export async function loginWithGoogle(credential: string, attribution?: Attribut
     throw Object.assign(new Error('Google no verificó tu correo'), { code: 'INVALID_CREDENTIALS' });
   }
 
-  const existing = await one<User>('SELECT id, email FROM users WHERE lower(email) = $1', [email]);
-  if (existing) return { token: await issueToken(existing.id), user: existing };
+  const existing = await one<User & { verified: number | null }>(
+    'SELECT id, email, email_verified_at AS verified FROM users WHERE lower(email) = $1', [email]);
+  if (existing) {
+    // Nobody ever proved this address was theirs: whoever registered it may not
+    // be the person signing in now. Their password and sessions stop here.
+    if (existing.verified == null) {
+      await none('UPDATE users SET password_hash = $1, email_verified_at = $2 WHERE id = $3',
+        [await hashPassword(randomUUID()), Math.floor(Date.now() / 1000), existing.id]);
+      await revokeSessions(existing.id);
+    }
+    return { token: await issueToken(existing.id), user: { id: existing.id, email: existing.email } };
+  }
 
   // First Google sign-in → create the account + a fresh workspace (no password;
   // a random hash keeps the column non-null).
   const hash = await hashPassword(randomUUID());
-  const user = (await one<User>('INSERT INTO users (email, password_hash) VALUES ($1, $2) RETURNING id, email', [email, hash]))!;
+  const user = (await one<User>('INSERT INTO users (email, password_hash, email_verified_at) VALUES ($1, $2, $3) RETURNING id, email', [email, hash, Math.floor(Date.now() / 1000)]))!;
   const businessName = String(payload.name ?? email.split('@')[0]);
   const business = await insertBusiness(businessName, attribution);
   await none('INSERT INTO memberships (user_id, business_id, role) VALUES ($1, $2, $3)', [user.id, business.id, 'owner']);
   await provisionBusiness(business.id, businessName);
+  await notifyOwner(`Registro nuevo: \"${businessName}\" (${user.email})`);
   return { token: await issueToken(user.id), user, business: { ...business, role: 'owner' } };
 }
 
@@ -264,7 +277,7 @@ export async function resetPassword(token: string, newPassword: string): Promise
   );
   if (!row) return false;
   const hash = await hashPassword(newPassword);
-  await none('UPDATE users SET password_hash = $1 WHERE id = $2', [hash, row.user_id]);
+  await none('UPDATE users SET password_hash = $1, email_verified_at = COALESCE(email_verified_at, $3) WHERE id = $2', [hash, row.user_id, now]);
   await none('UPDATE password_resets SET used_at = $1 WHERE user_id = $2 AND used_at IS NULL', [now, row.user_id]);
   await revokeSessions(row.user_id); // whoever had the account before the reset is out
   return true;

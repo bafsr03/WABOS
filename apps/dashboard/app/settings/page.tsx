@@ -542,13 +542,12 @@ const TIER_META: Record<string, { label: string; blurb: string }> = {
   enterprise: { label: 'Empresarial', blurb: 'Múltiples sucursales, a tu medida' },
 };
 
-// The three self-serve plans, in upgrade order. Annual = 10× the monthly price
-// (two months free), matching the marketing site. `annualPerMonth` is what to
-// show as the equivalent monthly rate on the annual toggle.
-const SELF_SERVE: { tier: CheckoutTier; monthly: number; annual: number; popular?: boolean }[] = [
-  { tier: 'basico', monthly: 29, annual: 290 },
-  { tier: 'avanzado', monthly: 69, annual: 690, popular: true },
-  { tier: 'pro', monthly: 139, annual: 1390 },
+// The three self-serve plans, in upgrade order. Monthly only: the card provider
+// stops on 2027-03-31, so nobody may prepay a year with it.
+const SELF_SERVE: { tier: CheckoutTier; monthly: number; popular?: boolean }[] = [
+  { tier: 'basico', monthly: 29 },
+  { tier: 'avanzado', monthly: 69, popular: true },
+  { tier: 'pro', monthly: 139 },
 ];
 
 // Where the Empresarial "Contáctanos" button points. Override per deployment.
@@ -559,7 +558,7 @@ const MANAGEABLE = ['active', 'on_trial', 'past_due', 'cancelled', 'paused'];
 // Lemon Squeezy's subscription statuses, as the owner should read them.
 const SUB_LABEL: Record<string, string> = {
   on_trial: 'En prueba', past_due: 'Pago pendiente', unpaid: 'Sin pagar', cancelled: 'Cancelada',
-  expired: 'Vencida', paused: 'Pausada',
+  expired: 'Vencida', paused: 'Pausada', manual: 'Yape o transferencia',
 };
 
 /**
@@ -615,7 +614,7 @@ function PlanTab({ toast }: { toast: (msg: string, tone?: 'success' | 'info' | '
   const confirm = useConfirm();
   const [status, setStatus] = useState<Status | null>(null);
   const [busy, setBusy] = useState(false);
-  const [interval, setInterval] = useState<BillingInterval>('month');
+  const interval: BillingInterval = 'month';
 
   const refresh = () => getStatus().then(setStatus).catch(() => {});
 
@@ -699,10 +698,11 @@ function PlanTab({ toast }: { toast: (msg: string, tone?: 'success' | 'info' | '
               <div className="flex items-center gap-2">
                 <span className="font-medium text-fg">Plan actual</span>
                 <Badge tone={tier === 'free' ? 'neutral' : 'brand'}>{meta.label}</Badge>
-                {sub && sub !== 'active' && <Badge tone="warn">{SUB_LABEL[sub] ?? sub}</Badge>}
+                {sub && sub !== 'active' && <Badge tone={sub === 'manual' ? 'neutral' : 'warn'}>{SUB_LABEL[sub] ?? sub}</Badge>}
               </div>
               <p className="mt-0.5 text-xs text-muted">
                 {cancelled && periodEnd ? `Se cancela el ${periodEnd} — reanuda para seguir.`
+                  : sub === 'manual' && periodEnd ? `Pagado hasta el ${periodEnd}.`
                   : hasSub && periodEnd ? `Se renueva el ${periodEnd}.`
                   : meta.blurb}
               </p>
@@ -738,22 +738,8 @@ function PlanTab({ toast }: { toast: (msg: string, tone?: 'success' | 'info' | '
 
       {status.billingAvailable ? (
         <>
-        {/* Monthly / annual toggle */}
-        <div className="flex justify-center">
-          <div className="inline-flex items-center gap-1 rounded-xl border border-border bg-surface-2 p-1">
-            {([['month', 'Mensual'], ['year', 'Anual · 2 meses gratis']] as const).map(([v, label]) => (
-              <button key={v} onClick={() => setInterval(v)}
-                className={cn('rounded-lg px-3 py-1.5 text-xs font-medium transition', interval === v ? 'bg-surface text-fg shadow-[var(--shadow-card)]' : 'text-muted hover:text-fg')}>
-                {label}
-              </button>
-            ))}
-          </div>
-        </div>
-
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          {SELF_SERVE.map(({ tier: t, monthly, annual, popular }) => {
-            const price = interval === 'year' ? annual : monthly;
-            const perMonth = Math.round(annual / 12);
+          {SELF_SERVE.map(({ tier: t, monthly, popular }) => {
             return (
             <Card key={t} className={cn('flex flex-col gap-3 p-5', popular && 'border-brand/40')}>
               <div>
@@ -762,8 +748,7 @@ function PlanTab({ toast }: { toast: (msg: string, tone?: 'success' | 'info' | '
                   {tier === t ? <Badge tone="brand"><Check size={11} /> Actual</Badge>
                     : popular ? <Badge tone="brand">Más popular</Badge> : null}
                 </div>
-                <p className="mt-1 text-xl font-semibold text-fg">S/{price}<span className="text-xs font-normal text-subtle">{interval === 'year' ? ' /año' : ' /mes'}</span></p>
-                {interval === 'year' && <p className="text-[11px] text-brand">≈ S/{perMonth}/mes · ahorras 2 meses</p>}
+                <p className="mt-1 text-xl font-semibold text-fg">S/{monthly}<span className="text-xs font-normal text-subtle"> /mes</span></p>
                 <p className="mt-0.5 text-xs text-muted">{TIER_META[t].blurb}</p>
               </div>
               {tier === t ? (

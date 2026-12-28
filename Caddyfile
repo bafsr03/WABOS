@@ -30,6 +30,14 @@
 	encode zstd gzip
 	import security_headers
 
+	# Nothing in front of Caddy is Cloudflare, so this header can only be a visitor
+	# choosing their own IP to dodge every per-IP limit. Remove these lines the day
+	# the domain goes behind Cloudflare's proxy.
+	request_header -CF-Connecting-IP
+	request_body {
+		max_size 16MB
+	}
+
 	# Camera and microphone are for the POS product scanner. Nothing else is used.
 	header Permissions-Policy "camera=(self), microphone=(self), geolocation=(), payment=(), usb=()"
 
@@ -72,6 +80,14 @@
 {$MARKETING_DOMAIN} {
 	encode zstd gzip
 	import security_headers
+
+	# Nothing in front of Caddy is Cloudflare, so this header can only be a visitor
+	# choosing their own IP to dodge every per-IP limit. Remove these lines the day
+	# the domain goes behind Cloudflare's proxy.
+	request_header -CF-Connecting-IP
+	request_body {
+		max_size 256KB
+	}
 	header Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
 
 	# REPORT-ONLY, as above. It allows the Meta Pixel (the connect.facebook.net
@@ -88,6 +104,14 @@
 {$CARTA_DOMAIN:http://carta.localhost} {
 	encode zstd gzip
 	import security_headers
+
+	# Nothing in front of Caddy is Cloudflare, so this header can only be a visitor
+	# choosing their own IP to dodge every per-IP limit. Remove these lines the day
+	# the domain goes behind Cloudflare's proxy.
+	request_header -CF-Connecting-IP
+	request_body {
+		max_size 256KB
+	}
 	header Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
 
 	redir / https://wabos.co

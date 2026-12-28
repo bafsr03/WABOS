@@ -1,19 +1,10 @@
-import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import { useTempSchema, dropTempSchema } from '../test-helpers/tempSchema.js';
 
 // The public contact endpoint is unauthenticated, so the things worth pinning
 // down are: it does not weaken auth elsewhere, it validates, it rate-limits, and
-// — most importantly — the recipient can never be influenced by the request.
-
-interface MailOpts { to: string; subject: string; text: string; html?: string; replyTo?: string }
-const sendMail = vi.fn(async (_opts: MailOpts) => {});
-
-vi.mock('../modules/mailer.js', () => ({
-  sendMail,
-  isEmailEnabled: () => true,
-  sendPasswordReset: async () => {},
-}));
+// every accepted message is saved for the owner before the visitor sees "sent".
 
 let schema: string;
 let db: typeof import('../db/index.js');
@@ -27,6 +18,8 @@ const valid = {
 
 /** Distinct IP per test so the per-IP limiter doesn't bleed across cases. */
 const from = (ip: string) => ({ 'x-forwarded-for': ip });
+
+const saved = () => db.many<{ text: string }>('SELECT text FROM owner_notices');
 
 beforeAll(async () => {
   schema = await useTempSchema();
@@ -43,47 +36,30 @@ afterAll(async () => {
 });
 
 describe('POST /api/public/contact', () => {
-  it('accepts a valid submission and always mails the hardcoded address', async () => {
-    sendMail.mockClear();
+  it('saves a valid submission for the owner', async () => {
     const res = await app.inject({
       method: 'POST', url: '/api/public/contact', headers: from('10.0.0.1'), payload: valid,
     });
-
     expect(res.statusCode).toBe(200);
-    expect(res.json()).toMatchObject({ ok: true, delivered: true });
-    expect(sendMail).toHaveBeenCalledTimes(1);
-    expect(sendMail.mock.calls[0][0]).toMatchObject({ to: 'support@wabos.co', replyTo: valid.email });
+    expect(res.json()).toEqual({ ok: true });
+    const rows = await saved();
+    expect(rows).toHaveLength(1);
+    expect(rows[0].text).toContain(valid.email);
+    expect(rows[0].text).toContain(valid.mensaje);
   });
 
-  it('ignores any attempt to redirect the mail somewhere else', async () => {
-    sendMail.mockClear();
-    const res = await app.inject({
-      method: 'POST',
-      url: '/api/public/contact',
-      headers: from('10.0.0.2'),
-      payload: { ...valid, to: 'atacante@evil.com', replyTo: 'atacante@evil.com' },
-    });
-
-    expect(res.statusCode).toBe(200);
-    expect(sendMail.mock.calls[0][0].to).toBe('support@wabos.co');
-  });
-
-  it('escapes HTML so a submission cannot inject markup into the email', async () => {
-    sendMail.mockClear();
-    await app.inject({
-      method: 'POST',
-      url: '/api/public/contact',
-      headers: from('10.0.0.3'),
-      payload: { ...valid, nombre: '<script>alert(1)</script>' },
-    });
-
-    const html = sendMail.mock.calls[0][0].html ?? '';
-    expect(html).not.toContain('<script>');
-    expect(html).toContain('&lt;script&gt;');
+  it('never says "sent" when the message could not be saved', async () => {
+    await db.none('ALTER TABLE owner_notices RENAME TO owner_notices_off');
+    try {
+      const res = await app.inject({
+        method: 'POST', url: '/api/public/contact', headers: from('10.0.0.2'), payload: valid,
+      });
+      expect(res.statusCode).toBe(500);
+    } finally { await db.none('ALTER TABLE owner_notices_off RENAME TO owner_notices'); }
   });
 
   it('rejects a body that fails validation', async () => {
-    sendMail.mockClear();
+    const before = (await saved()).length;
     const res = await app.inject({
       method: 'POST',
       url: '/api/public/contact',
@@ -92,7 +68,7 @@ describe('POST /api/public/contact', () => {
     });
 
     expect(res.statusCode).toBeGreaterThanOrEqual(400);
-    expect(sendMail).not.toHaveBeenCalled();
+    expect(await saved()).toHaveLength(before);
   });
 
   it('rate-limits a single IP after 5 submissions in the window', async () => {

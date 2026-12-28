@@ -9,6 +9,9 @@ import { startAiResumeScheduler } from './ai-resume.js';
 import { startDigestScheduler } from './digest.js';
 import { startBackupScheduler } from './backup.js';
 import { startPushDispatcher } from '../modules/push.js';
+import { every } from '../jobs/schedule.js';
+import { logger } from '../logger.js';
+import { sweepManualPlans } from '../modules/manual-plans.js';
 import { runsStore, runsWhatsapp } from '../roles.js';
 
 // Workers are in-process modules that consume durable jobs. Each role registers
@@ -48,5 +51,7 @@ export async function registerWorkers() {
     startDigestScheduler();
     startBackupScheduler();
     startPushDispatcher();
+    void sweepManualPlans().catch((err) => logger.warn({ err }, 'manual plan sweep failed'));
+    every(60 * 60_000, 'manual plan sweep', () => sweepManualPlans());
   }
 }

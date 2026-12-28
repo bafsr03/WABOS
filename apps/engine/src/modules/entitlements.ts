@@ -104,8 +104,35 @@ export async function isAiSpendWithinLimit(): Promise<boolean> {
   return costLimitUsd === INF || costUsd < costLimitUsd;
 }
 
+// Cost is only known after the model answers, so parallel calls would all pass
+// the check above. Each running call holds a reservation until it is metered.
+const RESERVE_USD = 0.25;
+const inFlight = new Map<number, number>();
+
+/** Returns a release function, or null when the ceiling (or the reply cap) is reached. */
+export async function reserveAiCall(isTest: boolean): Promise<(() => void) | null> {
+  const biz = currentBusinessId();
+  const ahead = inFlight.get(biz) ?? 0;
+  inFlight.set(biz, ahead + 1); // before any await, so parallel callers see each other
+  let released = false;
+  const release = () => {
+    if (released) return;
+    released = true;
+    const n = (inFlight.get(biz) ?? 1) - 1;
+    if (n > 0) inFlight.set(biz, n); else inFlight.delete(biz);
+  };
+  try {
+    const { costUsd, costLimitUsd, messages, limit } = await getAiUsage();
+    const spendOk = costLimitUsd === INF || costUsd + ahead * RESERVE_USD < costLimitUsd;
+    const repliesOk = isTest || limit === INF || messages + ahead < limit;
+    if (spendOk && repliesOk) return release;
+  } catch (err) { release(); throw err; }
+  release();
+  return null;
+}
+
 export async function isFeatureEnabled(feature: string): Promise<boolean> {
-  const allowed = FEATURE_MATRIX[await getPlanTier()] ?? ['*'];
+  const allowed = FEATURE_MATRIX[await getPlanTier()] ?? FEATURE_MATRIX.free ?? [];
   return allowed.includes('*') || allowed.includes(feature);
 }
 

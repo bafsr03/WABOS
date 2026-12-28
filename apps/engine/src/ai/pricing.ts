@@ -17,6 +17,9 @@ const PRICES: Record<string, ModelPrice> = {
 // typo'd override over-reports cost instead of hiding it.
 const FALLBACK = PRICES['claude-sonnet-4-6'];
 
+/** Models a shop may choose. Anything else would be billed to us unmetered. */
+export const isAllowedModel = (model: string): boolean => model in PRICES;
+
 export function priceFor(model: string): ModelPrice {
   if (PRICES[model]) return PRICES[model];
   // Dated snapshots: 'claude-haiku-4-5-20251001' → 'claude-haiku-4-5'.

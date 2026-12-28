@@ -77,7 +77,7 @@ export async function sendTestMessage(conversationId: number, text: string): Pro
   await insertMessage({ conversationId, direction: 'in', text });
   if (!isAiAvailable()) return { ok: false, error: AI_UNAVAILABLE };
   try {
-    await runAiEmployee(conversationId, 0, testDeliver);
+    await runAiEmployee(conversationId, testDeliver);
   } catch (err) {
     logger.error({ err, conversationId }, 'test agent reply failed');
     return { ok: false, error: AI_FAILED };

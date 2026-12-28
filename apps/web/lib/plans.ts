@@ -66,7 +66,7 @@ export const PLANS: Plan[] = [
     monthly: 139,
     blurb: 'Para operaciones con volumen real.',
     cta: 'Empezar',
-    contacts: 20000, agents: 5, products: 5000, aiMessages: 6000, numbers: 2,
+    contacts: 20000, agents: 5, products: 5000, aiMessages: 6000, numbers: 1,
     styleAnalysis: true, carta: true,
     // No "soporte prioritario" here: there is no support-tier logic in the
     // product, and it isn't a commitment we can assert on the customer's behalf.
@@ -81,14 +81,10 @@ export const PLANS: Plan[] = [
     cta: 'Hablemos',
     contacts: null, agents: null, products: null, aiMessages: null, numbers: null,
     styleAnalysis: true, carta: true,
-    extras: ['Todo sin límites', 'Infraestructura dedicada', 'Acuerdo de nivel de servicio'],
+    extras: ['Todo sin límites', 'Límites a tu medida', 'Configuración acompañada'],
   },
 ];
 
-/** Annual billing bills 10 months — shown as the monthly equivalent. */
-export const ANNUAL_MONTHS_CHARGED = 10;
-export const annualMonthly = (monthly: number) => Math.round((monthly * ANNUAL_MONTHS_CHARGED) / 12);
-export const annualTotal = (monthly: number) => monthly * ANNUAL_MONTHS_CHARGED;
 
 const num = (v: number | null) => (v === null ? 'Ilimitado' : v.toLocaleString('es-PE'));
 

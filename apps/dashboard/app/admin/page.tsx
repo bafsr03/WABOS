@@ -173,6 +173,8 @@ export default function AdminPage() {
         </p>
       </div>
 
+      <ActivatePlan list={data.list} onDone={load} />
+
       <h2 className="mt-8 mb-2 text-sm font-semibold uppercase tracking-wide text-fg">Negocios</h2>
       <div className="overflow-x-auto rounded-2xl border border-border">
         <table className="w-full min-w-[1040px] text-sm">
@@ -211,6 +213,65 @@ export default function AdminPage() {
       </div>
       <p className="mt-3 text-xs text-subtle">Actualizado {new Date(data.generatedAt * 1000).toLocaleString('es-PE')} · <button onClick={load} className="underline">refrescar</button></p>
     </Frame>
+  );
+}
+
+const PRICE: Record<string, number> = { basico: 29, avanzado: 69, pro: 139 };
+
+/** For a plan paid by Yape or transfer. It ends by itself; the owner gets an email 3 days before. */
+function ActivatePlan({ list, onDone }: { list: BizRow[]; onDone: () => void }) {
+  const [f, setF] = useState({ businessId: '', tier: 'basico', months: '1', amount: '29', operationNumber: '' });
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const field = 'mt-1 block w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-fg';
+  const set = (patch: Partial<typeof f>) => setF((old) => {
+    const next = { ...old, ...patch };
+    if (patch.tier || patch.months) next.amount = String(PRICE[next.tier] * (Number(next.months) || 1));
+    return next;
+  });
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy(true); setMsg(null);
+    try {
+      const res = await api<{ periodEnd: number }>('/api/admin/plan', { method: 'POST', body: JSON.stringify({
+        businessId: Number(f.businessId), tier: f.tier, months: Number(f.months), amount: Number(f.amount), operationNumber: f.operationNumber,
+      }) });
+      setMsg({ ok: true, text: `Plan activado hasta el ${day(res.periodEnd)}.` });
+      setF((old) => ({ ...old, businessId: '', operationNumber: '' }));
+      onDone();
+    } catch (err: any) { setMsg({ ok: false, text: err?.message ?? 'No se pudo activar' }); } finally { setBusy(false); }
+  }
+  return (
+    <form onSubmit={submit} className="mt-8 rounded-2xl border border-border bg-surface-2 p-4">
+      <h2 className="text-sm font-semibold uppercase tracking-wide text-fg">Activar plan pagado por Yape o transferencia</h2>
+      <p className="mt-1 text-xs text-muted">Primero confirma que el dinero llegó a tu cuenta. Una captura no es prueba.</p>
+      <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-6">
+        <label className="text-xs text-muted lg:col-span-2">Negocio
+          <select required value={f.businessId} onChange={(e) => set({ businessId: e.target.value })} className={field}>
+            <option value="">Elige…</option>
+            {list.map((b) => <option key={b.id} value={b.id}>{b.name || 'sin nombre'} · {b.owner_email ?? b.id} · {b.plan_tier}</option>)}
+          </select>
+        </label>
+        <label className="text-xs text-muted">Plan
+          <select value={f.tier} onChange={(e) => set({ tier: e.target.value })} className={field}>
+            <option value="basico">Básico</option><option value="avanzado">Avanzado</option><option value="pro">Pro</option>
+          </select>
+        </label>
+        <label className="text-xs text-muted">Meses
+          <input required type="number" min={1} max={12} value={f.months} onChange={(e) => set({ months: e.target.value })} className={field} />
+        </label>
+        <label className="text-xs text-muted">Monto (S/)
+          <input required type="number" min={1} step="0.01" value={f.amount} onChange={(e) => set({ amount: e.target.value })} className={field} />
+        </label>
+        <label className="text-xs text-muted">N.º de operación
+          <input required minLength={4} maxLength={40} value={f.operationNumber} onChange={(e) => set({ operationNumber: e.target.value })} className={field} />
+        </label>
+      </div>
+      <div className="mt-3 flex items-center gap-3">
+        <button disabled={busy} className="rounded-lg bg-brand px-4 py-2 text-sm font-medium text-white disabled:opacity-60">{busy ? 'Activando…' : 'Activar plan'}</button>
+        {msg && <span role="status" className={`text-sm ${msg.ok ? 'text-success' : 'text-danger'}`}>{msg.text}</span>}
+      </div>
+    </form>
   );
 }
 

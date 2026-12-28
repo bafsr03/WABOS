@@ -66,6 +66,12 @@ export function senderAuthVerdict(topAuthResults: string | null | undefined, fro
   return aligned ? 'pass' : 'fail';
 }
 
+// Anyone can write to this mailbox, and parsing runs before the sender is known,
+// on the one process that serves every shop. 1.2 MB of nested <div> froze it for
+// 19 s. Bank alerts are a few KB: refuse to parse HTML larger than that.
+const MAX_MAIL_HTML = 100_000;
+export const parseMail = (source: Buffer) => simpleParser(source, { maxHtmlLengthToParse: MAX_MAIL_HTML });
+
 /** First Authentication-Results header as mailparser exposes it (string or list). */
 function topAuthenticationResults(headers: Map<string, unknown> | undefined): string | null {
   const v = headers?.get('authentication-results');
@@ -100,7 +106,7 @@ export async function pollPaymentEmails(): Promise<void> {
     try {
       for await (const msg of client.fetch({ seen: false }, { source: true, envelope: true })) {
         try {
-          const parsed = await simpleParser(msg.source as Buffer);
+          const parsed = await parseMail(msg.source as Buffer);
           const from = parsed.from?.value?.[0]?.address ?? '';
           if (!isAllowedSender(from)) continue;
           if (senderAuthVerdict(topAuthenticationResults(parsed.headers as Map<string, unknown>), from) === 'fail') {
@@ -196,7 +202,7 @@ export async function testImapConnection(): Promise<ImapTestResult> {
       // would hang on a busy inbox for no extra information.
       for await (const msg of client.fetch({ seen: false }, { source: true, envelope: true })) {
         if (++scanned > 25) break;
-        const parsed = await simpleParser(msg.source as Buffer);
+        const parsed = await parseMail(msg.source as Buffer);
         const from = parsed.from?.value?.[0]?.address ?? '';
         if (!isAllowedSender(from)) continue;
         if (senderAuthVerdict(topAuthenticationResults(parsed.headers as Map<string, unknown>), from) === 'fail') continue;

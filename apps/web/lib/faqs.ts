@@ -48,12 +48,8 @@ export const PRICING_FAQS: Faq[] = [
     a: 'Sí, subes o bajas cuando quieras y el cobro se prorratea automáticamente: solo pagas la diferencia por los días que faltan. No hay permanencia ni penalidad por cancelar.',
   },
   {
-    q: '¿Cómo funciona el pago anual?',
-    a: 'Pagas 10 meses y usas 12 — esos son los 2 meses gratis. Se cobra una sola vez al año y puedes desactivar la renovación cuando quieras; el plan te dura hasta el final del periodo que ya pagaste.',
-  },
-  {
     q: 'El precio, ¿es por número de WhatsApp o por negocio?',
-    a: 'Por negocio. Cada plan cubre un negocio con su catálogo, sus contactos y su equipo. Los planes Básico y Avanzado incluyen un número de WhatsApp conectado; Pro incluye dos, útil si manejas dos locales o quieres separar ventas de soporte.',
+    a: 'Por negocio. Cada plan cubre un negocio con su catálogo, sus contactos y su equipo. Cada plan incluye un número de WhatsApp. Si necesitas otro, escríbenos y vemos tu caso.',
   },
   {
     q: '¿Qué pasa con mi información si dejo de pagar?',

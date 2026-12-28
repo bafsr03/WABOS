@@ -1,3 +1,8 @@
+import { queueNotice } from '../modules/owner-notices.js';
+import { activateManualPlan, MANUAL_TIERS } from '../modules/manual-plans.js';
+import { eraseContact } from '../modules/reset.js';
+import { isAllowedModel } from '../ai/pricing.js';
+import { cancelIfSubscribed } from '../modules/billing/index.js';
 import { randomUUID } from 'node:crypto';
 import Fastify from 'fastify';
 import cors from '@fastify/cors';
@@ -11,7 +16,7 @@ import { bus, type WabosEvent } from '../events.js';
 import { one, many, none, getAllSettings, getSetting, setSetting } from '../db/index.js';
 import { DEFAULT_BUSINESS_ID, runWithBusiness, currentBusinessId } from '../context.js';
 import { registerUser, loginUser, loginWithGoogle, deleteAccount, verifyToken, resolveBusinessForUser, getUser, listUserBusinesses, createBusinessForUser, requestPasswordReset, resetPassword, changePassword } from '../modules/auth.js';
-import { sendPasswordReset, sendMail, isEmailEnabled } from '../modules/mailer.js';
+import { sendPasswordReset } from '../modules/mailer.js';
 import { waState, waLogout, waChangeNumber, waSessionOpen, waSessionClose, waPurge } from '../wa/state.js';
 import { registerInternalRoutes } from '../wa/internal-routes.js';
 import { runsWhatsapp } from '../roles.js';
@@ -82,14 +87,6 @@ import { RateLimiter, TOO_MANY } from '../security/rate-limit.js';
 import { role } from '../roles.js';
 import fs from 'node:fs';
 
-/* ---------------------------------------------------------------------------
-   Public contact form (see POST /api/public/contact).
-
-   CONTACT_TO is a module constant and is NEVER taken from the request body —
-   that is what keeps an unauthenticated endpoint from becoming an open relay.
---------------------------------------------------------------------------- */
-const CONTACT_TO = 'support@wabos.co';
-
 /**
  * What a 500 may tell the client. Our own thrown messages are written for the
  * owner and stay; anything from underneath — Postgres (SQL, constraint and
@@ -110,9 +107,6 @@ export function publicErrorMessage(err: unknown): string {
 
 /** The dashboard's «Generar» button makes 32 hex characters. */
 const MIN_WEBHOOK_SECRET = 24;
-
-const esc = (s: string) =>
-  s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 const contactHits = new Map<string, number[]>();
 let contactGlobal: number[] = [];
@@ -183,6 +177,10 @@ function decodedPath(url: string): string {
 
 // Builds the fully-wired Fastify instance WITHOUT binding a port, so tests can
 // drive it via app.inject(). startApi() below is the production entrypoint.
+// Everything a tenant types that ends up in a prompt is paid for by us.
+const MAX_AI_TEXT = 20_000;
+const MAX_FREE_WORKSPACES = 3;
+
 export async function buildApi() {
   // 12 MB body limit: a 5 MB product image base64-encodes to ~6.7 MB, plus CSV
   // imports. Default is 1 MB, which those would exceed.
@@ -300,26 +298,10 @@ export async function buildApi() {
       body.mensaje,
     ].filter(Boolean).join('\n');
 
-    if (!isEmailEnabled()) {
-      // Nothing vanishes silently while SMTP is unconfigured.
-      logger.warn({ contact: body }, 'CONTACT SUBMISSION (email disabled — configure SMTP_* to deliver)');
-      return { ok: true, delivered: false };
-    }
-
-    await sendMail({
-      to: CONTACT_TO,
-      replyTo: body.email,
-      subject: `[wabos.co] ${body.nombre}`,
-      text: lines,
-      html: `<table cellpadding="6">
-<tr><td><b>Nombre</b></td><td>${esc(body.nombre)}</td></tr>
-<tr><td><b>Correo</b></td><td>${esc(body.email)}</td></tr>
-${body.negocio ? `<tr><td><b>Negocio</b></td><td>${esc(body.negocio)}</td></tr>` : ''}
-${body.telefono ? `<tr><td><b>Teléfono</b></td><td>${esc(body.telefono)}</td></tr>` : ''}
-</table>
-<p style="white-space:pre-wrap">${esc(body.mensaje)}</p>`,
-    });
-    return { ok: true, delivered: true };
+    // Saved before answering; ops/watchdog.sh emails it to the owner within a
+    // minute. If it can't be saved the visitor sees an error, never a false "sent".
+    await queueNotice(`Mensaje desde wabos.co\n\n${lines}`);
+    return { ok: true };
   });
 
   // ---- abuse limits ---------------------------------------------------------
@@ -485,7 +467,13 @@ ${body.telefono ? `<tr><td><b>Teléfono</b></td><td>${esc(body.telefono)}</td></
   app.post('/api/businesses', async (req, reply) => {
     const uid = (req as any).uid as number | undefined;
     if (!uid) return reply.code(400).send({ error: 'Esta sesión no puede crear espacios' });
-    const body = z.object({ name: z.string().min(1) }).parse(req.body);
+    const body = z.object({ name: z.string().min(1).max(120) }).parse(req.body);
+    const free = await one<{ n: number }>(
+      `SELECT count(*)::int AS n FROM memberships m JOIN businesses b ON b.id = m.business_id
+       WHERE m.user_id = $1 AND b.plan_tier = 'free'`, [uid]);
+    if ((free?.n ?? 0) >= MAX_FREE_WORKSPACES) {
+      return reply.code(402).send({ error: `Puedes tener hasta ${MAX_FREE_WORKSPACES} negocios en el plan gratis. Mejora el plan de uno para agregar otro.` });
+    }
     return reply.code(201).send(await createBusinessForUser(uid, body.name));
   });
 
@@ -580,6 +568,13 @@ ${body.telefono ? `<tr><td><b>Teléfono</b></td><td>${esc(body.telefono)}</td></
     const uid = (req as any).uid as number | undefined;
     if (!uid) return reply.code(400).send({ error: 'Esta sesión no puede eliminar la cuenta' });
     const businesses = await listUserBusinesses(uid);
+    // Stop the billing first: once the row is gone nobody can cancel it from here.
+    try {
+      for (const b of businesses) await runWithBusiness(b.id, cancelIfSubscribed);
+    } catch (err) {
+      logger.error({ err, uid }, 'account deletion stopped: subscription could not be cancelled');
+      return reply.code(502).send({ error: 'No pudimos cancelar tu suscripción, así que no eliminamos la cuenta. Intenta de nuevo en unos minutos o escríbenos.' });
+    }
     for (const b of businesses) await waPurge(b.id); // stop socket + delete creds
     await deleteAccount(uid);
     return { ok: true };
@@ -654,6 +649,20 @@ ${body.telefono ? `<tr><td><b>Teléfono</b></td><td>${esc(body.telefono)}</td></
     return getAdminOverview();
   });
 
+  // A plan paid by Yape or transfer, once the owner has seen the money arrive.
+  app.post('/api/admin/plan', async (req, reply) => {
+    const uid = (req as any).uid as number | undefined;
+    if (!uid || !(await isAdminUser(uid))) return reply.code(403).send({ error: 'Acceso restringido' });
+    const body = z.object({
+      businessId: z.number().int().positive(),
+      tier: z.enum(MANUAL_TIERS),
+      months: z.number().int().min(1).max(12),
+      amount: z.number().positive().max(100_000),
+      operationNumber: z.string().trim().min(4).max(40),
+    }).parse(req.body);
+    return activateManualPlan({ ...body, userId: uid });
+  });
+
   app.post('/api/logout', async () => {
     await waLogout();
     return { ok: true };
@@ -722,12 +731,12 @@ ${body.telefono ? `<tr><td><b>Teléfono</b></td><td>${esc(body.telefono)}</td></
     const body = z.object({
       name: z.string().min(1),
       slug: z.string().optional(),
-      description: z.string().optional(),
-      persona: z.string().optional(),
-      ai_tone: z.string().optional(),
-      ai_instructions: z.string().optional(),
-      model_default: z.string().optional(),
-      model_sales: z.string().optional(),
+      description: z.string().max(MAX_AI_TEXT).optional(),
+      persona: z.string().max(MAX_AI_TEXT).optional(),
+      ai_tone: z.string().max(MAX_AI_TEXT).optional(),
+      ai_instructions: z.string().max(MAX_AI_TEXT).optional(),
+      model_default: z.string().refine((v) => !v || isAllowedModel(v), 'Modelo no disponible').optional(),
+      model_sales: z.string().refine((v) => !v || isAllowedModel(v), 'Modelo no disponible').optional(),
       enabled: z.boolean().optional(),
     }).parse(req.body);
     await assertWithinLimit('agents');
@@ -739,12 +748,12 @@ ${body.telefono ? `<tr><td><b>Teléfono</b></td><td>${esc(body.telefono)}</td></
     const body = z.object({
       name: z.string().min(1).optional(),
       slug: z.string().optional(),
-      description: z.string().optional(),
-      persona: z.string().optional(),
-      ai_tone: z.string().optional(),
-      ai_instructions: z.string().optional(),
-      model_default: z.string().optional(),
-      model_sales: z.string().optional(),
+      description: z.string().max(MAX_AI_TEXT).optional(),
+      persona: z.string().max(MAX_AI_TEXT).optional(),
+      ai_tone: z.string().max(MAX_AI_TEXT).optional(),
+      ai_instructions: z.string().max(MAX_AI_TEXT).optional(),
+      model_default: z.string().refine((v) => !v || isAllowedModel(v), 'Modelo no disponible').optional(),
+      model_sales: z.string().refine((v) => !v || isAllowedModel(v), 'Modelo no disponible').optional(),
       enabled: z.boolean().optional(),
     }).parse(req.body);
     const updated = await updateAgent(id, body);
@@ -881,7 +890,7 @@ ${body.telefono ? `<tr><td><b>Teléfono</b></td><td>${esc(body.telefono)}</td></
   });
 
   app.delete('/api/contacts/:id', async (req) => {
-    await none('DELETE FROM contacts WHERE id = $1 AND business_id = $2', [Number((req.params as any).id), currentBusinessId()]);
+    await eraseContact(Number((req.params as any).id));
     return { ok: true };
   });
 
@@ -975,7 +984,7 @@ ${body.telefono ? `<tr><td><b>Teléfono</b></td><td>${esc(body.telefono)}</td></
     const id = Number((req.params as any).id);
     const body = z.object({
       name: z.string().optional(),
-      description: z.string().optional(),
+      description: z.string().max(MAX_AI_TEXT).optional(),
       price: z.number().nonnegative().optional(),
       currency: z.string().optional(),
       active: z.boolean().optional(),
@@ -1257,10 +1266,18 @@ ${body.telefono ? `<tr><td><b>Teléfono</b></td><td>${esc(body.telefono)}</td></
   });
 
   // ---- settings -------------------------------------------------------------------
-  app.get('/api/settings', async () => ({ ...(await getAllSettings()), _aiAvailable: isAiAvailable() }));
+  // The mailbox password never goes back to a browser: the page gets dots, and
+  // sending the dots back leaves the stored one alone.
+  const HIDDEN = '••••••••';
+  const visibleSettings = async () => {
+    const all = await getAllSettings();
+    return all.payments_imap_pass ? { ...all, payments_imap_pass: HIDDEN } : all;
+  };
+  app.get('/api/settings', async () => ({ ...(await visibleSettings()), _aiAvailable: isAiAvailable() }));
 
   app.put('/api/settings', async (req, reply) => {
     const body = z.record(z.string()).parse(req.body);
+    if (body.payments_imap_pass === HIDDEN) delete body.payments_imap_pass;
     // The payment webhook finds its tenant by this secret alone, across every
     // business, so a short one is guessable. Checked only when it changes, so
     // an older short secret never blocks saving unrelated settings.
@@ -1269,11 +1286,21 @@ ${body.telefono ? `<tr><td><b>Teléfono</b></td><td>${esc(body.telefono)}</td></
         && secret.trim().length < MIN_WEBHOOK_SECRET) {
       return reply.code(400).send({ error: `El secreto del webhook debe tener al menos ${MIN_WEBHOOK_SECRET} caracteres. Usa «Generar».` });
     }
+    // Only what changes: the settings page sends every stored value back, and an
+    // old one must not block saving the rest.
+    const stored = await getAllSettings();
+    const changed = Object.entries(body).filter(([key, value]) => stored[key] !== value);
+    if (changed.some(([key, value]) => key.startsWith('ai_model') && value && !isAllowedModel(value))) {
+      return reply.code(400).send({ error: 'Modelo de IA no disponible' });
+    }
+    if (changed.some(([, value]) => value.length > MAX_AI_TEXT)) {
+      return reply.code(400).send({ error: `Cada campo admite hasta ${MAX_AI_TEXT} caracteres.` });
+    }
     for (const [key, value] of Object.entries(body)) {
       if (key.startsWith('_')) continue;
       await setSetting(key, value);
     }
-    return getAllSettings();
+    return visibleSettings();
   });
 
   // ---- voice DNA (style analysis) ---------------------------------------------------

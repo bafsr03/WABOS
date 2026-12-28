@@ -1,3 +1,5 @@
+import { one } from '../../db/index.js';
+import { currentBusinessId } from '../../context.js';
 import { config } from '../../config.js';
 import { type BillingProvider, type CheckoutTier, type BillingInterval } from './provider.js';
 import { lemonSqueezyProvider } from './lemonsqueezy.js';
@@ -53,4 +55,12 @@ export function handleWebhook(rawBody: Buffer, headers: Record<string, string | 
   const p = provider();
   if (!p) throw Object.assign(new Error('El cobro no está configurado'), { code: 'BILLING_DISABLED' });
   return p.handleWebhook(rawBody, headers);
+}
+
+// Account deletion: stop charging this business, if anything is being charged.
+export async function cancelIfSubscribed(): Promise<void> {
+  const row = await one<{ id: string | null; status: string | null }>(
+    'SELECT billing_subscription_id AS id, subscription_status AS status FROM businesses WHERE id = $1', [currentBusinessId()]);
+  if (!row?.id || row.status === 'cancelled' || row.status === 'expired' || row.status === 'manual') return;
+  await cancelSubscription();
 }

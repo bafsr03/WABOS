@@ -165,6 +165,11 @@ export default function ConnectPage() {
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={status.qrDataUrl} alt="QR de WhatsApp" className="mx-auto mt-5 h-60 w-60 rounded-2xl border border-border bg-white p-2" />
               <p className="mt-2 text-xs text-subtle">El código se renueva automáticamente.</p>
+              <p className="mx-auto mt-4 max-w-sm rounded-xl bg-surface-2 p-3 text-left text-xs text-muted">
+                WABOS se conecta como un dispositivo vinculado, igual que WhatsApp Web. <b className="text-fg">No es una conexión
+                oficial de WhatsApp</b>, que puede restringir o bloquear un número; nadie puede garantizar que no pase. Para
+                cuidarte, no envíes mensajes masivos a personas que no te conocen.
+              </p>
               {/* Most signups arrive from a phone ad, on the same phone that runs
                   the shop's WhatsApp — which cannot scan its own screen. */}
               <p className="mx-auto mt-4 max-w-sm rounded-xl bg-surface-2 p-3 text-left text-xs text-muted lg:hidden">

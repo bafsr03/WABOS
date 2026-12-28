@@ -1,4 +1,5 @@
 import { engineCartaUrl, loadCarta } from '@/lib/carta-server';
+import { readCapped } from '@/lib/read-capped'; // moved out of app/api/contact/route.ts, unchanged
 import { isOpen, orderMessage, priceLines, type Line, type OrderRequest } from '@/lib/carta';
 
 export const dynamic = 'force-dynamic';
@@ -16,8 +17,9 @@ const text = (v: unknown, max: number) => (typeof v === 'string' ? v.slice(0, ma
 export async function POST(req: Request, { params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
   const preview = new URL(req.url).searchParams.get('preview') ?? '';
-  const raw = await req.text();
-  if (raw.length > MAX_BODY) return Response.json({ registered: false }, { status: 413 });
+  let raw: string;
+  try { raw = await readCapped(req, MAX_BODY); }
+  catch { return Response.json({ registered: false }, { status: 413 }); }
 
   let order: OrderRequest;
   try {

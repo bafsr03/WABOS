@@ -8,8 +8,8 @@ import { currentPeriod } from './usage.js';
 
 export async function isAdminUser(uid: number | undefined | null): Promise<boolean> {
   if (!uid || config.adminEmails.length === 0) return false;
-  const row = await one<{ email: string }>('SELECT email FROM users WHERE id = $1', [uid]);
-  return !!row && config.adminEmails.includes(row.email.trim().toLowerCase());
+  const row = await one<{ email: string; verified: number | null }>('SELECT email, email_verified_at AS verified FROM users WHERE id = $1', [uid]);
+  return !!row && row.verified != null && config.adminEmails.includes(row.email.trim().toLowerCase());
 }
 
 const nowEpoch = () => Math.floor(Date.now() / 1000);

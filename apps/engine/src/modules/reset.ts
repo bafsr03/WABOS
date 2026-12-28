@@ -132,3 +132,28 @@ export async function reconcileLinkedNumber(phone: string): Promise<void> {
   }
   await setSetting('account_phone', phone);
 }
+
+// A person asks the shop to be forgotten. Their chat, photos, charges and
+// receipts go; the sale stays as accounting, without a link to the person.
+export async function eraseContact(contactId: number): Promise<boolean> {
+  const businessId = currentBusinessId();
+  const { found, orphans } = await tx(async (client) => {
+    const { rowCount } = await client.query('SELECT 1 FROM contacts WHERE id = $1 AND business_id = $2 FOR UPDATE', [contactId, businessId]);
+    if (!rowCount) return { found: false, orphans: [] as string[] };
+    const { rows } = await client.query(
+      `SELECT DISTINCT md.path FROM media md JOIN messages m ON m.id = md.message_id
+         JOIN conversations c ON c.id = m.conversation_id WHERE c.contact_id = $1`, [contactId]);
+    await client.query('DELETE FROM receipts WHERE contact_id = $1 OR charge_id IN (SELECT id FROM charges WHERE contact_id = $1)', [contactId]);
+    await client.query('UPDATE sales SET charge_id = NULL WHERE charge_id IN (SELECT id FROM charges WHERE contact_id = $1)', [contactId]);
+    await client.query('DELETE FROM contacts WHERE id = $1', [contactId]); // chats, messages, media rows and charges cascade
+    const paths = rows.map((r: { path: string }) => r.path);
+    const { rows: kept } = await client.query('SELECT DISTINCT path FROM media WHERE path = ANY($1::text[])', [paths]);
+    const inUse = new Set(kept.map((r: { path: string }) => r.path));
+    return { found: true, orphans: paths.filter((x: string) => !inUse.has(x)) };
+  });
+  for (const file of orphans) {
+    try { fs.rmSync(path.join(config.mediaDir, file), { force: true }); }
+    catch (err) { logger.warn({ err, file }, 'erase contact: could not delete media file'); }
+  }
+  return found;
+}

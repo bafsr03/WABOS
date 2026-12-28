@@ -57,3 +57,15 @@ export async function remoteWaAction(
 ): Promise<void> {
   await call(`/internal/wa/${action}`, { businessId });
 }
+
+/** Its refusals (already linked, WhatsApp silent) are meant for the owner: keep them. */
+export async function remotePairWithCode(businessId: number, phone: string): Promise<{ code: string; expiresIn: number }> {
+  const res = await fetch(`${config.waInternalUrl}/internal/wa/pair`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-internal-key': config.storeInternalKey },
+    body: JSON.stringify({ businessId, phone }),
+  });
+  const body = await res.json().catch(() => ({})) as any;
+  if (!res.ok) throw Object.assign(new Error(body.error ?? 'WhatsApp no respondió. Intenta de nuevo en un momento.'), { statusCode: res.status });
+  return body;
+}

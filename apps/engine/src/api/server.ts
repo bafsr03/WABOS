@@ -17,7 +17,7 @@ import { one, many, none, getAllSettings, getSetting, setSetting } from '../db/i
 import { DEFAULT_BUSINESS_ID, runWithBusiness, currentBusinessId } from '../context.js';
 import { registerUser, loginUser, loginWithGoogle, deleteAccount, verifyToken, resolveBusinessForUser, getUser, listUserBusinesses, createBusinessForUser, requestPasswordReset, resetPassword, changePassword } from '../modules/auth.js';
 import { sendPasswordReset } from '../modules/mailer.js';
-import { waState, waLogout, waChangeNumber, waSessionOpen, waSessionClose, waPurge } from '../wa/state.js';
+import { waState, waLogout, waChangeNumber, waSessionOpen, waSessionClose, waPurge, waPairWithCode } from '../wa/state.js';
 import { registerInternalRoutes } from '../wa/internal-routes.js';
 import { runsWhatsapp } from '../roles.js';
 import { sendText } from '../wa/outbound.js';
@@ -321,6 +321,9 @@ export async function buildApi() {
     reset: new RateLimiter(20, 15 * 60_000),
     changePassword: new RateLimiter(10, 15 * 60_000),
     webhookFail: new RateLimiter(20, 15 * 60_000),
+    // Each code makes WhatsApp notify that phone: nobody may be pestered with them.
+    pairBiz: new RateLimiter(8, 60 * 60_000),
+    pairPhone: new RateLimiter(8, 60 * 60_000),
     // AI-spending endpoints, per business (they also check the spend ceiling).
     aiTest: new RateLimiter(120, 60 * 60_000),
     aiVision: new RateLimiter(600, 60 * 60_000),
@@ -684,6 +687,19 @@ export async function buildApi() {
   app.post('/api/session/close', async () => {
     await waSessionClose();
     return { ok: true };
+  });
+
+  // Link with a code typed in WhatsApp instead of scanning the QR.
+  app.post('/api/session/pair', async (req, reply) => {
+    const raw = z.object({ phone: z.string().max(30) }).parse(req.body).phone.replace(/\D/g, '');
+    const phone = /^9\d{8}$/.test(raw) ? `51${raw}` : raw;
+    if (!/^[1-9]\d{9,14}$/.test(phone) || (phone.startsWith('51') && !/^519\d{8}$/.test(phone))) {
+      return reply.code(400).send({ error: 'Revisa el número: son 9 dígitos y empieza con 9.' });
+    }
+    const biz = String(currentBusinessId());
+    if (limits.pairBiz.hit(biz)) return tooMany(reply, limits.pairBiz, biz);
+    if (limits.pairPhone.hit(phone)) return tooMany(reply, limits.pairPhone, phone);
+    return waPairWithCode(phone);
   });
 
   app.post('/api/session/open', async () => {

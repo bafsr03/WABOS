@@ -1,10 +1,10 @@
 import { currentBusinessId } from '../context.js';
 import { runsWhatsapp } from '../roles.js';
 import {
-  getWaState, logoutWhatsApp, changeNumber, pauseWhatsApp, reconnectWhatsApp, purgeConnection,
+  getWaState, logoutWhatsApp, changeNumber, pauseWhatsApp, reconnectWhatsApp, purgeConnection, pairWithCode,
   type WaStatus,
 } from './connection.js';
-import { remoteWaState, remoteWaAction } from '../modules/wa-client.js';
+import { remoteWaState, remoteWaAction, remotePairWithCode } from '../modules/wa-client.js';
 
 // Role-aware facade over the WhatsApp connection. When this process runs the
 // WhatsApp role the socket is local, so these delegate straight to connection.ts.
@@ -23,6 +23,10 @@ export async function waLogout(businessId: number = currentBusinessId()): Promis
 
 export async function waChangeNumber(businessId: number = currentBusinessId()): Promise<void> {
   return runsWhatsapp ? changeNumber(businessId) : remoteWaAction('change-number', businessId);
+}
+
+export async function waPairWithCode(phone: string, businessId: number = currentBusinessId()): Promise<{ code: string; expiresIn: number }> {
+  return runsWhatsapp ? pairWithCode(phone, businessId) : remotePairWithCode(businessId, phone);
 }
 
 export async function waSessionOpen(businessId: number = currentBusinessId()): Promise<void> {

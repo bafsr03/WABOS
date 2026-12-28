@@ -147,6 +147,12 @@ async function openSocket(businessId: number, c: Conn, attempt: number): Promise
 
   const authDir = authDirFor(businessId);
   const { state: authState } = await useMultiFileAuthState(authDir);
+  // Asking for a phone code writes the number down before anyone has linked it.
+  // Until WhatsApp confirms (creds.account), this is still a new link.
+  if (authState.creds.me && !authState.creds.account) {
+    authState.creds.me = undefined;
+    authState.creds.pairingCode = undefined;
+  }
   const saveCreds = credsSaver(authDir, authState.creds);
   const version = await currentWaVersion();
   const syncFullHistory = (await getSetting('history_full_sync', '0')) === '1';
@@ -212,7 +218,7 @@ async function openSocket(businessId: number, c: Conn, attempt: number): Promise
           logger.warn({ businessId }, 'session logged out — clearing credentials, a new QR scan is required');
           fs.rmSync(authDirFor(businessId), { recursive: true, force: true });
           void runWithBusiness(businessId, () => startWhatsApp(businessId));
-        } else if (!authState.creds.me && ++c.qrRounds >= MAX_QR_ROUNDS) {
+        } else if (!authState.creds.account && ++c.qrRounds >= MAX_QR_ROUNDS) {
           logger.info({ businessId }, 'QR not scanned — waiting for the owner to ask again');
           closeSocket(c);
         } else {
@@ -227,6 +233,30 @@ async function openSocket(businessId: number, c: Conn, attempt: number): Promise
     void runWithBusiness(businessId, () =>
       handleInbound(upsert).catch((err) => logger.error({ err, businessId }, 'inbound handler failed')));
   });
+}
+
+/** How long a phone code works: WhatsApp closes an unlinked connection after ~160 s. */
+export const PAIRING_CODE_SECONDS = 150;
+
+const refuse = (statusCode: number, message: string) => Object.assign(new Error(message), { statusCode });
+
+/**
+ * Links with an 8-character code typed in WhatsApp, for owners whose only screen
+ * is the phone that runs it. A fresh connection each time, so the code gets its
+ * full lifetime.
+ */
+export async function pairWithCode(phone: string, businessId: number = currentBusinessId()): Promise<{ code: string; expiresIn: number }> {
+  const c = conn(businessId);
+  if (c.status === 'connected') throw refuse(409, 'WhatsApp ya está conectado.');
+  await startWhatsApp(businessId);
+  const attempt = c.attempt;
+  for (const until = Date.now() + 20_000; Date.now() < until; await new Promise((r) => setTimeout(r, 150))) {
+    if (c.attempt !== attempt || (c.status as WaStatus) === 'connected') break;
+    if (c.status !== 'qr' || !c.sock) continue;
+    return { code: await c.sock.requestPairingCode(phone), expiresIn: PAIRING_CODE_SECONDS };
+  }
+  if ((c.status as WaStatus) === 'connected') throw refuse(409, 'WhatsApp ya está conectado.');
+  throw refuse(424, 'WhatsApp no respondió. Intenta de nuevo en un momento.');
 }
 
 // Unlink the number entirely: log out, WIPE this business's data, re-issue a QR.

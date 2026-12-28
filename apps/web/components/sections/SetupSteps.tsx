@@ -6,7 +6,7 @@ import { RevealStagger, RevealItem, Reveal } from '../Reveal';
  * hairlines. Not cards: the page has enough boxes already.
  */
 const STEPS = [
-  { t: 'Vincula tu número', d: 'Escaneas un QR desde WhatsApp → Dispositivos vinculados, igual que WhatsApp Web. Es el mismo número de siempre.' },
+  { t: 'Vincula tu número', d: 'Escaneas un QR o escribes un código en WhatsApp → Dispositivos vinculados, igual que WhatsApp Web. Es el mismo número de siempre.' },
   { t: 'Sube tus productos', d: 'Uno por uno con foto, o todos de una vez desde una hoja de cálculo.' },
   { t: 'Escribe tus respuestas', d: 'Horarios, delivery, garantías: lo que ya contestas cien veces al día.' },
   { t: 'Prende la IA', d: 'Desde ahí contesta con eso y con nada más. La apagas cuando quieras.' },

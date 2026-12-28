@@ -58,6 +58,28 @@ export default function ConnectPage() {
     }
   }, [status?.status]);
 
+  // Most signups arrive from a phone ad, on the same phone that runs the shop's
+  // WhatsApp, which can't scan its own screen: there the code comes first.
+  const [byCode, setByCode] = useState(false);
+  const [phone, setPhone] = useState('');
+  const [code, setCode] = useState<{ text: string; at: number; seconds: number } | null>(null);
+  const [pairing, setPairing] = useState(false);
+  useEffect(() => { setByCode(!window.matchMedia('(min-width: 1024px)').matches); }, []);
+  // The connection behind the code ended: linked, or it ran out.
+  useEffect(() => {
+    if (status && status.status !== 'qr') setCode((c) => (c && Date.now() - c.at > 3000 ? null : c));
+  }, [status]);
+
+  async function askCode() {
+    setPairing(true);
+    setCode(null);
+    try {
+      const res = await api<{ code: string; expiresIn: number }>('/api/session/pair', { method: 'POST', body: JSON.stringify({ phone }) });
+      setCode({ text: res.code, at: Date.now(), seconds: res.expiresIn });
+      track('wa_code_requested');
+    } catch (err: any) { toast(err?.message ?? 'No se pudo crear el código', 'error'); } finally { setPairing(false); refresh(); }
+  }
+
   const importing = hist?.import?.status === 'running';
 
   async function changeNumber() {
@@ -153,29 +175,31 @@ export default function ConnectPage() {
 
           {status?.status === 'qr' && status.qrDataUrl && (
             <div>
-              <h2 className="font-display text-xl font-semibold text-fg">Escanea este código</h2>
-              <ol className="mx-auto mt-3 max-w-xs space-y-1 text-left text-sm text-muted">
-                <li className="flex gap-2"><span className="text-brand">1.</span> Abre WhatsApp en el teléfono del negocio</li>
-                <li className="flex gap-2"><span className="text-brand">2.</span> Ajustes → Dispositivos vinculados</li>
-                <li className="flex gap-2"><span className="text-brand">3.</span> Vincular un dispositivo → escanea</li>
-              </ol>
-              {/* bg-white is deliberate and must NOT be tokenized: the QR is
-                  black-on-white and needs a true white quiet zone to stay
-                  scannable, including in dark mode. */}
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={status.qrDataUrl} alt="QR de WhatsApp" className="mx-auto mt-5 h-60 w-60 rounded-2xl border border-border bg-white p-2" />
-              <p className="mt-2 text-xs text-subtle">El código se renueva automáticamente.</p>
-              <p className="mx-auto mt-4 max-w-sm rounded-xl bg-surface-2 p-3 text-left text-xs text-muted">
+              {byCode ? (
+                <PhoneCode phone={phone} setPhone={setPhone} code={code} busy={pairing} onAsk={askCode} />
+              ) : (
+                <>
+                  <h2 className="font-display text-xl font-semibold text-fg">Escanea este código</h2>
+                  <ol className="mx-auto mt-3 max-w-xs space-y-1 text-left text-sm text-muted">
+                    <li className="flex gap-2"><span className="text-brand">1.</span> Abre WhatsApp en el teléfono del negocio</li>
+                    <li className="flex gap-2"><span className="text-brand">2.</span> Ajustes → Dispositivos vinculados</li>
+                    <li className="flex gap-2"><span className="text-brand">3.</span> Vincular un dispositivo → escanea</li>
+                  </ol>
+                  {/* bg-white is deliberate and must NOT be tokenized: the QR is
+                      black-on-white and needs a true white quiet zone to stay
+                      scannable, including in dark mode. */}
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={status.qrDataUrl} alt="QR de WhatsApp" className="mx-auto mt-5 h-60 w-60 rounded-2xl border border-border bg-white p-2" />
+                  <p className="mt-2 text-xs text-subtle">El código se renueva automáticamente.</p>
+                </>
+              )}
+              <button onClick={() => { setByCode(!byCode); setCode(null); }} className="mt-4 min-h-11 text-sm font-medium text-brand underline-offset-2 hover:underline">
+                {byCode ? 'Prefiero escanear el QR con otro celular' : 'Vincular con un código, sin escanear'}
+              </button>
+              <p className="mx-auto mt-3 max-w-sm rounded-xl bg-surface-2 p-3 text-left text-xs text-muted">
                 WABOS se conecta como un dispositivo vinculado, igual que WhatsApp Web. <b className="text-fg">No es una conexión
                 oficial de WhatsApp</b>, que puede restringir o bloquear un número; nadie puede garantizar que no pase. Para
                 cuidarte, no envíes mensajes masivos a personas que no te conocen.
-              </p>
-              {/* Most signups arrive from a phone ad, on the same phone that runs
-                  the shop's WhatsApp — which cannot scan its own screen. */}
-              <p className="mx-auto mt-4 max-w-sm rounded-xl bg-surface-2 p-3 text-left text-xs text-muted lg:hidden">
-                <b className="text-fg">¿Estás en el mismo celular de tu WhatsApp?</b> No se puede escanear la propia pantalla.
-                Abre <b className="text-fg">{window.location.host}</b> en una computadora, tablet u otro celular, inicia sesión
-                con tu correo y escanea el código desde ahí.
               </p>
             </div>
           )}
@@ -248,5 +272,53 @@ export default function ConnectPage() {
         )}
       </PageBody>
     </Shell>
+  );
+}
+
+/** Link by typing a code in WhatsApp: works with a single phone. */
+function PhoneCode({ phone, setPhone, code, busy, onAsk }: {
+  phone: string; setPhone: (v: string) => void; code: { text: string; at: number; seconds: number } | null; busy: boolean; onAsk: () => void;
+}) {
+  const [now, setNow] = useState(() => Date.now());
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    setNow(Date.now()); setCopied(false);
+    if (!code) return;
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, [code]);
+  const left = code ? Math.max(0, Math.ceil(code.seconds - (now - code.at) / 1000)) : 0;
+
+  if (code && left > 0) {
+    const shown = `${code.text.slice(0, 4)}-${code.text.slice(4)}`;
+    return (
+      <div>
+        <h2 className="font-display text-xl font-semibold text-fg">Escribe este código en WhatsApp</h2>
+        <p className="tabular mt-4 select-all font-mono text-3xl font-semibold tracking-[0.15em] text-fg" aria-label={code.text.split('').join(' ')}>{shown}</p>
+        <Button className="mt-3" variant="secondary" size="sm" onClick={() => { navigator.clipboard?.writeText(code.text).then(() => setCopied(true)).catch(() => {}); }}>
+          {copied ? 'Copiado' : 'Copiar código'}
+        </Button>
+        <p className="tabular mt-2 text-xs text-subtle">Vence en {Math.floor(left / 60)}:{String(left % 60).padStart(2, '0')}</p>
+        <ol className="mx-auto mt-4 max-w-sm space-y-1.5 text-left text-sm text-muted">
+          <li className="flex gap-2"><span className="text-brand">1.</span> Si te llega un aviso de WhatsApp, tócalo. Si no, abre WhatsApp → Ajustes (o ⋮ en Android) → Dispositivos vinculados → Vincular un dispositivo.</li>
+          <li className="flex gap-2"><span className="text-brand">2.</span> <span>Toca <b className="text-fg">Vincular con número de teléfono</b>.</span></li>
+          <li className="flex gap-2"><span className="text-brand">3.</span> Escribe el código y vuelve aquí.</li>
+        </ol>
+      </div>
+    );
+  }
+  return (
+    <form onSubmit={(e) => { e.preventDefault(); onAsk(); }}>
+      <h2 className="font-display text-xl font-semibold text-fg">Conecta tu WhatsApp</h2>
+      <p className="mx-auto mt-2 max-w-sm text-sm text-muted">
+        {code ? 'El código venció. Pide uno nuevo.' : 'Desde este mismo celular: te damos un código y lo escribes en WhatsApp.'}
+      </p>
+      <label className="mx-auto mt-5 block max-w-xs text-left text-xs font-medium text-muted">
+        Número de WhatsApp del negocio
+        <input type="tel" inputMode="tel" autoComplete="tel" required value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="987 654 321"
+          className="mt-1 block w-full rounded-xl border border-border bg-surface px-3 py-3 text-base text-fg outline-none focus:border-brand" />
+      </label>
+      <Button type="submit" className="mt-4 w-full max-w-xs" disabled={busy}>{busy ? 'Creando código…' : 'Darme mi código'}</Button>
+    </form>
   );
 }

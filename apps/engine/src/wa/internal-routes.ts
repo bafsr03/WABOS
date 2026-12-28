@@ -5,7 +5,7 @@ import { runWithBusiness } from '../context.js';
 import { safeEqual } from '../security/index.js';
 import { sendText, sendOwnerText } from './outbound.js';
 import {
-  getWaState, logoutWhatsApp, changeNumber, pauseWhatsApp, reconnectWhatsApp, purgeConnection,
+  getWaState, logoutWhatsApp, changeNumber, pauseWhatsApp, reconnectWhatsApp, purgeConnection, pairWithCode,
 } from './connection.js';
 
 // Internal service surface exposed by the whatsapp backend. The store backend
@@ -63,6 +63,10 @@ export function registerInternalRoutes(app: FastifyInstance) {
     const { businessId } = bizBody.parse(req.body);
     await runWithBusiness(businessId, () => changeNumber(businessId));
     return { ok: true };
+  });
+  app.post('/internal/wa/pair', async (req) => {
+    const { businessId, phone } = bizBody.extend({ phone: z.string() }).parse(req.body);
+    return runWithBusiness(businessId, () => pairWithCode(phone, businessId));
   });
   app.post('/internal/wa/session-open', async (req) => {
     const { businessId } = bizBody.parse(req.body);

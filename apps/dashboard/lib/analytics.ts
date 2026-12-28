@@ -43,6 +43,7 @@ export type AnalyticsEvent =
   | 'demo_clicked'        // tapped "Pruébalo en WhatsApp" (marketing site)
   | 'register_started'    // submitted the signup form
   | 'register_done'       // account + business created
+  | 'wa_code_requested'   // asked for the code that links with a single phone
   | 'wa_connected'        // linked a WhatsApp number  ← activation
   | 'checkout_started'    // opened the billing provider's checkout
   | 'subscribed';         // came back from checkout on a paid tier

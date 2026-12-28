@@ -30,7 +30,7 @@ export const HOME_FAQS: Faq[] = [
   },
   {
     q: '¿Qué pasa si se me apaga el celular o me quedo sin internet?',
-    a: 'WABOS corre en nuestros servidores, no en tu teléfono, así que sigue atendiendo aunque tu celular esté apagado o sin señal. Si se corta la conexión, se reconecta solo. Lo único a tener en cuenta es que WhatsApp cierra las sesiones vinculadas cuando el teléfono principal pasa muchos días sin conectarse; si eso ocurre, vuelves a escanear el QR y listo.',
+    a: 'WABOS corre en nuestros servidores, no en tu teléfono, así que sigue atendiendo aunque tu celular esté apagado o sin señal. Si se corta la conexión, se reconecta solo. Lo único a tener en cuenta es que WhatsApp cierra las sesiones vinculadas cuando el teléfono principal pasa muchos días sin conectarse; si eso ocurre, vuelves a vincularlo y listo.',
   },
   {
     q: '¿Se puede bloquear mi número?',

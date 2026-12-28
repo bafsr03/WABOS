@@ -20,7 +20,7 @@ it('a reset email reaches the Worker, which refuses anything not signed by the e
 
   await mailer.sendPasswordReset('ana@x.pe', 'https://app.wabos.co/reset?token=abc');
   expect(send).toHaveBeenCalledTimes(1);
-  expect(send.mock.calls[0][0]).toMatchObject({ to: 'ana@x.pe', from: { email: 'no-reply@wabos.co' } });
+  expect(send.mock.calls[0][0]).toMatchObject({ to: 'ana@x.pe', from: { email: 'no-reply@wabos.co' }, replyTo: 'support@wabos.co' });
   expect(send.mock.calls[0][0].text).toContain('token=abc');
 
   expect((await deliver({ ...last, body: last.body.replace('ana@', 'eva@') })).status).toBe(403);

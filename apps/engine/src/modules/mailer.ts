@@ -25,7 +25,11 @@ export function isEmailEnabled(): boolean {
   return transport !== null || workerKey !== null;
 }
 
-export async function sendMail(opts: { to: string; subject: string; text: string; html?: string; replyTo?: string }): Promise<void> {
+// Nobody reads the sending address, which may not even be on wabos.co.
+const REPLY_TO = 'support@wabos.co';
+
+export async function sendMail(mail: { to: string; subject: string; text: string; html?: string; replyTo?: string }): Promise<void> {
+  const opts = { replyTo: REPLY_TO, ...mail };
   if (!transport && workerKey) {
     const body = JSON.stringify(opts);
     const time = String(Math.floor(Date.now() / 1000));

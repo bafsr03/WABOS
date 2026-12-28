@@ -11,7 +11,7 @@ import { RiseHeadline } from '../motion/RiseHeadline';
  */
 export function CTASection({
   lines = ['Vende, cobra y cuadra tu caja', 'en WhatsApp.'],
-  subtitle = 'Crea tu cuenta gratis, sin tarjeta, y conecta tu número en minutos. Tus clientes no instalan nada.',
+  subtitle = 'Crea tu cuenta gratis, sin tarjeta, y publica tu carta. Tus clientes no instalan nada.',
 }: { lines?: string[]; subtitle?: string }) {
   return (
     <section className="relative isolate overflow-hidden border-t border-border">

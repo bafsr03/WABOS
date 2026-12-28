@@ -34,7 +34,7 @@ export default function LoginForm() {
     try {
       await login(email.trim(), password);
       // Resume the WhatsApp socket if a previous session paused it (best-effort).
-      await api('/api/session/open', { method: 'POST' }).catch(() => {});
+      await api('/api/session/open', { method: 'POST', body: JSON.stringify({ resume: true }) }).catch(() => {});
       // Reload / in place (now authenticated → dashboard). Staying on the root path
       // keeps an iOS home-screen launch inside its standalone scope.
       window.location.href = '/';

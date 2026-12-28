@@ -58,18 +58,15 @@ describe('helpers', () => {
   });
 });
 
-describe('plan gate', () => {
-  it('refuses every tier below Pro', async () => {
-    for (const tier of ['free', 'basico', 'avanzado']) {
+describe('plans', () => {
+  it('is in every plan', async () => {
+    for (const tier of ['free', 'basico', 'avanzado', 'pro', 'enterprise']) {
       await plan(A.id, tier);
-      expect((await call('GET', '/api/carta', A.h)).statusCode).toBe(402);
-      expect((await call('PUT', '/api/carta', A.h, input())).statusCode).toBe(402);
-      expect((await call('PUT', '/api/brand/photo/cover', A.h, { image: { contentType: 'image/png', data: 'AAAA' } })).statusCode).toBe(402);
+      const res = await call('GET', '/api/carta', A.h);
+      expect(res.statusCode, tier).toBe(200);
+      expect(res.json()).toMatchObject({ can_hide_badge: tier !== 'free', products_shown: { free: 20, basico: 200, avanzado: 1000, pro: 5000 }[tier] ?? null });
     }
-    await plan(A.id, 'avanzado');
-    expect((await call('GET', '/api/status', A.h)).json().features).toMatchObject({ style_analysis: true, carta: false });
     await plan(A.id, 'pro'); await plan(B.id, 'pro');
-    expect((await call('GET', '/api/status', A.h)).json().features).toMatchObject({ style_analysis: true, carta: true });
   });
 });
 
@@ -137,7 +134,7 @@ describe('publishing', () => {
     expect((await call('GET', '/api/documents/profile', A.h)).json()).toMatchObject({ address: 'Surquillo', logo: `data:image/png;base64,${png}` });
     expect((await call('GET', '/api/public/carta/don-broaster')).json()).toMatchObject({ address: 'Surquillo', badge: '1999' });
     await call('PUT', '/api/brand', A.h, brandBody({ address: 'Miraflores' }));
-    expect((await call('GET', '/api/brand', A.h)).json()).toMatchObject({ address: 'Miraflores', carta: true, logo: `data:image/png;base64,${png}` });
+    expect((await call('GET', '/api/brand', A.h)).json()).toMatchObject({ address: 'Miraflores', logo: `data:image/png;base64,${png}` });
     expect((await call('GET', '/api/brand', B.h)).json()).toMatchObject({ badge: '', logo: null });
     expect((await call('PUT', '/api/brand/logo', A.h, { logo: 'data:image/svg+xml;base64,AAAA' })).statusCode).toBe(400);
   });
@@ -184,13 +181,63 @@ describe('product options', () => {
   });
 });
 
-describe('leaving', () => {
-  it('goes offline when the store leaves Pro and comes back intact', async () => {
-    await plan(A.id, 'basico');
-    expect((await call('GET', '/api/public/carta/don-broaster')).statusCode).toBe(404);
-    expect((await call('GET', '/api/public/carta/don-broaster/logo')).statusCode).toBe(404);
+describe('payments and the WABOS mark', () => {
+  const page = async () => (await call('GET', '/api/public/carta/don-broaster')).json();
+  it('publishes the Yape number only when the store asks for it', async () => {
+    await call('PUT', '/api/settings', A.h, { payments_yape_name: 'Rosa Quispe', payments_yape_phone: '955443322', payments_plin_name: 'Solo nombre' });
+    const before = await call('GET', '/api/public/carta/don-broaster');
+    expect(before.json().payments).toEqual([]);
+    expect(before.body).not.toContain('955443322');
+    await call('PUT', '/api/carta', A.h, input({ show_payments: true }));
+    expect((await page()).payments).toEqual([{ label: 'Yape', name: 'Rosa Quispe', phone: '955443322' }]);
+  });
+
+  it('lets only a paid plan take the mark off', async () => {
+    await call('PUT', '/api/carta', A.h, input({ hide_badge: true }));
+    expect((await page()).madeWith).toBe(false);
+    await plan(A.id, 'free');
+    expect((await page()).madeWith).toBe(true);
     await plan(A.id, 'pro');
-    expect((await call('GET', '/api/public/carta/don-broaster')).json().tagline).toBe('Desde 1999');
+  });
+});
+
+describe('leaving', () => {
+  it('stays online on the free plan, with only the products that plan allows', async () => {
+    const shown = async () => (await call('GET', '/api/public/carta/don-broaster')).json().categories.flatMap((g: any) => g.products).length;
+    await db.none(`INSERT INTO products (business_id, name, price) SELECT $1, 'Relleno ' || g, 1 FROM generate_series(1, 30) g`, [A.id]);
+    expect(await shown()).toBeGreaterThan(30);
+    await plan(A.id, 'free');
+    expect(await shown()).toBe(20);
+    expect((await call('GET', '/api/public/carta/don-broaster/logo')).statusCode).toBe(200);
+    await plan(A.id, 'pro');
+    expect(await shown()).toBeGreaterThan(30);
+  });
+
+  it('can be taken down by an admin, preview included, and nobody else', async () => {
+    const { config } = await import('../config.js');
+    const block = (h: Record<string, string>, blocked: boolean) => call('POST', '/api/admin/carta', h, { businessId: A.id, blocked });
+    expect((await block(B.h, true)).statusCode).toBe(403);
+    config.adminEmails.push('b@example.com');
+    await db.none("UPDATE users SET email_verified_at = 1 WHERE email = 'b@example.com'");
+    expect((await block(B.h, true)).statusCode).toBe(200);
+    const token = (await call('GET', '/api/carta', A.h)).json().preview_token;
+    expect((await call('GET', '/api/public/carta/don-broaster')).statusCode).toBe(404);
+    expect((await call('GET', `/api/public/carta/don-broaster?preview=${token}`)).statusCode).toBe(404);
+    // Saving again doesn't bring it back.
+    expect((await call('PUT', '/api/carta', A.h, input())).json()).toMatchObject({ published: true, blocked: true });
+    expect((await call('GET', '/api/public/carta/don-broaster')).statusCode).toBe(404);
+    const row = (await call('GET', '/api/admin/overview', B.h)).json().list.find((x: any) => x.id === A.id);
+    expect(row).toMatchObject({ carta_slug: 'don-broaster', carta_blocked: true });
+    // A shop that sells counts as active even if it never linked a WhatsApp.
+    const active = async () => (await call('GET', '/api/admin/overview', B.h)).json().funnel.activeWeek;
+    const before = await active();
+    const sold = await db.one<{ id: number }>("INSERT INTO sales (business_id, total) VALUES ($1, 10) RETURNING id", [B.id]);
+    expect(await active()).toBe(before + 1);
+    await db.none("UPDATE sales SET status = 'void' WHERE id = $1", [sold!.id]);
+    expect(await active()).toBe(before);
+    expect((await block(B.h, false)).statusCode).toBe(200);
+    expect((await call('GET', '/api/public/carta/don-broaster')).statusCode).toBe(200);
+    config.adminEmails.pop();
   });
 
   it('is removed with the account', async () => {

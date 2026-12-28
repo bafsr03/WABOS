@@ -5,10 +5,10 @@ import { currentBusinessId } from '../context.js';
 // Comprobantes for a sale: the document a shop hands its customer, opened from
 // the sale's receipt in the history and exported as an image or PDF.
 //
-// Phase 1 issues NOTAS DE VENTA only. A boleta or factura is a comprobante de
-// pago only once SUNAT has it (through an OSE/PSE such as Nubefact), and a PDF
-// we draw ourselves would not be one. The types exist so a provider can be
-// plugged in, but saving one is refused until then: SUNAT_REQUIRED.
+// This file issues NOTAS DE VENTA only. A boleta or factura is a comprobante de
+// pago only once SUNAT has it, and a PDF we draw ourselves would not be one:
+// those go through the shop's Nubefact account (modules/sunat.ts), and saving
+// one here is refused.
 
 export const DOC_TYPES = ['nota', 'boleta', 'factura'] as const;
 export type DocType = (typeof DOC_TYPES)[number];
@@ -168,12 +168,12 @@ export const documentInput = z.object({
 });
 export type DocumentInput = z.infer<typeof documentInput>;
 
-interface SaleRow { id: number; status: 'completed' | 'void'; subtotal: number; discount: number; total: number; contact_id: number | null; contact_name: string | null; concept: string | null }
+interface SaleRow { id: number; status: 'completed' | 'void'; subtotal: number; discount: number; total: number; currency: string; contact_id: number | null; contact_name: string | null; concept: string | null }
 interface ItemRow { name: string; qty: number; unit_price: number; line_total: number }
 
-async function loadSale(saleId: number): Promise<{ sale: SaleRow; items: ItemRow[] }> {
+export async function loadSale(saleId: number): Promise<{ sale: SaleRow; items: ItemRow[] }> {
   const sale = await one<SaleRow>(
-    `SELECT s.id, s.status, s.subtotal, s.discount, s.total, s.contact_id, c.name AS contact_name, ch.concept
+    `SELECT s.id, s.status, s.subtotal, s.discount, s.total, s.currency, s.contact_id, c.name AS contact_name, ch.concept
        FROM sales s
        LEFT JOIN contacts c ON c.id = s.contact_id
        LEFT JOIN charges ch ON ch.id = s.charge_id
@@ -217,7 +217,7 @@ export async function getSaleDocument(saleId: number): Promise<{ document: SaleD
 /** Create or edit the sale's document. A new one takes the next number of its series. */
 export async function saveSaleDocument(saleId: number, input: DocumentInput): Promise<SaleDocumentView> {
   if (input.doc_type !== 'nota') {
-    throw new DocumentError(400, 'SUNAT_REQUIRED', 'La boleta y la factura se emiten con SUNAT. Por ahora puedes emitir una nota de venta.');
+    throw new DocumentError(400, 'SUNAT_REQUIRED', 'La boleta y la factura se emiten con SUNAT, desde tu cuenta de Nubefact.');
   }
   const docError = customerDocError(input.customer_doc_type, input.customer_doc_number);
   if (docError) throw new DocumentError(400, 'CUSTOMER_DOC', docError);

@@ -25,7 +25,8 @@ export interface HistorySale {
   note: string;
   created_by: string;
   contact_name: string | null;
-  document_code?: string | null; // NV01-00000012 once a nota de venta exists
+  document_code?: string | null; // NV01-00000012 once a nota de venta exists, B001-12 once it has a boleta
+  sunat_type?: 'boleta' | 'factura' | null;
   sold_at: number;
   day: string;
   time: string;

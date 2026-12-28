@@ -1,4 +1,5 @@
 import posthog from 'posthog-js';
+import { PLAN_PRICE } from './plans';
 
 /**
  * Product analytics — the app half of the acquisition funnel.
@@ -44,8 +45,9 @@ export type AnalyticsEvent =
   | 'demo_clicked'        // tapped "Pruébalo en WhatsApp" (marketing site)
   | 'register_started'    // submitted the signup form
   | 'register_done'       // account + business created
+  | 'carta_published'     // published the store's page  ← activation
   | 'wa_code_requested'   // asked for the code that links with a single phone
-  | 'wa_connected'        // linked a WhatsApp number  ← activation
+  | 'wa_connected'        // linked a WhatsApp number (optional)
   | 'checkout_started'    // opened the billing provider's checkout
   | 'subscribed';         // came back from checkout on a paid tier
 
@@ -64,7 +66,6 @@ export function track(event: AnalyticsEvent, props?: Record<string, unknown>): v
  * four events below and nothing else. Unset NEXT_PUBLIC_META_PIXEL_ID → no-op.
  */
 const PIXEL_ID = process.env.NEXT_PUBLIC_META_PIXEL_ID ?? '';
-const MONTHLY_PEN: Record<string, number> = { basico: 29, avanzado: 69, pro: 139 };
 const ANNUAL_MONTHS_CHARGED = 10; // keep in step with apps/web/lib/plans.ts
 const CHECKOUT_KEY = 'wabos_checkout';
 
@@ -109,7 +110,7 @@ function resendPixelEvents(): void {
 }
 
 function checkoutValue(tier: unknown, interval: unknown): number | undefined {
-  const m = MONTHLY_PEN[String(tier)];
+  const m = PLAN_PRICE[String(tier)];
   if (!m) return undefined;
   return interval === 'year' ? m * ANNUAL_MONTHS_CHARGED : m;
 }

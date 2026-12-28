@@ -1,4 +1,4 @@
-import { engineCartaUrl, loadCarta } from '@/lib/carta-server';
+import { engineCartaUrl, fetchCarta } from '@/lib/carta-server';
 import { readCapped } from '@/lib/read-capped'; // moved out of app/api/contact/route.ts, unchanged
 import { isOpen, orderMessage, priceLines, type Line, type OrderRequest } from '@/lib/carta';
 
@@ -29,7 +29,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ slug: s
       picks: l.picks.map((g: any) => g.map(String)),
     }));
     order = {
-      code: text(b.code, 6), lines,
+      code: text(b.code, 6), lines, ...(b.replaces ? { replaces: text(b.replaces, 6) } : {}),
       customer: {
         name: text(b.customer.name, 80), mode: b.customer.mode === 'pickup' ? 'pickup' : 'delivery',
         address: text(b.customer.address, 200), reference: text(b.customer.reference, 200),
@@ -38,7 +38,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ slug: s
   } catch { return Response.json({ registered: false }, { status: 400 }); }
 
   try {
-    const carta = await loadCarta(slug, preview);
+    const carta = await fetchCarta(slug, preview);
     if (!carta) return Response.json({ registered: false }, { status: 404 });
     const lines = priceLines(order.lines, carta);
     // Something sold out or changed since the page loaded: leave it to the chat.

@@ -278,7 +278,7 @@ function EditorView({ agent, testing, onClose, onSaved, onDelete, onTest, toast 
 
         {!isNew && (
           <Button variant="secondary" className="w-full" disabled={testing === agent!.id} onClick={() => onTest(agent!)}>
-            <FlaskConical size={15} /> Probar agente en el Inbox
+            <FlaskConical size={15} /> Probar agente en Chats
           </Button>
         )}
 

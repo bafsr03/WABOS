@@ -13,19 +13,21 @@ import { fmtQty, methodOf, type HistorySale } from '@/components/sales/types';
 import { renderDocument, documentDate } from './render';
 import { canvasToBlob, canvasToPdf, canShareFiles, shareOrDownload } from './export';
 import {
-  CUSTOMER_DOC_OPTIONS, DOC_TYPE_LABEL, customerDocError,
-  type CustomerDocType, type DocLine, type DocType, type DocumentProfile, type SaleDocument, type SaleDocumentDraft,
+  CUSTOMER_DOC_OPTIONS, DOC_TYPE_LABEL, SUNAT_OPEN, customerDocError,
+  type CustomerDocType, type DocLine, type DocType, type DocumentProfile, type SaleDocument, type SaleDocumentDraft, type SunatDocument,
 } from './types';
+import SunatPanel from './SunatPanel';
 
 // The comprobante of a sale, opened from its receipt in the history:
-//   1. Datos — type (nota de venta; boleta/factura wait for SUNAT), the
+//   1. Datos — type (boleta/factura need the shop's Nubefact account), the
 //      customer, how each line reads and a note. The shop's logo and details
 //      come from Ajustes → Marca, one tap away.
 //   2. Vista previa — the document as it will be sent, with Imagen and PDF:
 //      the share sheet on a phone (WhatsApp), a download on a computer.
-// An existing document opens straight on the preview.
+// An existing document opens straight on the preview; a boleta or factura on its
+// SUNAT status (SunatPanel), because that one can't be edited.
 
-type Step = 'loading' | 'edit' | 'preview' | 'error';
+type Step = 'loading' | 'edit' | 'preview' | 'sunat' | 'error';
 type Source = SaleDocument | SaleDocumentDraft;
 
 export default function DocumentSheet({ sale, methods, onClose, onSaved, toast }: {
@@ -40,6 +42,9 @@ export default function DocumentSheet({ sale, methods, onClose, onSaved, toast }
   const [loadError, setLoadError] = useState('');
   const [doc, setDoc] = useState<SaleDocument | null>(null);
   const [profile, setProfile] = useState<DocumentProfile | null>(null);
+  const [docType, setDocType] = useState<DocType>('nota');
+  const [connected, setConnected] = useState(false);
+  const [sunat, setSunat] = useState<SunatDocument | null>(null);
   const [custType, setCustType] = useState<CustomerDocType>('');
   const [custNumber, setCustNumber] = useState('');
   const [custName, setCustName] = useState('');
@@ -72,16 +77,18 @@ export default function DocumentSheet({ sale, methods, onClose, onSaved, toast }
   useEffect(() => {
     if (!sale) return;
     let live = true;
-    setStep('loading'); setError(''); setLoadError(''); setFiles(null); setDoc(null);
+    setStep('loading'); setError(''); setLoadError(''); setFiles(null); setDoc(null); setDocType('nota'); setSunat(null);
     Promise.all([
-      api<{ document: SaleDocument | null; draft: SaleDocumentDraft | null }>(`/api/sales/${sale.id}/document`),
+      api<{ document: SaleDocument | null; draft: SaleDocumentDraft | null; sunat: { connected: boolean; document: SunatDocument | null } }>(`/api/sales/${sale.id}/document`),
       api<DocumentProfile>('/api/documents/profile'),
     ]).then(([res, prof]) => {
       if (!live) return;
       setProfile(prof);
       fill(res.document ?? res.draft!);
       setDoc(res.document);
-      setStep(res.document ? 'preview' : 'edit');
+      setConnected(res.sunat.connected);
+      setSunat(res.sunat.document);
+      setStep(res.sunat.document ? 'sunat' : res.document ? 'preview' : 'edit');
     }).catch((err) => { if (live) { setLoadError(err.message ?? 'No se pudo cargar'); setStep('error'); } });
     return () => { live = false; };
   }, [sale]);
@@ -104,6 +111,13 @@ export default function DocumentSheet({ sale, methods, onClose, onSaved, toast }
   }, [step, doc, profile, s, methods, toast]);
 
   const numberError = custType && custNumber ? customerDocError(custType, custNumber) : null;
+  const official = docType !== 'nota';
+  const free = !sunat || sunat.status === 'voided' || sunat.status === 'rejected'; // the sale can have another
+  function choose(t: DocType) {
+    setDocType(t);
+    setError('');
+    if (t === 'factura' && custType !== 'ruc') { setCustType('ruc'); setCustNumber(''); }
+  }
   const voided = s?.status === 'void';
 
   async function generate() {
@@ -113,6 +127,20 @@ export default function DocumentSheet({ sale, methods, onClose, onSaved, toast }
     setSaving(true);
     setError('');
     try {
+      if (official) {
+        const sent = await api<SunatDocument>(`/api/sales/${s.id}/sunat`, {
+          method: 'POST',
+          body: JSON.stringify({
+            doc_type: docType, customer_doc_type: custType, customer_doc_number: custType ? custNumber : '',
+            customer_name: custName, customer_address: custAddress, descriptions: lines.map((l) => l.description), notes,
+          }),
+        });
+        if (sent.status === 'issued') toast(`${DOC_TYPE_LABEL[docType]} ${sent.code} emitida`, 'success');
+        setSunat(sent);
+        setStep('sunat');
+        onSaved();
+        return;
+      }
       const saved = await api<SaleDocument>(`/api/sales/${s.id}/document`, {
         method: 'PUT',
         body: JSON.stringify({
@@ -141,7 +169,7 @@ export default function DocumentSheet({ sale, methods, onClose, onSaved, toast }
 
   const safeTop = desktop ? '0.75rem' : 'max(env(safe-area-inset-top), 0.75rem)';
   const safeBottom = desktop ? '1rem' : 'max(env(safe-area-inset-bottom), 1rem)';
-  const title = step === 'preview' && doc ? doc.code : doc ? 'Editar nota de venta' : 'Nota de venta';
+  const title = step === 'sunat' && sunat ? sunat.code : step === 'preview' && doc ? doc.code : official ? DOC_TYPE_LABEL[docType] : doc ? 'Editar nota de venta' : 'Comprobante';
 
   return (
     <Portal>
@@ -159,7 +187,7 @@ export default function DocumentSheet({ sale, methods, onClose, onSaved, toast }
               className="relative flex h-full w-full flex-col overflow-hidden bg-bg lg:h-[min(52rem,94vh)] lg:max-w-lg lg:rounded-[1.75rem] lg:shadow-2xl"
             >
               <header className="flex items-center gap-1 px-2 pb-2" style={{ paddingTop: safeTop }}>
-                <button onClick={() => (step === 'edit' && doc ? setStep('preview') : onClose())} disabled={saving} aria-label="Volver"
+                <button onClick={() => (step === 'edit' && doc ? setStep('preview') : step !== 'sunat' && sunat ? setStep('sunat') : onClose())} disabled={saving} aria-label="Volver"
                   className="grid h-11 w-11 place-items-center rounded-full text-fg transition hover:bg-surface-2 disabled:opacity-40">
                   <ArrowLeft size={20} />
                 </button>
@@ -188,19 +216,26 @@ export default function DocumentSheet({ sale, methods, onClose, onSaved, toast }
                       <p className="mb-1.5 text-sm font-medium text-fg">Tipo de comprobante</p>
                       <div className="grid grid-cols-3 gap-2">
                         {(['nota', 'boleta', 'factura'] as DocType[]).map((t) => (
-                          <button key={t} type="button" disabled={t !== 'nota'}
+                          <button key={t} type="button" aria-pressed={docType === t} disabled={t !== 'nota' && (!connected || !free)} onClick={() => choose(t)}
                             className={cn('rounded-xl border px-2 py-2.5 text-sm font-medium transition',
-                              t === 'nota' ? 'border-brand bg-brand/8 text-fg' : 'cursor-not-allowed border-border text-subtle')}>
-                            {t !== 'nota' && <Lock size={12} className="mr-1 inline -translate-y-px" />}{DOC_TYPE_LABEL[t]}
+                              docType === t ? 'border-brand bg-brand/8 text-fg' : t === 'nota' || (connected && free) ? 'border-border text-muted hover:border-border-strong' : 'cursor-not-allowed border-border text-subtle')}>
+                            {t !== 'nota' && !connected && <Lock size={12} className="mr-1 inline -translate-y-px" />}{DOC_TYPE_LABEL[t]}
                           </button>
                         ))}
                       </div>
-                      <p className="mt-1.5 text-xs text-muted">Boleta y factura se emiten con SUNAT (próximamente). La nota de venta sirve como constancia para tu cliente.</p>
+                      <p className="mt-1.5 text-xs text-muted">
+                        {official ? 'Se envía a SUNAT con tu cuenta de Nubefact. Una vez emitida no se edita, solo se anula.' : <>
+                          La nota de venta es una constancia para tu cliente, no reemplaza a la boleta.
+                          {!connected && (SUNAT_OPEN
+                            ? <> Para emitir boletas y facturas, <Link href="/settings?tab=boletas" className="font-medium text-brand">conecta Nubefact</Link>.</>
+                            : ' Boletas y facturas de SUNAT: próximamente.')}
+                        </>}
+                      </p>
                     </section>
 
                     <section className="space-y-3 rounded-2xl border border-border bg-surface p-4">
                       <p className="text-sm font-medium text-fg">Cliente</p>
-                      <div className="grid grid-cols-[10rem_1fr] gap-2">
+                      <div className="grid grid-cols-[minmax(0,11.25rem)_minmax(8.5rem,1fr)] gap-2">
                         <Select value={custType} onChange={(e) => { setCustType(e.target.value as CustomerDocType); setError(''); }} aria-label="Tipo de documento">
                           {CUSTOMER_DOC_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
                         </Select>
@@ -214,8 +249,8 @@ export default function DocumentSheet({ sale, methods, onClose, onSaved, toast }
                           }} />
                       </div>
                       {numberError && <p className="text-xs text-danger">{numberError}</p>}
-                      <Input value={custName} onChange={(e) => setCustName(e.target.value)} placeholder={custType === 'ruc' ? 'Razón social' : 'Nombre (opcional)'} aria-label="Nombre del cliente" />
-                      <Input value={custAddress} onChange={(e) => setCustAddress(e.target.value)} placeholder="Dirección (opcional)" aria-label="Dirección del cliente" />
+                      <Input value={custName} onChange={(e) => setCustName(e.target.value)} placeholder={custType === 'ruc' ? 'Razón social' : official && custType ? 'Nombre y apellido' : 'Nombre (opcional)'} aria-label="Nombre del cliente" />
+                      <Input value={custAddress} onChange={(e) => setCustAddress(e.target.value)} placeholder={docType === 'factura' ? 'Dirección fiscal' : 'Dirección (opcional)'} aria-label="Dirección del cliente" />
                     </section>
 
                     <section className="space-y-3 rounded-2xl border border-border bg-surface p-4">
@@ -246,6 +281,12 @@ export default function DocumentSheet({ sale, methods, onClose, onSaved, toast }
                   </div>
                 )}
 
+                {step === 'sunat' && sunat && (
+                  <SunatPanel doc={sunat} toast={toast} onChange={(d) => { setSunat(d); onSaved(); }}
+                    onAgain={free && !voided ? () => { setDocType(connected ? sunat.doc_type : 'nota'); setStep('edit'); } : undefined}
+                    onNota={doc ? () => setStep('preview') : undefined} />
+                )}
+
                 {step === 'preview' && (
                   <div className="mx-auto max-w-lg space-y-3">
                     <div className="relative rounded-2xl bg-surface-2 p-3">
@@ -263,7 +304,7 @@ export default function DocumentSheet({ sale, methods, onClose, onSaved, toast }
                     {step === 'edit' ? (
                       <Button className="w-full" onClick={generate} disabled={saving || !!numberError}>
                         {saving ? <Loader2 size={16} className="animate-spin" /> : <FileText size={16} />}
-                        {saving ? 'Guardando…' : doc ? 'Guardar cambios' : 'Generar nota de venta'}
+                        {official ? (saving ? 'Enviando a SUNAT…' : `Emitir ${docType} por ${money(totals.total)}`) : saving ? 'Guardando…' : doc ? 'Guardar cambios' : 'Generar nota de venta'}
                       </Button>
                     ) : (
                       <div className="space-y-2">
@@ -273,7 +314,7 @@ export default function DocumentSheet({ sale, methods, onClose, onSaved, toast }
                         </div>
                         <div className="flex items-center justify-between gap-3">
                           <p className="text-xs text-muted">{share ? 'Elige WhatsApp para mandárselo a tu cliente.' : 'Se descarga en tu equipo.'}</p>
-                          {!voided && <Button variant="ghost" size="sm" onClick={() => setStep('edit')}><Pencil size={14} /> Editar</Button>}
+                          {!voided && <Button variant="ghost" size="sm" onClick={() => setStep('edit')}><Pencil size={14} /> {connected && free ? 'Editar o emitir boleta' : 'Editar'}</Button>}
                         </div>
                       </div>
                     )}

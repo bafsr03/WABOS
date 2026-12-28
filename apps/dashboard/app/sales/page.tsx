@@ -131,7 +131,7 @@ export default function SalesPage() {
       <PageBody className={cn('max-w-6xl px-4 pt-5 sm:px-6 lg:p-8', cartCount > 0 ? 'pb-24' : 'pb-8')}>
         <div className={cn(offInSearch)}>
           <PageHeader
-            title="Punto de venta"
+            title="Vender"
             subtitle="Busca o escanea, cobra, y listo."
             actions={
               <Link href="/sales/history"

@@ -41,7 +41,9 @@ const CONNECTION_DELETES: string[] = [
 // or an account deletion, and they run FIRST because sales reference charges and
 // events reference contacts, both of which are deleted further down.
 const REGISTER_DELETES: string[] = [
+  'DELETE FROM orders WHERE business_id = $1',
   'DELETE FROM sale_documents WHERE business_id = $1',
+  'DELETE FROM sunat_documents WHERE business_id = $1',
   'DELETE FROM sale_items WHERE sale_id IN (SELECT id FROM sales WHERE business_id = $1)',
   'DELETE FROM sales WHERE business_id = $1',
   'DELETE FROM stock_movements WHERE business_id = $1',
@@ -63,6 +65,7 @@ const BRAND_DELETES: string[] = [
   'DELETE FROM products WHERE business_id = $1',
   'DELETE FROM settings WHERE business_id = $1',
   'DELETE FROM document_profiles WHERE business_id = $1',
+  'DELETE FROM sunat_accounts WHERE business_id = $1',
   'DELETE FROM cartas WHERE business_id = $1',
 ];
 
@@ -145,6 +148,7 @@ export async function eraseContact(contactId: number): Promise<boolean> {
          JOIN conversations c ON c.id = m.conversation_id WHERE c.contact_id = $1`, [contactId]);
     await client.query('DELETE FROM receipts WHERE contact_id = $1 OR charge_id IN (SELECT id FROM charges WHERE contact_id = $1)', [contactId]);
     await client.query('UPDATE sales SET charge_id = NULL WHERE charge_id IN (SELECT id FROM charges WHERE contact_id = $1)', [contactId]);
+    await client.query('DELETE FROM orders WHERE contact_id = $1', [contactId]);
     await client.query('DELETE FROM contacts WHERE id = $1', [contactId]); // chats, messages, media rows and charges cascade
     const paths = rows.map((r: { path: string }) => r.path);
     const { rows: kept } = await client.query('SELECT DISTINCT path FROM media WHERE path = ANY($1::text[])', [paths]);

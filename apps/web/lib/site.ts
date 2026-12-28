@@ -42,7 +42,7 @@ export const FOOTER_SECTIONS = [
     links: [
       { href: '/features', label: 'Funciones' },
       { href: '/pricing', label: 'Precios' },
-      { href: '/features#inbox', label: 'Inbox' },
+      { href: '/features#carta', label: 'Carta digital' },
       { href: '/features#ia', label: 'Empleado IA' },
       { href: '/features#cobros', label: 'Cobros verificados' },
     ],

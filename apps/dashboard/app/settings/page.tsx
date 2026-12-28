@@ -1,10 +1,10 @@
 'use client';
 
-import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { Suspense, useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Bot, Sparkles, Wallet, ShieldCheck, HelpCircle, Trash2, AlertTriangle, Store, Wand2, CreditCard, Check, Bell, Coins, Send, Download, Database, Plus, ChevronDown, BookOpen, SunMoon, Palette, UserRound, FileText, type LucideIcon } from 'lucide-react';
+import { Bot, Sparkles, Wallet, ShieldCheck, HelpCircle, Trash2, AlertTriangle, Store, Wand2, CreditCard, Check, Bell, Coins, Send, Download, Database, Plus, ChevronDown, BookOpen, SunMoon, Palette, UserRound, FileText, ReceiptText, type LucideIcon } from 'lucide-react';
 import Shell from '@/components/Shell';
 import { api, deleteAccount, getStatus, startCheckout, openBillingPortal, changePlan, cancelSubscription, resumeSubscription, syncBilling, changePassword, getToken, getBusinessId, ENGINE_URL, type Status, type CheckoutTier, type BillingInterval } from '@/lib/api';
 import { track } from '@/lib/analytics';
@@ -13,10 +13,12 @@ import { PageHeader, PageBody, Card, SectionCard, Input, Textarea, Select, Switc
 import { useToast } from '@/components/ui/Toast';
 import { useConfirm } from '@/components/ui/Modal';
 import BrandTab from '@/components/brand/BrandTab';
+import SunatTab from '@/components/documents/SunatTab';
+import { SUNAT_OPEN } from '@/components/documents/types';
 import { ThemeToggle } from '@/components/ThemeToggle';
 import { useTheme } from '@/components/ThemeProvider';
 
-type TabId = 'ia' | 'perfil' | 'marca' | 'apariencia' | 'plan' | 'pagos' | 'caja' | 'facturas' | 'faqs';
+type TabId = 'ia' | 'perfil' | 'marca' | 'apariencia' | 'plan' | 'pagos' | 'caja' | 'boletas' | 'facturas' | 'faqs';
 const TABS: { id: TabId; label: string; icon: LucideIcon }[] = [
   { id: 'ia', label: 'Empleado IA', icon: Bot },
   { id: 'perfil', label: 'Perfil', icon: Store },
@@ -25,18 +27,21 @@ const TABS: { id: TabId; label: string; icon: LucideIcon }[] = [
   { id: 'plan', label: 'Plan', icon: CreditCard },
   { id: 'pagos', label: 'Pagos', icon: Wallet },
   { id: 'caja', label: 'Caja y reportes', icon: Coins },
+  { id: 'boletas', label: 'Boletas', icon: ReceiptText },
   { id: 'facturas', label: 'Facturas (Cuadra)', icon: FileText },
   { id: 'faqs', label: 'Ayuda', icon: HelpCircle },
 ];
 
 // Static how-to help about WABOS itself (not the store's own FAQs — those live in Conocimiento).
 const WABOS_HELP: { q: string; a: string }[] = [
-  { q: '¿Cómo conecto mi WhatsApp?', a: 'Ve a Conexión y escanea el código QR con WhatsApp → Dispositivos vinculados. Tu Empleado IA empieza a responder apenas se vincula.' },
-  { q: '¿Cómo agrego productos?', a: 'En Catálogo toca "Nuevo producto". Agrega nombre, precio, costo (para ver tu ganancia) y opcionalmente categoría, stock y SKU.' },
-  { q: '¿Cómo registro una venta?', a: 'Entra a Punto de venta, toca los productos para agregarlos al carrito, elige el método de pago y presiona Cobrar. Verás el vuelto al instante.' },
+  { q: '¿Cómo recibo pedidos?', a: 'Publica tu carta digital y comparte su enlace en tus estados, tu perfil y tus grupos. El cliente elige, te escribe por WhatsApp y el pedido aparece en Pedidos: lo aceptas, lo cobras y lo marcas entregado.' },
+  { q: '¿Tengo que conectar mi WhatsApp?', a: 'No. La carta, los pedidos, las ventas y la caja funcionan sin conectarlo. Si quieres que la IA responda tus chats y revise comprobantes, entra a WhatsApp en el menú y vincúlalo con un código o un QR.' },
+  { q: '¿Cómo agrego productos?', a: 'En Productos toca "Nuevo producto". Agrega nombre, precio, costo (para ver tu ganancia) y opcionalmente categoría, stock y SKU.' },
+  { q: '¿Cómo registro una venta?', a: 'Entra a Vender, toca los productos para agregarlos al carrito, elige el método de pago y presiona Cobrar. Verás el vuelto al instante.' },
   { q: '¿Qué es Conocimiento y para qué sirve?', a: 'Es la base con la que responde tu Empleado IA: políticas de envío, devoluciones, preguntas frecuentes e info de tu marca. Mientras más completa, mejor responde.' },
-  { q: '¿Cómo veo mis ingresos y reportes?', a: 'En Caja y reportes controlas ingresos, gastos y recibes tu cierre diario. El Resumen muestra tus ventas del día y de la semana.' },
+  { q: '¿Cómo veo mis ingresos y reportes?', a: 'En Caja controlas ingresos y gastos y cierras el día. Inicio muestra tus ventas del día y de la semana.' },
   { q: '¿Cómo cambio mi plan?', a: 'En Ajustes → Plan puedes ver tu plan actual, tu uso de mensajes IA y mejorar o gestionar tu suscripción.' },
+  ...(SUNAT_OPEN ? [{ q: '¿Puedo emitir boletas y facturas?', a: 'Sí, si tienes una cuenta de Nubefact (se paga aparte). Conéctala en Ajustes → Boletas y emite desde cada venta. Sin eso puedes dar una nota de venta, que es una constancia y no reemplaza a la boleta.' }] : []),
 ];
 
 const PROFILE: { key: string; label: string; hint?: string; textarea?: boolean }[] = [
@@ -66,10 +71,9 @@ function Settings() {
   // A link from one tab to another (Marca → Ver planes) stays on this page.
   useEffect(() => { if (query.has('tab') || query.has('billing')) setTab(tabFrom(query)); }, [query]);
   // A link can open a tab that is off the strip on a phone: bring it into view.
-  const strip = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const box = strip.current;
-    const on = box?.querySelector<HTMLElement>('[aria-current]');
+  // A ref callback, because Shell draws its children only once the session is known.
+  const strip = useCallback((box: HTMLDivElement | null) => {
+    const on = box?.querySelector<HTMLElement>(`[data-tab="${tab}"]`);
     if (box && on) box.scrollLeft = on.offsetLeft - (box.clientWidth - on.clientWidth) / 2;
   }, [tab]);
   const toast = useToast();
@@ -127,7 +131,7 @@ function Settings() {
 
   const aiEnabled = settings.ai_enabled !== '0';
   const showCuadra = cuadraLink || settings.cuadra_intake_enabled === '1' || Boolean(settings.cuadra_intake_url);
-  const visibleTabs = TABS.filter((t) => t.id !== 'facturas' || showCuadra);
+  const visibleTabs = TABS.filter((t) => (t.id !== 'facturas' || showCuadra) && (t.id !== 'boletas' || SUNAT_OPEN || tab === 'boletas'));
 
   return (
     <Shell>
@@ -146,6 +150,7 @@ function Settings() {
               return (
                 <button
                   key={t.id}
+                  data-tab={t.id}
                   aria-current={active || undefined}
                   data-leaves={active ? undefined : ''}
                   onClick={() => setTab(t.id)}
@@ -504,6 +509,9 @@ function Settings() {
           <div className="page-fill fade-up"><CajaTab settings={settings} saveOne={saveOne} toast={toast} /></div>
         )}
 
+        {/* ── Boletas y facturas (Nubefact) ── */}
+        {tab === 'boletas' && <div className="page-fill fade-up"><SunatTab toast={toast} /></div>}
+
         {/* ── Ayuda (WABOS FAQs) ── */}
         {tab === 'faqs' && (
         <div className="page-fill space-y-5 fade-up">
@@ -535,7 +543,7 @@ function Settings() {
 // Plan + billing. Shows the current tier, AI-message usage against the cap, and
 // (when billing is configured) upgrade / manage-subscription actions.
 const TIER_META: Record<string, { label: string; blurb: string }> = {
-  free: { label: 'Prueba', blurb: 'Para explorar sin tarjeta' },
+  free: { label: 'Gratis', blurb: 'Para empezar, sin vencimiento' },
   basico: { label: 'Básico', blurb: 'Para empezar a atender mejor' },
   avanzado: { label: 'Avanzado', blurb: 'El favorito de los negocios que venden' },
   pro: { label: 'Pro', blurb: 'Para equipos y operaciones serias' },
@@ -544,11 +552,7 @@ const TIER_META: Record<string, { label: string; blurb: string }> = {
 
 // The three self-serve plans, in upgrade order. Monthly only: the card provider
 // stops on 2027-03-31, so nobody may prepay a year with it.
-const SELF_SERVE: { tier: CheckoutTier; monthly: number; popular?: boolean }[] = [
-  { tier: 'basico', monthly: 29 },
-  { tier: 'avanzado', monthly: 69, popular: true },
-  { tier: 'pro', monthly: 139 },
-];
+const SELF_SERVE: { tier: CheckoutTier; popular?: boolean }[] = [{ tier: 'basico' }, { tier: 'avanzado', popular: true }, { tier: 'pro' }];
 
 // Where the Empresarial "Contáctanos" button points. Override per deployment.
 const CONTACT_URL = process.env.NEXT_PUBLIC_CONTACT_URL ?? 'mailto:hola@wabos.co';
@@ -745,7 +749,8 @@ function PlanTab({ toast }: { toast: (msg: string, tone?: 'success' | 'info' | '
       {status.billingAvailable ? (
         <>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          {SELF_SERVE.map(({ tier: t, monthly: price, popular }) => {
+          {SELF_SERVE.map(({ tier: t, popular }) => {
+            const price = status.planPrices[t];
             return (
             <Card key={t} className={cn('flex flex-col gap-3 p-5', popular && 'border-brand/40')}>
               <div>

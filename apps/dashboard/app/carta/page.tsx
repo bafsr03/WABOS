@@ -2,9 +2,9 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { ChevronRight, Copy, Download, ExternalLink, Lock, Palette, Share2 } from 'lucide-react';
+import { ChevronRight, Copy, Download, ExternalLink, Palette, Share2 } from 'lucide-react';
 import Shell from '@/components/Shell';
-import { api, getStatus } from '@/lib/api';
+import { api } from '@/lib/api';
 import { Badge, Button, Card, EmptyState, Field, Input, PageBody, PageHeader, SectionCard, Segmented, Spinner, Switch } from '@/components/ui/primitives';
 import { useConfirm } from '@/components/ui/Modal';
 import { useToast } from '@/components/ui/Toast';
@@ -13,17 +13,19 @@ import ImageSlot from '@/components/brand/ImageSlot';
 import { photoJpeg } from '@/components/brand/images';
 import CartaProducts from '@/components/carta/CartaProducts';
 import HoursEditor from '@/components/carta/HoursEditor';
+import { shareLink } from '@/components/carta/share';
 import { toForm, type Carta, type CartaForm } from '@/components/carta/types';
 import type { Product } from '@/components/products/types';
 
 type Tab = 'portada' | 'pedidos' | 'productos';
-const TABS: { id: Tab; label: string }[] = [{ id: 'portada', label: 'Portada' }, { id: 'pedidos', label: 'Pedidos' }, { id: 'productos', label: 'Productos' }];
+const TABS: { id: Tab; label: string }[] = [{ id: 'portada', label: 'Portada' }, { id: 'pedidos', label: 'Entrega y pago' }, { id: 'productos', label: 'Productos' }];
 
 export default function CartaPage() {
-  const [state, setState] = useState<'loading' | 'locked' | 'error' | 'ready'>('loading');
+  const [state, setState] = useState<'loading' | 'error' | 'ready'>('loading');
   const [carta, setCarta] = useState<Carta | null>(null);
   const [form, setForm] = useState<CartaForm | null>(null);
   const [products, setProducts] = useState<Product[]>([]);
+  const [hasPayee, setHasPayee] = useState(true);
   const [tab, setTab] = useState<Tab>('portada');
   const [saving, setSaving] = useState(false);
   const toast = useToast();
@@ -33,10 +35,10 @@ export default function CartaPage() {
   const load = useCallback(async () => {
     setState('loading');
     try {
-      if (!(await getStatus()).features?.carta) { setState('locked'); return; }
       const c = await api<Carta>('/api/carta');
       setCarta(c); setForm(toForm(c)); setState('ready');
       loadProducts();
+      api<Record<string, string>>('/api/settings').then((s) => setHasPayee(Boolean(s.payments_yape_phone || s.payments_plin_phone))).catch(() => {});
     } catch { setState('error'); }
   }, [loadProducts]);
   useEffect(() => { void load(); }, [load]);
@@ -61,14 +63,6 @@ export default function CartaPage() {
     } finally { setSaving(false); }
   }
 
-  async function share() {
-    if (!carta) return;
-    const text = `Mira nuestra carta y haz tu pedido: ${carta.url}`;
-    // The native sheet offers WhatsApp Status, groups and Instagram; the wa.me fallback is for desktop.
-    if (navigator.share) { try { await navigator.share({ text }); } catch { /* closed by the user */ } return; }
-    window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank', 'noopener');
-  }
-
   return (
     <Shell>
       <PageBody className="max-w-3xl p-6 lg:p-8">
@@ -76,14 +70,12 @@ export default function CartaPage() {
 
         {state === 'loading' && <div className="grid place-items-center py-20"><Spinner /></div>}
         {state === 'error' && <EmptyState title="No pudimos cargar tu carta" action={<Button variant="secondary" onClick={load}>Reintentar</Button>} tall />}
-        {state === 'locked' && (
-          <EmptyState icon={<Lock size={24} />} title="Disponible en el plan Pro"
-            desc="Publica una carta con tu logo y tus colores, comparte el enlace o el QR y recibe los pedidos ya armados en tu WhatsApp."
-            action={<Link href="/settings?tab=plan"><Button>Ver planes</Button></Link>} tall />
-        )}
 
         {state === 'ready' && carta && form && (
           <div className="grow-0 space-y-6 pb-6">
+            {carta.blocked && (
+              <Card className="border-danger/30 bg-danger/5 p-4 text-sm text-fg">Retiramos tu carta de internet. Escríbenos a <a href="mailto:hola@wabos.co" className="font-medium text-brand hover:underline">hola@wabos.co</a> para revisarlo contigo.</Card>
+            )}
             <Card className="flex flex-col gap-5 p-5 sm:flex-row">
               <div className="min-w-0 flex-1">
                 <Badge tone={carta.published ? 'success' : 'neutral'} dot>{carta.published ? 'Publicada' : 'Sin publicar'}</Badge>
@@ -96,7 +88,7 @@ export default function CartaPage() {
                   </a>
                   {carta.published && (
                     <>
-                      <Button variant="secondary" size="sm" onClick={share}><Share2 size={14} /> Compartir</Button>
+                      <Button variant="secondary" size="sm" onClick={() => shareLink(carta.url)}><Share2 size={14} /> Compartir</Button>
                       <Button variant="secondary" size="sm" onClick={() => navigator.clipboard.writeText(carta.url).then(() => toast('Enlace copiado', 'success'), () => toast('No se pudo copiar', 'error'))}><Copy size={14} /> Copiar enlace</Button>
                       <Button variant="ghost" size="sm" disabled={saving} onClick={async () => {
                         if (await confirm({ title: 'Dejar de publicar', message: 'El enlace y el QR dejarán de abrir tu carta hasta que la publiques otra vez.', confirmLabel: 'Dejar de publicar', danger: true })) void save({ published: false });
@@ -151,6 +143,11 @@ export default function CartaPage() {
                   <Field label="Dirección de tu carta" hint={`${carta.url.slice(0, carta.url.lastIndexOf('/') + 1).replace(/^https?:\/\//, '')}…`}>
                     <Input value={form.slug} maxLength={40} autoCapitalize="none" autoCorrect="off" spellCheck={false} onChange={(e) => set({ slug: e.target.value.toLowerCase().replace(/\s+/g, '-').replace(/[^a-z0-9-]/g, '') })} />
                   </Field>
+                  <div className="mt-4 border-t border-border pt-4">
+                    {carta.can_hide_badge
+                      ? <Row label="Mostrar «Hecho con WABOS»" desc="Va pequeño, al final de la carta."><Switch label="Mostrar «Hecho con WABOS»" checked={!form.hide_badge} onChange={(on) => set({ hide_badge: !on })} /></Row>
+                      : <p className="text-xs text-muted">Al final de tu carta dice «Hecho con WABOS». Con un plan de pago puedes quitarlo. <Link href="/settings?tab=plan" className="font-medium text-brand hover:underline">Ver planes</Link></p>}
+                  </div>
                 </SectionCard>
               </>
             )}
@@ -158,7 +155,7 @@ export default function CartaPage() {
             {tab === 'pedidos' && (
               <>
                 <SectionCard title="Contacto">
-                    <Field label="WhatsApp que recibe los pedidos" hint={carta.default_phone ? `Vacío = tu número conectado (${carta.default_phone}).` : 'Conecta tu número o escríbelo aquí.'}>
+                    <Field label="WhatsApp que recibe los pedidos" hint={carta.default_phone ? `Vacío = tu número conectado (${carta.default_phone}).` : 'A este número te llegan los pedidos. No hace falta conectarlo.'}>
                       <Input value={form.phone} inputMode="tel" maxLength={30} onChange={(e) => set({ phone: e.target.value })} placeholder="987 654 321" />
                     </Field>
                 </SectionCard>
@@ -175,11 +172,19 @@ export default function CartaPage() {
                     {form.delivery && <Field label="Nota de delivery"><Input value={form.delivery_note} maxLength={200} onChange={(e) => set({ delivery_note: e.target.value })} placeholder="Ej. El costo del delivery se confirma por WhatsApp" /></Field>}
                   </div>
                 </SectionCard>
-                <SectionCard title="Pedidos automáticos">
-                  <Row label="Crear el cobro cuando llega un pedido" desc="WABOS registra el pedido en Cobros y le responde al cliente con el total y tu Yape o Plin. Funciona con los pedidos que llegan al número conectado a WABOS.">
-                    <Switch label="Crear el cobro cuando llega un pedido" checked={form.auto_orders} onChange={(auto_orders) => set({ auto_orders })} />
+                <SectionCard title="Pago">
+                  <Row label="Mostrar tu Yape o Plin al terminar el pedido" desc="El cliente ve el total, tu número y a nombre de quién está. Sale cuando el costo del delivery es fijo o si recoge.">
+                    <Switch label="Mostrar tu Yape o Plin al terminar el pedido" checked={form.show_payments} onChange={(show_payments) => set({ show_payments })} />
                   </Row>
+                  {form.show_payments && !hasPayee && <p className="mt-3 text-sm text-warn">Falta tu número de Yape o Plin. <Link href="/settings?tab=pagos" className="font-medium text-brand hover:underline">Agrégalo en Ajustes</Link></p>}
                 </SectionCard>
+                {carta.default_phone && (
+                  <SectionCard title="Respuesta automática">
+                    <Row label="Responder solo cuando llega un pedido" desc="Tu WhatsApp conectado le contesta con el total y cómo pagar. Si lo apagas, el pedido espera a que lo aceptes en Pedidos.">
+                      <Switch label="Responder solo cuando llega un pedido" checked={form.auto_orders} onChange={(auto_orders) => set({ auto_orders })} />
+                    </Row>
+                  </SectionCard>
+                )}
                 <SectionCard title="Horario">
                   <HoursEditor value={form.hours} onChange={(hours) => set({ hours })} />
                   {form.hours && (
@@ -193,6 +198,9 @@ export default function CartaPage() {
               </>
             )}
 
+            {tab === 'productos' && carta.products_shown !== null && products.length > carta.products_shown && (
+              <p className="rounded-xl bg-warn/10 p-3.5 text-sm text-fg">Tu plan muestra {carta.products_shown} productos y tienes {products.length}. Los más nuevos no salen en la carta. <Link href="/settings?tab=plan" className="font-medium text-brand hover:underline">Ver planes</Link></p>
+            )}
             {tab === 'productos' && <CartaProducts products={products} order={form.category_order} onOrder={(category_order) => set({ category_order })} onChanged={loadProducts} toast={toast} />}
 
             <SaveBar dirty={dirty} saving={saving} onSave={() => save()} onDiscard={() => setForm(toForm(carta))} />

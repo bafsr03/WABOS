@@ -135,6 +135,14 @@ export function startPushDispatcher(): void {
           await sendPush(businessId, event.level === 'out'
             ? { title: `Se agotó ${p.name}`, body: 'Toca para ver cuánto pedir y registrar la reposición.', url: `/catalog?tab=inventario&reponer=${p.id}`, tag: `stock-${p.id}` }
             : { title: `Quedan ${stock} · ${p.name}`, body: `Llegó a tu stock mínimo (${p.min}). Toca para reponer.`, url: `/catalog?tab=inventario&reponer=${p.id}`, tag: `stock-${p.id}` });
+        } else if (event.type === 'order.updated' && event.arrived) {
+          const o = event.order;
+          await sendPush(businessId, {
+            title: `Nuevo pedido${o.total ? ` · ${o.total}` : ''}`,
+            body: `${o.name} · ${o.mode === 'delivery' ? 'Delivery' : 'Recojo'}: ${o.summary}`, url: '/pedidos',
+            // Same tag as the chat's: it takes the place of "Nuevo mensaje" with the raw order text.
+            tag: o.conversationId ? `chat-${o.conversationId}` : `order-${o.id}`,
+          });
         } else if (event.type === 'message.new' && event.message?.direction === 'in') {
           await sendPush(businessId, { title: 'Nuevo mensaje', body: String(event.message?.text ?? '').slice(0, 120) || 'Tienes un mensaje nuevo.', url: '/inbox', tag: `chat-${event.conversationId}` });
         }

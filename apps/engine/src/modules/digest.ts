@@ -62,17 +62,28 @@ export async function composeDigest(day: string): Promise<Digest> {
     [biz, PURCHASE_CATEGORY, day],
   ))?.total ?? 0;
   const pending = await one<{ n: number; total: number }>(
-    `SELECT COUNT(*)::int AS n, COALESCE(SUM(amount),0)::float8 AS total FROM charges WHERE business_id = $1 AND status = 'pending'`,
+    // Carta orders of a shop without a linked WhatsApp have no charge of their own.
+    `SELECT COUNT(*)::int AS n, COALESCE(SUM(amount),0)::float8 AS total FROM (
+       SELECT amount FROM charges WHERE business_id = $1 AND status = 'pending'
+       UNION ALL
+       SELECT subtotal + COALESCE(fee, 0) FROM orders
+        WHERE business_id = $1 AND status = 'accepted' AND charge_id IS NULL AND sale_id IS NULL) p`,
     [biz],
   );
   // Orders paid today that still have to physically go somewhere. Uses the same
   // day boundary as the rest of the digest, so it matches the sales figures above.
   const deliveries = await many<{ contact_name: string; contact_phone: string; amount: number; delivery_address: string; delivery_reference: string | null }>(
-    `SELECT ct.name AS contact_name, ct.phone AS contact_phone, ch.amount, ch.delivery_address, ch.delivery_reference
-       FROM charges ch JOIN contacts ct ON ct.id = ch.contact_id
-      WHERE ch.business_id = $1 AND ch.status = 'paid' AND ch.delivery_address IS NOT NULL
-        AND ${onDay('ch.paid_at', timezone, '$2')}
-      ORDER BY ch.paid_at`,
+    `SELECT * FROM (
+       SELECT ct.name AS contact_name, ct.phone AS contact_phone, ch.amount, ch.delivery_address, ch.delivery_reference, ch.paid_at
+         FROM charges ch JOIN contacts ct ON ct.id = ch.contact_id
+        WHERE ch.business_id = $1 AND ch.status = 'paid' AND ch.delivery_address IS NOT NULL
+          AND NOT EXISTS (SELECT 1 FROM orders o WHERE o.charge_id = ch.id AND o.status = 'done')
+       UNION ALL
+       SELECT o.customer_name, '', o.subtotal + COALESCE(o.fee, 0), o.address, NULLIF(o.reference, ''), s.sold_at
+         FROM orders o JOIN sales s ON s.id = o.sale_id AND s.status = 'completed'
+        WHERE o.business_id = $1 AND o.charge_id IS NULL AND o.mode = 'delivery' AND o.status <> 'done') d
+      WHERE ${onDay('d.paid_at', timezone, '$2')}
+      ORDER BY d.paid_at`,
     [biz, day],
   );
 

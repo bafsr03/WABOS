@@ -13,8 +13,8 @@ export interface Brand extends BrandForm {
   logo: string | null; background_url: string | null;
   /** Edited on the carta page, here only for the preview. cover_url is the promotion's photo. */
   texts: { notice: string; promo_title: string; promo_text: string }; cover_url: string | null;
-  /** Photo uploads are configured / the plan includes the carta. */
-  canUpload: boolean; carta: boolean;
+  /** Photo uploads are configured. */
+  canUpload: boolean;
 }
 
 /** 'foto' without a photo looks plain to customers, so it reads as plain here too. */

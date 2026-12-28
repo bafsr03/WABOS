@@ -23,8 +23,8 @@ export function PricingTeaser() {
         <SectionHeading
           center
           eyebrow="Precios"
-          title={<>Desde <span className="tabular">S/<Counter value={cheapest} /></span> al mes</>}
-          subtitle="Todos los planes traen inbox, empleado IA, cobros y caja. Cambia el tamaño: cuántos contactos, productos y respuestas automáticas al mes. Pro suma tu carta digital."
+          title={<>Gratis para empezar, y desde <span className="tabular">S/<Counter value={cheapest} /></span> al mes</>}
+          subtitle="Todos traen carta digital, pedidos, caja y empleado IA. Cambia el tamaño: cuántos productos, contactos y respuestas automáticas al mes."
         />
       </Reveal>
 

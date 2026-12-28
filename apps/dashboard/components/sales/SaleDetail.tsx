@@ -138,7 +138,7 @@ export default function SaleDetail({ sale, methods, today, onClose, onChanged, o
               className="mt-3 flex w-full items-center gap-3 rounded-xl border border-border bg-surface px-3.5 py-3 text-left transition hover:border-border-strong hover:bg-surface-2">
               <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-brand/10 text-brand"><FileText size={17} /></span>
               <span className="min-w-0 flex-1">
-                <span className="block text-sm font-medium text-fg">{s.document_code ? 'Nota de venta' : 'Emitir nota de venta'}</span>
+                <span className="block text-sm font-medium text-fg">{s.sunat_type === 'factura' ? 'Factura' : s.sunat_type === 'boleta' ? 'Boleta' : s.document_code ? 'Nota de venta' : 'Emitir comprobante'}</span>
                 <span className="tabular block truncate text-xs text-muted">{s.document_code ?? 'Con tu logo · para enviar como imagen o PDF'}</span>
               </span>
               <ChevronRight size={16} className="shrink-0 text-subtle" />

@@ -61,10 +61,11 @@ export default function GoogleCallback() {
 
     (async () => {
       try {
-        if (await googleLogin(idToken)) track('register_done');
+        const isNew = await googleLogin(idToken);
+        if (isNew) track('register_done');
         // Resume the WhatsApp socket if a previous session paused it (best-effort).
-        await api('/api/session/open', { method: 'POST' }).catch(() => {});
-        window.location.href = next;
+        await api('/api/session/open', { method: 'POST', body: JSON.stringify({ resume: true }) }).catch(() => {});
+        window.location.href = isNew ? '/start' : next;
       } catch (err: any) {
         setError(err?.message ?? 'No se pudo iniciar sesión con Google');
       }

@@ -21,8 +21,8 @@ export const HOME_FAQS: Faq[] = [
     a: 'La IA que trae WhatsApp Business sirve para contestar preguntas, y está bien para eso. WABOS empieza donde termina la conversación: revisa cada captura de pago contra la notificación real antes de darla por buena, registra la venta, descuenta el stock y te deja la caja cuadrada al cierre del día. Contestar es la parte fácil; lo que te cuesta plata es lo que pasa después.',
   },
   {
-    q: '¿Tengo que cambiar de número o crear una cuenta de WhatsApp Business?',
-    a: 'No. WABOS se vincula al número que ya usas, tal como está. Da igual si tienes WhatsApp normal o WhatsApp Business: se conecta como un dispositivo más, igual que cuando abres WhatsApp Web en la computadora. Tus clientes te siguen escribiendo al mismo número de siempre y no notan nada distinto.',
+    q: '¿Tengo que conectar mi WhatsApp o cambiar de número?',
+    a: 'No. Con tu carta, el cliente te escribe a tu número de siempre y el pedido aparece también en WABOS; no conectas nada. Conectar es opcional y sirve para que la IA conteste tus chats y revise las capturas de pago. Funciona con WhatsApp normal o Business, como un dispositivo más, igual que WhatsApp Web.',
   },
   {
     q: 'Ya tengo a alguien contestando el WhatsApp. ¿Lo reemplaza?',
@@ -34,15 +34,23 @@ export const HOME_FAQS: Faq[] = [
   },
   {
     q: '¿Se puede bloquear mi número?',
-    a: 'Es el riesgo real de cualquier herramienta que se conecte a WhatsApp, y preferimos decirlo. Para reducirlo, los envíos masivos salen espaciados de forma aleatoria y nunca de golpe. Aun así, ningún proveedor puede garantizarte que WhatsApp no tome medidas, así que la recomendación es empezar con volúmenes moderados y escribirle sobre todo a gente que ya te conoce.',
+    a: 'Si solo usas la carta, los pedidos y la caja, no conectas tu número y ese riesgo no existe. Si lo conectas para usar la IA, es el riesgo real de cualquier herramienta de este tipo, y preferimos decirlo. Para reducirlo, los envíos masivos salen espaciados de forma aleatoria y nunca de golpe. Aun así, ningún proveedor puede garantizarte que WhatsApp no tome medidas, así que la recomendación es empezar con volúmenes moderados y escribirle sobre todo a gente que ya te conoce.',
   },
   {
     q: '¿Funciona si no quiero usar la IA?',
-    a: 'Sí, y mucha gente empieza así. Sin activar la IA, WABOS te sirve igual como inbox, CRM, catálogo, punto de venta, caja y reportes — y la verificación de pagos sigue funcionando. La IA es una capa encima que puedes prender, apagar, o dejar activa solo en algunas conversaciones.',
+    a: 'Sí, y mucha gente empieza así. Sin activar la IA, WABOS te sirve igual para tu carta, tus pedidos, tu punto de venta, tu caja y tus reportes. La IA es una capa encima que puedes prender, apagar, o dejar activa solo en algunas conversaciones.',
   },
 ];
 
 export const PRICING_FAQS: Faq[] = [
+  {
+    q: '¿El plan gratis vence?',
+    a: 'No. Puedes quedarte ahí el tiempo que quieras. Te conviene pasar a Básico cuando tengas más de 20 productos, cuando quieras quitar «Hecho con WABOS» de tu carta o cuando la IA necesite contestar más mensajes.',
+  },
+  {
+    q: '¿WABOS cobra comisión por pedido?',
+    a: 'No. Tus clientes te pagan directo a ti, en efectivo o a tu Yape o Plin. Solo pagas tu plan.',
+  },
   {
     q: '¿Puedo cambiar de plan cuando quiera?',
     a: 'Sí, cuando quieras. Los días que ya pagaste pasan al plan nuevo según su precio. No hay permanencia ni penalidad: pagas mes a mes y, si no sigues, tu cuenta vuelve al espacio gratuito.',

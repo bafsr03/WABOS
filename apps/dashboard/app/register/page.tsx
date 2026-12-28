@@ -25,9 +25,9 @@ export default function RegisterPage() {
     try {
       await register(email.trim(), password, businessName.trim());
       track('register_done');
-      // New tenant → go straight to linking WhatsApp. Hard load (not router.replace)
-      // so an iOS standalone PWA stays fullscreen instead of dropping into Safari.
-      window.location.href = '/connect';
+      // New shop → its carta first. Hard load (not router.replace) so an iOS
+      // standalone PWA stays fullscreen instead of dropping into Safari.
+      window.location.href = '/start';
     } catch (err: any) {
       setError(err.message ?? 'No se pudo crear la cuenta');
     } finally {
@@ -51,7 +51,7 @@ export default function RegisterPage() {
           <img src="/logo.png" alt="WABOS" width={40} height={40} className="h-10 w-10 rounded-xl object-cover shadow-[0_6px_18px_-4px_var(--brand)]" />
           <span className="font-display text-2xl font-semibold tracking-tight text-fg">WAB<span className="text-brand">OS</span></span>
         </div>
-        <p className="mt-3 text-sm text-muted">Crea tu cuenta y conecta tu WhatsApp.</p>
+        <p className="mt-3 text-sm text-muted">Crea tu cuenta y publica tu carta en unos minutos. Gratis y sin tarjeta.</p>
 
         <label className="mt-7 mb-1.5 block text-sm font-medium text-fg">Nombre del negocio</label>
         <div className="relative">
@@ -77,7 +77,7 @@ export default function RegisterPage() {
           {loading ? 'Creando…' : <>Crear cuenta <ArrowRight size={15} /></>}
         </Button>
 
-        <SocialAuth next="/connect" />
+        <SocialAuth />
 
         <p className="mt-4 text-center text-sm text-muted">
           ¿Ya tienes cuenta? <Link href="/login" className="font-medium text-brand hover:underline">Inicia sesión</Link>

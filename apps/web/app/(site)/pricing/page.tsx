@@ -10,7 +10,7 @@ import { PricingTable } from './PricingTable';
 
 export const metadata = buildMetadata({
   title: 'Precios',
-  description: 'Planes de WABOS desde S/29 al mes, en soles e IGV incluido. Empleado IA, cobros verificados, punto de venta y caja en todos. Sin permanencia.',
+  description: 'WABOS es gratis para empezar y cuesta desde S/39 al mes, en soles e IGV incluido. Carta digital, pedidos, caja y empleado IA en todos los planes.',
   path: '/pricing',
 });
 
@@ -34,17 +34,13 @@ export default function PricingPage() {
                 center
                 className="mt-6"
                 title="Un plan para cada etapa de tu negocio"
-                subtitle="En soles, IGV incluido y sin permanencia. Todos traen inbox, empleado IA, cobros verificados, punto de venta y caja. ADN de voz viene desde Avanzado y la carta digital, en Pro."
+                subtitle="En soles, IGV incluido y sin permanencia. Todos traen carta digital, pedidos, punto de venta, caja y empleado IA. Subes de plan cuando tu negocio lo pide."
               />
             </div>
           </Reveal>
 
           <PricingTable />
 
-          <p className="mt-8 text-center text-sm text-subtle">
-            ¿Solo quieres probarlo? Al registrarte no se te pide tarjeta: entras a un espacio gratuito con
-            límites reducidos para usarlo con clientes reales antes de elegir plan.
-          </p>
         </Container>
       </section>
 
@@ -120,7 +116,7 @@ export default function PricingPage() {
                 el mes siguiente — pero tu inbox, tus cobros, tu punto de venta y todo lo demás siguen
                 funcionando con normalidad. Verás el aviso en el panel y puedes subir de plan para
                 reactivarla al instante. Con los contactos, productos y agentes es igual de simple: al llegar
-                al tope, el sistema te avisa en vez de cobrarte de más sin preguntar.
+                al tope, el sistema te avisa en vez de cobrarte de más sin preguntar. Tu carta sigue publicada en cualquier plan.
               </p>
             </div>
           </div>

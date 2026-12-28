@@ -13,9 +13,20 @@ const GRACE_DAYS = 5;
 const DAY = 86_400;
 const bad = (message: string) => Object.assign(new Error(message), { statusCode: 400 });
 
-/** Soles per month. The website and Ajustes show the same prices. */
-export const PLAN_PRICE = { basico: 29, avanzado: 69, pro: 139 } as const;
+/** Soles per month. The website shows the same prices (apps/web/lib/plans.ts). */
+export const PLAN_PRICE = { basico: 39, avanzado: 79, pro: 139 } as const;
 type Tier = (typeof MANUAL_TIERS)[number];
+/** Until December 2026. Whoever was paying it keeps it while their plan doesn't lapse. */
+const OLD_PRICE: Partial<Record<Tier, number>> = { basico: 29, avanzado: 69 };
+
+/** What each plan costs THIS business per month. */
+export async function pricesFor(businessId: number): Promise<Record<Tier, number>> {
+  const last = await one<{ tier: Tier; per_month: number }>(
+    `SELECT p.tier, (p.amount / p.months)::float8 AS per_month FROM manual_payments p JOIN businesses b ON b.id = p.business_id
+      WHERE p.business_id = $1 AND b.subscription_status = 'manual' AND b.plan_tier = p.tier ORDER BY p.id DESC LIMIT 1`, [businessId]);
+  const old = last && OLD_PRICE[last.tier];
+  return { ...PLAN_PRICE, ...(old && last.per_month <= old ? { [last.tier]: old } : {}) };
+}
 
 function refusal(biz: { plan_tier: string; status: string | null; ends: number | null } | undefined, now: number): string | null {
   if (!biz) return 'Ese negocio no existe';

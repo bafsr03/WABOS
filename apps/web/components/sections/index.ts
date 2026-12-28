@@ -7,3 +7,4 @@ export { TrustBand } from './TrustBand';
 export { PricingTeaser } from './PricingTeaser';
 export { ReelSection } from './ReelSection';
 export { SetupSteps } from './SetupSteps';
+export { CartaSection } from './CartaSection';

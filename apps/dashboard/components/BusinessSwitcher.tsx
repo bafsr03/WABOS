@@ -8,7 +8,7 @@ import { Avatar, Badge, Button, Input } from '@/components/ui/primitives';
 import { Modal } from '@/components/ui/Modal';
 import { cn } from '@/lib/cn';
 
-const TIER_LABEL: Record<string, string> = { free: 'Free', pro: 'Pro', enterprise: 'Enterprise' };
+const TIER_LABEL: Record<string, string> = { free: 'Gratis', basico: 'Básico', avanzado: 'Avanzado', pro: 'Pro', enterprise: 'Empresarial' };
 
 // Workspace switcher for accounts that own more than one business. Persists the
 // active business id (sent as X-Business-Id by lib/api) and reloads on switch so

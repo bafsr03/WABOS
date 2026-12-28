@@ -53,7 +53,7 @@ import { runBackup, latestBackup } from '../workers/backup.js';
 import { saveSubscription, removeSubscription, isPushConfigured, vapidPublicKey, saveDeviceToken, removeDeviceToken } from '../modules/push.js';
 import { getPaymentSettings } from '../modules/charges.js';
 import { featureFlags, getPlanTier, isFeatureEnabled, assertWithinLimit, getAiUsage, isAiSpendWithinLimit } from '../modules/entitlements.js';
-import { isAdminUser, getAdminOverview } from '../modules/admin.js';
+import { isAdminUser, getAdminOverview, setCartaBlocked } from '../modules/admin.js';
 import { confirmFlowPayment } from '../modules/billing/flow.js';
 import { createCheckoutSession, createPortalSession, handleWebhook, isBillingAvailable, changePlan, cancelSubscription, resumeSubscription, syncSubscriptionFromProvider } from '../modules/billing/index.js';
 import { startAgentTest, sendTestMessage, deleteTestConversation, sendTestReceipt, injectTestNotification, simulateOwnerReply, NOT_A_TEST, AI_UNAVAILABLE, AI_FAILED } from '../modules/agent-testing.js';
@@ -76,11 +76,16 @@ import {
 import { getKardex, getRestockInsights, setMinStock } from '../modules/kardex.js';
 import { suggestSku, findSkuOwner, type SkuProduct } from '../modules/sku.js';
 import {
-  CARTA_FEATURE, CartaError, cartaInput, cartaTexts, cartaProductInput, getCarta, getPublicCarta, getPublicCartaLogo, requireCarta,
-  saveCarta, saveCartaProduct,
+  CartaError, cartaInput, cartaTexts, cartaProductInput, getCarta, getPublicCarta, getPublicCartaLogo,
+  isCartaPublished, saveCarta, saveCartaProduct,
 } from '../modules/carta.js';
 import { LOGO_RE, brandInput, getBrand, saveBrand, setBrandImage } from '../modules/brand.js';
-import { orderInput, registerOrder, confirmOrder } from '../modules/carta-orders.js';
+import {
+  OrderError, orderInput, registerOrder, confirmOrder, listOrders, countNewOrders, acceptOrder, payOrder, finishOrder, cancelOrder,
+  cancelOrderOfCharge, deleteOrder,
+} from '../modules/carta-orders.js';
+import { pricesFor } from '../modules/manual-plans.js';
+import { accountInput, disconnectSunat, getSaleSunat, getSunatAccount, issueDocument, issueInput, refreshDocument, saveSunatAccount, voidDocument } from '../modules/sunat.js';
 import { DocumentError, getDocumentProfile, saveDocumentProfile, getSaleDocument, saveSaleDocument, profileInput, documentInput } from '../modules/documents.js';
 import { isStorageConfigured, uploadProductImage, uploadImage } from '../modules/storage.js';
 import { safeEqual, clientIp, csvCell, safeMediaType } from '../security/index.js';
@@ -335,12 +340,13 @@ export async function buildApi() {
     reply.code(429).header('Retry-After', String(limiter.retryAfter(key))).send({ error: TOO_MANY });
   const AI_SPEND_REACHED = 'Llegaste al límite de uso de IA de tu plan este mes.';
 
-  // The page registers the order as the customer leaves for WhatsApp. It becomes
-  // a charge only if their message arrives, so a fake order costs nothing.
+  // The page registers the order as the customer leaves for WhatsApp. With a
+  // linked number nobody is told until the message arrives; without one the
+  // order goes straight to the Pedidos screen.
   const orderLimit = new RateLimiter(40, 10 * 60_000);
   app.post('/api/public/carta/:slug/orders', async (req, reply) => {
     if (orderLimit.hit(clientIp(req))) return reply.code(429).send({ error: TOO_MANY });
-    return { registered: await registerOrder((req.params as any).slug, previewOf(req), orderInput.parse(req.body ?? {})) };
+    return { registered: await registerOrder((req.params as any).slug, previewOf(req), orderInput.parse(req.body ?? {}), async () => (await waState()).status === 'connected') };
   });
 
   // ---- auth routes ----------------------------------------------------------
@@ -636,6 +642,9 @@ export async function buildApi() {
       qrDataUrl: wa.qr ? await QRCode.toDataURL(wa.qr, { margin: 1, width: 320 }) : null,
       aiAvailable: isAiAvailable(),
       planTier: await getPlanTier(),
+      planPrices: await pricesFor(currentBusinessId()),
+      cartaPublished: await isCartaPublished(),
+      newOrders: await countNewOrders(),
       features: await featureFlags(),
       accountPhone: await getSetting('account_phone', ''),
       billingAvailable: isBillingAvailable(),
@@ -674,6 +683,15 @@ export async function buildApi() {
     return activateManualPlan({ ...body, userId: uid });
   });
 
+  // Any shop can publish a page under our domain, so we can take one down.
+  app.post('/api/admin/carta', async (req, reply) => {
+    if (!(await isAdminUser((req as any).uid))) return reply.code(403).send({ error: 'Acceso restringido' });
+    const body = z.object({ businessId: z.number().int().positive(), blocked: z.boolean() }).parse(req.body);
+    if (!(await setCartaBlocked(body.businessId, body.blocked))) return reply.code(404).send({ error: 'Ese negocio no tiene carta' });
+    logger.warn({ uid: (req as any).uid, ...body }, 'admin changed the visibility of a carta');
+    return { ok: true };
+  });
+
   app.post('/api/logout', async () => {
     await waLogout();
     return { ok: true };
@@ -706,7 +724,11 @@ export async function buildApi() {
     return waPairWithCode(phone);
   });
 
-  app.post('/api/session/open', async () => {
+  // `resume` = signing in: only shops that linked a number have a session to
+  // resume. The others would get a QR socket nobody is looking at.
+  app.post('/api/session/open', async (req) => {
+    const { resume } = z.object({ resume: z.boolean().default(false) }).parse(req.body ?? {});
+    if (resume && !(await getSetting('account_phone', ''))) return { ok: true };
     await waSessionOpen();
     return { ok: true };
   });
@@ -1449,6 +1471,7 @@ export async function buildApi() {
     if (!charge) return reply.code(404).send({ error: 'Cobro no encontrado' });
     if (charge.status === 'paid') return reply.code(409).send({ error: 'Ese cobro ya está pagado' });
     if (charge.status !== 'cancelled') await setChargeStatus(id, 'cancelled');
+    if (charge.order_code) await cancelOrderOfCharge(id);
     return { ok: true };
   });
 
@@ -1583,7 +1606,35 @@ export async function buildApi() {
     method: z.string().max(40).optional(),
     channel: salesChannel.optional(),
   });
-  // ---- carta digital (Pro) ------------------------------------------------------
+  // ---- pedidos: every order made on the carta ----------------------------------
+  const orderRoute = (fn: (id: number, body: unknown) => Promise<unknown>) => async (req: any, reply: any) => {
+    try { return await fn(z.coerce.number().int().positive().parse(req.params.id), req.body ?? {}); }
+    catch (err) {
+      if (err instanceof OrderError) return reply.code(err.status).send({ error: err.message, code: err.code });
+      throw err;
+    }
+  };
+  app.get('/api/orders', async (req) => listOrders(z.object({ view: z.enum(['open', 'closed']).default('open') }).parse(req.query).view));
+  app.get('/api/orders/new-count', async () => ({ count: await countNewOrders() }));
+  app.post('/api/orders/:id/accept', orderRoute(async (id, body) => {
+    const { deliveryFee } = z.object({ deliveryFee: z.number().min(0).max(10_000).optional() }).parse(body);
+    const { reply, contactId } = await acceptOrder(id, deliveryFee);
+    if (!reply) return { reply: null, sent: false };
+    if (!contactId) return { reply, sent: false }; // answered from the shop's own phone
+    const conversation = await getOrCreateConversation(contactId);
+    return { reply, sent: await sendText({ conversationId: conversation.id, text: reply, fromAi: true, humanized: false }) };
+  }));
+  app.post('/api/orders/:id/pay', orderRoute(async (id, body) => {
+    const { method, done } = z.object({ method: z.string().min(1).max(40), done: z.boolean().default(false) }).parse(body);
+    if (!(await getSalesSettings()).paymentMethods.some((m) => m.id === method)) throw new OrderError(400, 'BAD_METHOD', 'Elige cómo te pagaron.');
+    await payOrder(id, method, done);
+    return { ok: true };
+  }));
+  app.post('/api/orders/:id/done', orderRoute(async (id) => { await finishOrder(id); return { ok: true }; }));
+  app.post('/api/orders/:id/cancel', orderRoute(async (id) => { await cancelOrder(id); return { ok: true }; }));
+  app.delete('/api/orders/:id', orderRoute(async (id) => { await deleteOrder(id); return { ok: true }; }));
+
+  // ---- carta digital -------------------------------------------------------------
   const cartaError = (reply: any, err: unknown) => {
     if (err instanceof CartaError) return reply.code(err.status).send({ error: err.message, code: err.code });
     throw err;
@@ -1593,7 +1644,7 @@ export async function buildApi() {
     return { ...carta, qr: await QRCode.toDataURL(carta.url, { margin: 2, width: 1024, errorCorrectionLevel: 'M' }), canUpload: isStorageConfigured() };
   };
   app.get('/api/carta', async (_req, reply) => {
-    try { await requireCarta(); return await cartaView(); } catch (err) { return cartaError(reply, err); }
+    try { return await cartaView(); } catch (err) { return cartaError(reply, err); }
   });
   app.put('/api/carta', async (req, reply) => {
     const body = cartaInput.parse(req.body ?? {});
@@ -1601,7 +1652,7 @@ export async function buildApi() {
   });
 
   // ---- marca: one place for the logo, the colours and the details (Ajustes → Marca) ----
-  const brandView = async () => ({ ...(await getBrand()), canUpload: isStorageConfigured(), carta: await isFeatureEnabled(CARTA_FEATURE), texts: await cartaTexts() });
+  const brandView = async () => ({ ...(await getBrand()), canUpload: isStorageConfigured(), texts: await cartaTexts() });
   app.get('/api/brand', brandView);
   app.put('/api/brand', async (req) => { await saveBrand(brandInput.parse(req.body ?? {})); return brandView(); });
   app.put('/api/brand/logo', async (req) => {
@@ -1614,7 +1665,6 @@ export async function buildApi() {
     const { image } = z.object({ image: z.object({ contentType: z.string().min(1), data: z.string().min(1) }).nullable() }).parse(req.body ?? {});
     try {
       if (!image) { await setBrandImage(slot, null); return { url: null }; }
-      await requireCarta(); // only the carta shows photos
       if (!isStorageConfigured()) return reply.code(503).send({ error: 'El almacenamiento de imágenes no está configurado' });
       const buffer = Buffer.from(image.data, 'base64');
       if (buffer.length === 0) return reply.code(400).send({ error: 'Imagen vacía' });
@@ -1634,7 +1684,7 @@ export async function buildApi() {
     try { return await saveCartaProduct(z.coerce.number().int().positive().parse((req.params as any).id), body); } catch (err) { return cartaError(reply, err); }
   });
 
-  // ---- comprobantes (nota de venta; boleta/factura once SUNAT is connected) ----
+  // ---- comprobantes (nota de venta ours; boleta/factura through Nubefact) ----
   const docError = (reply: any, err: unknown) => {
     if (err instanceof DocumentError) return reply.code(err.status).send({ error: err.message, code: err.code });
     throw err;
@@ -1642,7 +1692,27 @@ export async function buildApi() {
   app.get('/api/documents/profile', async () => getDocumentProfile());
   app.put('/api/documents/profile', async (req) => saveDocumentProfile(profileInput.parse(req.body ?? {})));
   app.get('/api/sales/:id/document', async (req, reply) => {
-    try { return await getSaleDocument(Number((req.params as any).id)); } catch (err) { return docError(reply, err); }
+    const id = Number((req.params as any).id);
+    try { return { ...(await getSaleDocument(id)), sunat: await getSaleSunat(id) }; } catch (err) { return docError(reply, err); }
+  });
+  app.get('/api/sunat', async () => getSunatAccount());
+  app.put('/api/sunat', async (req, reply) => {
+    const body = accountInput.parse(req.body ?? {});
+    try { return await saveSunatAccount(body); } catch (err) { return docError(reply, err); }
+  });
+  app.delete('/api/sunat', async (_req, reply) => {
+    try { await disconnectSunat(); return { ok: true }; } catch (err) { return docError(reply, err); }
+  });
+  app.post('/api/sales/:id/sunat', async (req, reply) => {
+    const body = issueInput.parse(req.body ?? {});
+    try { return await issueDocument(Number((req.params as any).id), body); } catch (err) { return docError(reply, err); }
+  });
+  app.post('/api/sunat/documents/:id/refresh', async (req, reply) => {
+    try { return await refreshDocument(Number((req.params as any).id)); } catch (err) { return docError(reply, err); }
+  });
+  app.post('/api/sunat/documents/:id/void', async (req, reply) => {
+    const { reason } = z.object({ reason: z.string().trim().min(3, 'Escribe el motivo').max(100) }).parse(req.body ?? {});
+    try { return await voidDocument(Number((req.params as any).id), reason); } catch (err) { return docError(reply, err); }
   });
   app.put('/api/sales/:id/document', async (req, reply) => {
     const body = documentInput.parse(req.body ?? {});

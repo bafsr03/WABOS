@@ -1,3 +1,4 @@
+import { saleLock } from './sunat.js';
 import type { PoolClient } from 'pg';
 import { one, many, none, tx, getAllSettings } from '../db/index.js';
 import { currentBusinessId, runWithBusiness } from '../context.js';
@@ -115,7 +116,8 @@ export async function assertOwnRefs(
 }
 
 // Record a full sale (line items + payment) and decrement stock atomically.
-export async function createSale(input: CreateSaleInput): Promise<Sale> {
+// `link` runs inside the same transaction: if it throws, there is no sale.
+export async function createSale(input: CreateSaleInput, link?: (client: PoolClient, saleId: number) => Promise<void>): Promise<Sale> {
   const businessId = currentBusinessId();
   await assertOwnRefs(businessId, input.contactId, input.items);
   const { paymentMethods } = await getSalesSettings();
@@ -145,6 +147,7 @@ export async function createSale(input: CreateSaleInput): Promise<Sale> {
         input.paymentMethod, feePct, feeAmount, net, input.currency ?? 'PEN', input.note ?? '', input.createdBy ?? 'dashboard',
       ],
     )).rows[0];
+    await link?.(client, row.id); // first: a refused sale must not touch stock
 
     for (const it of items) {
       await client.query(
@@ -193,24 +196,31 @@ export async function createSaleFromCharge(chargeId: number, method: string): Pr
     [chargeId, currentBusinessId()],
   );
   if (!charge) return;
-  // Map the receipt provider/verification method onto a payment method id.
-  const paymentMethod = method === 'plin' ? 'plin' : method === 'card' ? 'card' : 'yape';
   const { paymentMethods } = await getSalesSettings();
+  // A receipt names its provider (a bank counts as Yape); a person picks one of the shop's methods.
+  const paymentMethod = ['plin', 'card'].includes(method) || paymentMethods.some((m) => m.id === method) ? method : 'yape';
   const feePct = feePctFor(paymentMethods, paymentMethod);
   const feeAmount = round2(charge.amount * feePct / 100);
-  const inserted = await one<{ id: number }>(
-    `INSERT INTO sales (business_id, contact_id, channel, subtotal, total, payment_method, fee_pct, fee_amount, net, currency, charge_id, created_by, delivery_address, delivery_reference)
-     VALUES ($1,$2,'whatsapp',$3,$3,$4,$5,$6,$7,$8,$9,'ai',$10,$11)
-     ON CONFLICT (charge_id) WHERE charge_id IS NOT NULL DO NOTHING
-     RETURNING id`,
-    [charge.business_id, charge.contact_id, charge.amount, paymentMethod, feePct, feeAmount, round2(charge.amount - feeAmount), charge.currency, chargeId,
-     charge.delivery_address, charge.delivery_reference],
-  ).catch((err) => {
+  const inserted = await tx(async (client) => {
+    const row = (await client.query<{ id: number }>(
+      `INSERT INTO sales (business_id, contact_id, channel, subtotal, total, payment_method, fee_pct, fee_amount, net, currency, charge_id, created_by, delivery_address, delivery_reference)
+       VALUES ($1,$2,'whatsapp',$3,$3,$4,$5,$6,$7,$8,$9,'ai',$10,$11)
+       ON CONFLICT (charge_id) WHERE charge_id IS NOT NULL DO NOTHING
+       RETURNING id`,
+      [charge.business_id, charge.contact_id, charge.amount, paymentMethod, feePct, feeAmount, round2(charge.amount - feeAmount), charge.currency, chargeId,
+       charge.delivery_address, charge.delivery_reference],
+    )).rows[0];
+    // Together with the sale: an order that looks unpaid would be charged again.
+    // One that expired and was paid after all is a finished order.
+    if (row) await client.query(
+      `UPDATE orders SET sale_id = $2, status = CASE WHEN status IN ('cancelled', 'expired') THEN 'done' ELSE status END, updated_at = extract(epoch from now())::bigint
+        WHERE charge_id = $1 AND business_id = $3`, [chargeId, row.id, charge.business_id]);
+    return row;
+  }).catch((err) => {
     logger.warn({ err, chargeId }, 'createSaleFromCharge failed');
     return undefined;
   });
   if (!inserted) return; // already recorded, or the insert failed — never touch stock
-
   if (charge.items?.length) await materializeChargeItems(inserted.id, charge.business_id, charge.items, chargeId);
   bus.emitEvent({ type: 'register.updated', reason: 'sale', businessId: charge.business_id });
 }
@@ -270,7 +280,11 @@ export async function voidSale(id: number): Promise<{ ok: boolean; error?: strin
   const sale = await one<Sale>('SELECT * FROM sales WHERE id = $1 AND business_id = $2', [id, businessId]);
   if (!sale) return { ok: false, error: 'Venta no encontrada' };
   if (sale.status !== 'completed') return { ok: false, error: 'Esta venta ya fue anulada' };
-  await tx(async (client) => {
+  const locked = await tx(async (client) => {
+    // FOR UPDATE: issuing a boleta references the sale, so one of the two waits.
+    await client.query('SELECT 1 FROM sales WHERE id = $1 FOR UPDATE', [id]);
+    const lock = await saleLock(id, 'void', client);
+    if (lock) return lock;
     await client.query(`UPDATE sales SET status = 'void' WHERE id = $1`, [id]);
     const items = (await client.query<{ product_id: number | null; qty: number }>(
       'SELECT product_id, qty FROM sale_items WHERE sale_id = $1', [id],
@@ -288,7 +302,9 @@ export async function voidSale(id: number): Promise<{ ok: boolean; error?: strin
         }, client);
       }
     }
+    return null;
   });
+  if (locked) return { ok: false, error: locked };
   bus.emitEvent({ type: 'register.updated', reason: 'void' });
   return { ok: true };
 }
@@ -301,6 +317,8 @@ export async function deleteSale(id: number): Promise<{ ok: boolean; error?: str
   const sale = await one<Sale>('SELECT * FROM sales WHERE id = $1 AND business_id = $2', [id, businessId]);
   if (!sale) return { ok: false, error: 'Venta no encontrada' };
   if (sale.status !== 'void') return { ok: false, error: 'Solo puedes eliminar una venta que ya anulaste' };
+  const lock = await saleLock(id, 'delete');
+  if (lock) return { ok: false, error: lock };
   await none('DELETE FROM sales WHERE id = $1 AND business_id = $2', [id, businessId]);
   return { ok: true };
 }

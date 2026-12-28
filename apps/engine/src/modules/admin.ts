@@ -1,5 +1,6 @@
 import { one, many } from '../db/index.js';
 import { config } from '../config.js';
+import { cartaUrl } from './carta.js';
 import { currentPeriod } from './usage.js';
 
 // Owner-only ops console. These are the ONLY cross-tenant reads in the app: they
@@ -21,6 +22,13 @@ export interface AdminBusinessRow {
   utm_source: string | null;
   contacts: number; products: number; sales: number; revenue: number;
   ai_messages_month: number; ai_cost_month_usd: number; last_activity: number | null;
+  /** The public page, if it was ever published. `carta_blocked` = we took it down. */
+  carta_slug: string | null; carta_url: string | null; carta_blocked: boolean | null; orders: number;
+}
+
+/** Takes a store's page off our domain, or puts it back. false = it has none. */
+export async function setCartaBlocked(businessId: number, blocked: boolean): Promise<boolean> {
+  return !!(await one('UPDATE cartas SET blocked = $2 WHERE business_id = $1 RETURNING 1', [businessId, blocked]));
 }
 
 export interface AdminOverview {
@@ -31,16 +39,18 @@ export interface AdminOverview {
   /**
    * The acquisition funnel, in businesses (not users, not signups).
    *
-   * `activeWeek` is the North Star: a business whose AI answered a REAL customer
-   * in the last 7 days. Everything before it is a step that leaks —
-   * signup → WhatsApp connected is where most of the loss lives, and it is the
-   * number to watch before spending anything on traffic.
+   * `activeWeek` is the North Star: a business that sold something, or whose AI
+   * answered a REAL customer, in the last 7 days. Everything before it is a step
+   * that leaks — signup → carta published is the one to watch before spending
+   * anything on traffic. Linking WhatsApp is optional.
    */
   funnel: {
     signups: number; signups7d: number; signups30d: number;
+    cartas: number;         // published their page
+    ordered: number;        // got at least one order from it
     connected: number;      // linked a WhatsApp number at all
     everReplied: number;    // the AI has answered a real customer at least once
-    activeWeek: number;     // ...in the last 7 days  ← North Star
+    activeWeek: number;     // sold or replied in the last 7 days  ← North Star
     paying: number;
   };
   /** Signups grouped by first-touch source; 'directo' collects the un-tagged. */
@@ -86,7 +96,7 @@ export async function getAdminOverview(): Promise<AdminOverview> {
     tokensInMonth, tokensOutMonth, messagesMonth, tokensInAll, tokensOutAll,
     cacheReadMonth, cacheWriteMonth, estCostMonthUsd, estCostAllUsd,
     businessesAtCap, paying,
-    bizNew7d, bizNew30d, everReplied, activeWeek,
+    bizNew7d, bizNew30d, everReplied, activeWeek, cartas, ordered,
   ] = await Promise.all([
     count('SELECT COUNT(*)::int AS n FROM users'),
     count('SELECT COUNT(*)::int AS n FROM users WHERE created_at >= $1', [d7]),
@@ -131,11 +141,16 @@ export async function getAdminOverview(): Promise<AdminOverview> {
              JOIN conversations c ON c.id = m.conversation_id
              JOIN contacts ct ON ct.id = c.contact_id
             WHERE m.from_ai = 1 AND ct.is_test = 0`),
-    count(`SELECT COUNT(DISTINCT c.business_id)::int AS n
+    count(`SELECT COUNT(*)::int AS n FROM (
+           SELECT c.business_id
              FROM messages m
              JOIN conversations c ON c.id = m.conversation_id
              JOIN contacts ct ON ct.id = c.contact_id
-            WHERE m.from_ai = 1 AND ct.is_test = 0 AND m.timestamp >= $1`, [d7]),
+            WHERE m.from_ai = 1 AND ct.is_test = 0 AND m.timestamp >= $1
+           UNION
+           SELECT business_id FROM sales WHERE status = 'completed' AND sold_at >= $1) a`, [d7]),
+    count('SELECT COUNT(*)::int AS n FROM cartas WHERE published AND NOT blocked'),
+    count('SELECT COUNT(DISTINCT business_id)::int AS n FROM orders'),
   ]);
 
   const tierRows = await many<{ plan_tier: string; n: number }>(
@@ -159,6 +174,8 @@ export async function getAdminOverview(): Promise<AdminOverview> {
           WHERE m.business_id = b.id ORDER BY m.created_at LIMIT 1) AS owner_email,
        (SELECT COUNT(*)::int FROM contacts c WHERE c.business_id = b.id AND c.is_test = 0) AS contacts,
        (SELECT COUNT(*)::int FROM products p WHERE p.business_id = b.id) AS products,
+       (SELECT COUNT(*)::int FROM orders o WHERE o.business_id = b.id) AS orders,
+       ca.slug AS carta_slug, ca.blocked AS carta_blocked,
        (SELECT COUNT(*)::int FROM sales s WHERE s.business_id = b.id AND s.status = 'completed') AS sales,
        (SELECT COALESCE(SUM(total),0)::float FROM sales s WHERE s.business_id = b.id AND s.status = 'completed') AS revenue,
        COALESCE(au.messages, 0)::int AS ai_messages_month,
@@ -170,6 +187,7 @@ export async function getAdminOverview(): Promise<AdminOverview> {
        ) AS last_activity
      FROM businesses b
      LEFT JOIN ai_usage au ON au.business_id = b.id AND au.period = $1
+     LEFT JOIN cartas ca ON ca.business_id = b.id AND (ca.published OR ca.blocked)
      ORDER BY b.created_at DESC`, [period, priceIn, priceOut]);
 
   return {
@@ -179,7 +197,7 @@ export async function getAdminOverview(): Promise<AdminOverview> {
     activity: { messagesTotal, messages24h, messages7d, aiMessages30d },
     funnel: {
       signups: bizTotal, signups7d: bizNew7d, signups30d: bizNew30d,
-      connected: waConnected, everReplied, activeWeek, paying,
+      cartas, ordered, connected: waConnected, everReplied, activeWeek, paying,
     },
     bySource,
     commerce: { contacts, products, sales, revenue, revenue30d },
@@ -192,6 +210,6 @@ export async function getAdminOverview(): Promise<AdminOverview> {
       businessesAtCap,
     },
     subscriptions: { paying, byStatus },
-    list,
+    list: list.map((b) => ({ ...b, carta_url: b.carta_slug && cartaUrl(b.carta_slug) })),
   };
 }

@@ -2,6 +2,9 @@
 
 import { useEffect, useState } from 'react';
 import { api } from '@/lib/api';
+import { PLAN_PRICE } from '@/lib/plans';
+import { useConfirm } from '@/components/ui/Modal';
+import { useToast } from '@/components/ui/Toast';
 
 // Owner-only ops console. The backend (/api/admin/overview) enforces access by
 // email allow-list — this page just renders it and shows a friendly wall on 403.
@@ -12,6 +15,7 @@ interface BizRow {
   wa_phone: string | null; owner_email: string | null; utm_source: string | null;
   contacts: number; products: number; sales: number; revenue: number;
   ai_messages_month: number; ai_cost_month_usd: number; last_activity: number | null;
+  carta_url: string | null; carta_slug: string | null; carta_blocked: boolean | null; orders: number;
 }
 interface Overview {
   generatedAt: number;
@@ -20,7 +24,7 @@ interface Overview {
   activity: { messagesTotal: number; messages24h: number; messages7d: number; aiMessages30d: number };
   funnel: {
     signups: number; signups7d: number; signups30d: number;
-    connected: number; everReplied: number; activeWeek: number; paying: number;
+    cartas: number; ordered: number; connected: number; everReplied: number; activeWeek: number; paying: number;
   };
   bySource: Record<string, number>;
   commerce: { contacts: number; products: number; sales: number; revenue: number; revenue30d: number };
@@ -133,16 +137,18 @@ export default function AdminPage() {
           <h2 className="text-sm font-semibold uppercase tracking-wide text-fg">Embudo</h2>
           <span className="text-xs text-subtle">activos 7d = estrella polar</span>
         </div>
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
           <Stat label="Registros" value={int(data.funnel.signups)} sub={`+${int(data.funnel.signups7d)} en 7d · +${int(data.funnel.signups30d)} en 30d`} />
-          <Stat label="WhatsApp conectado" value={int(data.funnel.connected)} sub={pct(data.funnel.connected, data.funnel.signups)} />
-          <Stat label="La IA ya respondió" value={int(data.funnel.everReplied)} sub={pct(data.funnel.everReplied, data.funnel.connected) + ' de los conectados'} />
+          <Stat label="Carta publicada" value={int(data.funnel.cartas)} sub={pct(data.funnel.cartas, data.funnel.signups) + ' de los registros'} />
+          <Stat label="Ya recibieron un pedido" value={int(data.funnel.ordered)} sub={pct(data.funnel.ordered, data.funnel.cartas) + ' de las cartas'} />
           <Stat label="Activos 7d ★" value={int(data.funnel.activeWeek)} sub={pct(data.funnel.activeWeek, data.funnel.signups) + ' de los registros'} />
           <Stat label="Pagando" value={int(data.funnel.paying)} sub={pct(data.funnel.paying, data.funnel.activeWeek) + ' de los activos'} />
+          <Stat label="WhatsApp conectado" value={int(data.funnel.connected)} sub={pct(data.funnel.connected, data.funnel.signups) + ' de los registros · opcional'} />
+          <Stat label="La IA ya respondió" value={int(data.funnel.everReplied)} sub={pct(data.funnel.everReplied, data.funnel.connected) + ' de los conectados'} />
         </div>
         <p className="mt-2 text-xs text-subtle">
-          &quot;Activos 7d&quot;: negocios cuya IA le respondió a un cliente <b>real</b> (no de prueba) en los últimos 7 días.
-          El salto que suele romperse es registro → WhatsApp conectado; arréglalo antes de gastar en tráfico.
+          &quot;Activos 7d&quot;: negocios que registraron una venta, o cuya IA le respondió a un cliente <b>real</b>, en los últimos 7 días.
+          Mira primero el salto registro → carta publicada; arréglalo antes de gastar en tráfico.
         </p>
 
         <div className="mt-4 flex flex-wrap items-center gap-2">
@@ -177,7 +183,7 @@ export default function AdminPage() {
 
       <h2 className="mt-8 mb-2 text-sm font-semibold uppercase tracking-wide text-fg">Negocios</h2>
       <div className="overflow-x-auto rounded-2xl border border-border">
-        <table className="w-full min-w-[1040px] text-sm">
+        <table className="w-full min-w-[1240px] text-sm">
           <thead className="bg-surface-2 text-left text-xs uppercase tracking-wide text-subtle">
             <tr>
               <th className="px-3 py-2.5">Negocio</th><th className="px-3 py-2.5">Dueño</th>
@@ -187,7 +193,7 @@ export default function AdminPage() {
               <th className="px-3 py-2.5 text-right">Contactos</th><th className="px-3 py-2.5 text-right">Productos</th>
               <th className="px-3 py-2.5 text-right">Ventas</th><th className="px-3 py-2.5 text-right">Ingresos</th>
               <th className="px-3 py-2.5 text-right">IA (mes)</th><th className="px-3 py-2.5 text-right">Costo IA</th>
-              <th className="px-3 py-2.5 text-center">WA</th>
+              <th className="px-3 py-2.5 text-center">WA</th><th className="px-3 py-2.5 text-right">Pedidos</th><th className="px-3 py-2.5">Carta</th>
             </tr>
           </thead>
           <tbody>
@@ -206,6 +212,8 @@ export default function AdminPage() {
                 <td className="px-3 py-2.5 text-right text-muted">{int(b.ai_messages_month)}</td>
                 <td className="px-3 py-2.5 text-right text-muted">{usd(b.ai_cost_month_usd)}</td>
                 <td className="px-3 py-2.5 text-center">{b.wa_phone ? '✅' : '—'}</td>
+                <td className="px-3 py-2.5 text-right text-muted">{int(b.orders)}</td>
+                <td className="whitespace-nowrap px-3 py-2.5">{b.carta_slug ? <CartaCell row={b} onDone={load} /> : '—'}</td>
               </tr>
             ))}
           </tbody>
@@ -216,17 +224,37 @@ export default function AdminPage() {
   );
 }
 
-const PRICE: Record<string, number> = { basico: 29, avanzado: 69, pro: 139 };
+/** The page is on our domain: a fake shop or something illegal has to come down at once. */
+function CartaCell({ row, onDone }: { row: BizRow; onDone: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const confirm = useConfirm();
+  const toast = useToast();
+  async function toggle() {
+    const blocked = !row.carta_blocked;
+    if (!(await confirm(blocked
+      ? { title: `Retirar la carta de ${row.name || row.carta_slug}`, message: 'Deja de verse en internet y no recibe pedidos. El dueño ve un aviso. Puedes devolverla después.', confirmLabel: 'Retirar', danger: true }
+      : { title: `Devolver la carta de ${row.name || row.carta_slug}`, message: 'Vuelve a verse en internet.', confirmLabel: 'Devolver' }))) return;
+    setBusy(true);
+    try { await api('/api/admin/carta', { method: 'POST', body: JSON.stringify({ businessId: row.id, blocked }) }); onDone(); }
+    catch (err: any) { toast(err?.message ?? 'No se pudo guardar', 'error'); } finally { setBusy(false); }
+  }
+  return (
+    <>
+      <a href={row.carta_url ?? undefined} target="_blank" rel="noopener noreferrer" className="text-brand hover:underline">{row.carta_slug}</a>
+      <button disabled={busy} onClick={toggle} className="ml-2 text-xs text-muted underline">{row.carta_blocked ? 'Devolver' : 'Retirar'}</button>
+    </>
+  );
+}
 
 /** For a plan paid by Yape or transfer. It ends by itself; the owner gets an email 3 days before. */
 function ActivatePlan({ list, onDone }: { list: BizRow[]; onDone: () => void }) {
-  const [f, setF] = useState({ businessId: '', tier: 'basico', months: '1', amount: '29', operationNumber: '' });
+  const [f, setF] = useState({ businessId: '', tier: 'basico', months: '1', amount: String(PLAN_PRICE.basico), operationNumber: '' });
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const field = 'mt-1 block w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-fg';
   const set = (patch: Partial<typeof f>) => setF((old) => {
     const next = { ...old, ...patch };
-    if (patch.tier || patch.months) next.amount = String(PRICE[next.tier] * (Number(next.months) || 1));
+    if (patch.tier || patch.months) next.amount = String(PLAN_PRICE[next.tier] * (Number(next.months) || 1));
     return next;
   });
   async function submit(e: React.FormEvent) {

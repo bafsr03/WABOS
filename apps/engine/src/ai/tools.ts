@@ -315,8 +315,8 @@ export async function executeTool(name: string, input: any, ctx: ToolContext): P
       return `Conversation routed to "${target.name}". Do not reply further; they will take over.`;
     }
     case 'create_charge': {
-      // An order from the carta already has its charge; a second one would have
-      // the customer owing the same food twice.
+      // An order from the carta has its own charge, or gets one when the store
+      // accepts it; a second one would have the customer owing the same food twice.
       const open = await openOrder(ctx.conversation.contact_id);
       if (open) {
         return `Charge NOT created: order #${open.order_code} from the online menu is already registered and unpaid. ` +

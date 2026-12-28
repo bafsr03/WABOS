@@ -1,5 +1,5 @@
-// Comprobantes of a sale (engine: modules/documents.ts). Phase 1 issues notas de
-// venta; boleta and factura need a SUNAT provider and are refused until then.
+// Comprobantes of a sale: notas de venta are ours (engine: modules/documents.ts);
+// boletas and facturas go through the shop's Nubefact account (modules/sunat.ts).
 
 export type DocType = 'nota' | 'boleta' | 'factura';
 export type CustomerDocType = '' | 'dni' | 'ruc' | 'ce' | 'pasaporte';
@@ -24,6 +24,27 @@ export interface SaleDocumentDraft {
   customer_doc_type: CustomerDocType; customer_doc_number: string; customer_name: string; customer_address: string;
   lines: DocLine[]; subtotal: number; discount: number; total: number; notes: string;
 }
+
+/**
+ * Boletas and facturas are built to Nubefact's manual but no real document has
+ * gone through yet (docs/lanzamiento-pendientes.md §2). Until one has, shops see
+ * "próximamente" and only /settings?tab=boletas opens the connection. A shop
+ * that is connected can issue either way.
+ */
+export const SUNAT_OPEN: boolean = false;
+
+export interface SunatDocument {
+  id: number; sale_id: number; doc_type: 'boleta' | 'factura'; code: string; total: number;
+  /** sending = nobody knows yet if it got there */
+  status: 'sending' | 'issued' | 'rejected' | 'voiding' | 'voided';
+  accepted: boolean; message: string; pdf_url: string | null; created_at: number;
+  customer_name: string; customer_doc_number: string;
+}
+
+export type SunatAccount = { connected: false } | {
+  connected: true; route: string; igv_rate: number;
+  series_boleta: string; series_factura: string; next_boleta: number; next_factura: number;
+};
 
 export const DOC_TYPE_LABEL: Record<DocType, string> = { nota: 'Nota de venta', boleta: 'Boleta', factura: 'Factura' };
 export const DOC_TYPE_TITLE: Record<DocType, string> = { nota: 'NOTA DE VENTA', boleta: 'BOLETA DE VENTA ELECTRÓNICA', factura: 'FACTURA ELECTRÓNICA' };

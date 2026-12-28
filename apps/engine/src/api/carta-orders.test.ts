@@ -106,8 +106,6 @@ describe('registering an order', () => {
     expect((await register(order({ customer: { name: 'Rosa', mode: 'delivery', address: '' } }))).json().registered).toBe(false);
     await call('PUT', '/api/carta', A.h, settings({ pickup: false }));
     expect((await register(order({ customer: { name: 'Rosa', mode: 'pickup' } }))).json().registered).toBe(false);
-    await call('PUT', '/api/carta', A.h, settings({ auto_orders: false }));
-    expect((await register(order())).json().registered).toBe(false);
     await call('PUT', '/api/carta', A.h, settings({ published: false }));
     expect((await register(order())).json().registered).toBe(false);
     expect((await register({ ...order(), code: 'corto' })).statusCode).toBe(400);
@@ -169,7 +167,7 @@ describe('the message arrives', () => {
   it('ignores an unknown or expired code', async () => {
     const o = order();
     await register(o);
-    await db.none('UPDATE carta_orders SET created_at = created_at - 200000 WHERE code = $1', [o.code]);
+    await db.none('UPDATE orders SET created_at = created_at - 200000 WHERE code = $1', [o.code]);
     await receive(A.id, '51933333333@s.whatsapp.net', o.message);
     await receive(A.id, '51933333333@s.whatsapp.net', 'Pedido #ZZZZZZ por favor');
     expect(await byCode(o.code)).toBeUndefined();

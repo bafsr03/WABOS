@@ -3,7 +3,7 @@
 import { Check, ArrowRight } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import { REGISTER_URL } from '@/lib/site';
-import { PLANS, type Plan } from '@/lib/plans';
+import { FREE, PLANS, type Plan } from '@/lib/plans';
 import { Button } from '@/components/ui';
 
 /**
@@ -18,8 +18,23 @@ export function PricingTable() {
 
   return (
     <>
+      {/* The free space every account starts in. No checkout, so a band and not a card. */}
+      <div className="card mt-12 flex flex-col gap-6 p-7 lg:flex-row lg:items-center">
+        <div className="lg:flex-1">
+          <h3 className="text-lg font-semibold text-fg">Gratis</h3>
+          <p className="mt-1.5 max-w-2xl text-sm leading-relaxed text-muted">
+            Tu carta con hasta {FREE.products} productos, tus pedidos, punto de venta y caja, más {FREE.aiMessages} respuestas de IA al mes.
+            Sin tarjeta y sin fecha de vencimiento. Al final de la carta dice «Hecho con WABOS».
+          </p>
+        </div>
+        <div className="flex items-center gap-6">
+          <div className="tabular text-2xl font-semibold text-fg">S/0</div>
+          <Button href={REGISTER_URL} size="lg">Empezar gratis</Button>
+        </div>
+      </div>
+
       {/* Self-serve tiers */}
-      <div className="mt-12 grid gap-5 lg:grid-cols-3">
+      <div className="mt-8 grid gap-5 lg:grid-cols-3">
         {selfServe.map((p) => (
           <PlanCard key={p.id} plan={p} />
         ))}
@@ -58,7 +73,7 @@ function PlanCard({ plan }: { plan: Plan }) {
     >
       {plan.popular && (
         <span className="absolute -top-3 left-7 rounded-full bg-brand px-3 py-1 text-[11px] font-semibold text-white">
-          Más elegido
+          Recomendado
         </span>
       )}
 

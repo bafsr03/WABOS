@@ -65,7 +65,7 @@ export default function StockMovements({ productFilter, filteredName, onClearPro
           <EmptyState
             icon={<Info size={24} />}
             title="Tu Empleado IA aún no mueve stock"
-            desc="Cuando cobre por WhatsApp con productos del catálogo, los movimientos aparecerán aquí. A las ventas que se cobraron sin detalle puedes asignarles los productos desde Punto de venta."
+            desc="Cuando cobre por WhatsApp con productos del catálogo, los movimientos aparecerán aquí. A las ventas que se cobraron sin detalle puedes asignarles los productos desde Vender."
             tall
           />
         ) : (

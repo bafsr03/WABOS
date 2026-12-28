@@ -12,8 +12,6 @@ import type { ThemePref } from '@/lib/theme';
 export interface MenuItem { href: string; label: string; icon: LucideIcon }
 export interface MenuGroup { group: string; items: MenuItem[] }
 
-const WA_LABEL: Record<string, string> = { connected: 'Conectado', qr: 'Escanea QR', connecting: 'Conectando…', disconnected: 'Desconectado' };
-
 /**
  * The mobile "Más" sheet: everything the floating bar doesn't have room for.
  *
@@ -22,12 +20,12 @@ const WA_LABEL: Record<string, string> = { connected: 'Conectado', qr: 'Escanea 
  * the sidebar's own groups as compact rows — same structure on both sizes, so
  * learning one teaches the other.
  */
-export default function MobileMenuSheet({ open, onClose, groups, activeHref, waStatus, onSignOut }: {
+export default function MobileMenuSheet({ open, onClose, groups, activeHref, wa, onSignOut }: {
   open: boolean;
   onClose: () => void;
   groups: MenuGroup[];
   activeHref?: string;
-  waStatus: string;
+  wa: { label: string; tone: 'success' | 'warn' | 'danger' | 'neutral'; pulse: boolean };
   onSignOut: () => void;
 }) {
   const drag = useDragControls();
@@ -36,7 +34,6 @@ export default function MobileMenuSheet({ open, onClose, groups, activeHref, waS
     const order: ThemePref[] = ['light', 'dark', 'system'];
     setThemePref(order[(order.indexOf(themePref) + 1) % order.length]);
   };
-  const waTone = waStatus === 'connected' ? 'success' : waStatus === 'qr' || waStatus === 'connecting' ? 'warn' : 'danger';
 
   return (
     <AnimatePresence>
@@ -89,13 +86,13 @@ export default function MobileMenuSheet({ open, onClose, groups, activeHref, waS
                             <Icon size={17} />
                           </span>
                           <span className="min-w-0 flex-1 truncate">{item.label}</span>
-                          {/* Conexión carries the WhatsApp state — it's the page that
+                          {/* This row carries the WhatsApp state — it's the page that
                               fixes it, so the status rides on its row instead of
                               taking a card of its own above the list. */}
                           {item.href === '/connect' && (
                             <span className="flex shrink-0 items-center gap-1.5 text-xs text-muted">
-                              <StatusDot tone={waTone} pulse={waStatus === 'connected'} />
-                              {WA_LABEL[waStatus] ?? waStatus}
+                              <StatusDot tone={wa.tone} pulse={wa.pulse} />
+                              {wa.label}
                             </span>
                           )}
                         </Link>

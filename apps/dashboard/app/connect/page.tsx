@@ -141,7 +141,7 @@ export default function ConnectPage() {
   return (
     <Shell>
       <PageBody className="max-w-2xl p-6 lg:p-8">
-        <PageHeader title="Conexión de WhatsApp" subtitle="Vincula el número de tu negocio para que WABOS trabaje por ti." />
+        <PageHeader title="Conectar WhatsApp" subtitle="Es opcional: tu carta, tus pedidos y tu caja funcionan sin esto. Si lo conectas, la IA responde tus chats y revisa los comprobantes." />
 
         <Card className="relative overflow-hidden p-8 text-center">
           <div className="aurora pointer-events-none absolute inset-x-0 top-0 h-32" />

@@ -58,7 +58,7 @@ export function StatCard({ label, value, sub, icon, accent = 'brand', chart }: {
       </div>
       <div className="mt-3 flex items-end justify-between gap-3">
         <div>
-          <div className="tabular text-3xl font-semibold leading-none text-fg">{value}</div>
+          <div className="tabular whitespace-nowrap text-3xl font-semibold leading-none text-fg">{value}</div>
           {sub && <div className="mt-1.5 text-xs text-muted">{sub}</div>}
         </div>
         {chart && <div className="h-10 w-24 shrink-0 opacity-90">{chart}</div>}

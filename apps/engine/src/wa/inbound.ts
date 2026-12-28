@@ -111,7 +111,7 @@ export async function handleInbound(upsert: { messages: WAMessage[]; type: strin
     // no AI cost, and the amount is never up to a model. If anything fails the
     // message is answered like any other, since it spells out the whole order.
     if (extracted.type === 'text') {
-      const order = await claimOrder(extracted.text, contact.id)
+      const order = await claimOrder(extracted.text, contact.id, conversation.id)
         .catch((err) => { logger.error({ err, messageId: stored.id }, 'carta order failed'); return null; });
       if (order) {
         // A reply already counting down for an earlier "hola" would answer over this one.

@@ -3,7 +3,8 @@ import { z } from 'zod';
 import { config } from '../config.js';
 import { runWithBusiness, currentBusinessId } from '../context.js';
 import { one, many, none, getSetting } from '../db/index.js';
-import { isFeatureEnabled } from './entitlements.js';
+import { getLimits, getPlanTier } from './entitlements.js';
+import { getPaymentSettings } from './charges.js';
 import { getBrand, LOGO_RE, type BrandLook } from './brand.js';
 import { safeEqual } from '../security/index.js';
 
@@ -14,8 +15,6 @@ import { safeEqual } from '../security/index.js';
 // Everything that leaves through getPublicCarta() is readable by anyone with the
 // link. Its product query names its columns on purpose: cost, stock counts and
 // SKUs must never be added to it.
-
-export const CARTA_FEATURE = 'carta';
 
 export class CartaError extends Error {
   constructor(public status: number, public code: string, message: string) { super(message); }
@@ -63,6 +62,10 @@ export const cartaInput = z.object({
   // null = the store confirms the cost order by order.
   delivery_fee: z.number().min(0).max(10_000).nullable().default(null),
   auto_orders: z.boolean().default(true),
+  // Yape/Plin when the customer finishes the order. It publishes a phone number, so it is asked for.
+  show_payments: z.boolean().default(false),
+  // "Hecho con WABOS": only paid plans may take it off.
+  hide_badge: z.boolean().default(false),
   hours: z.array(day).length(7).nullable(),
   orders_after_hours: z.boolean(),
   category_order: z.array(z.string().max(120)).max(200),
@@ -90,10 +93,10 @@ export const cartaProductInput = z.object({
 // ---------------------------------------------------------------------------
 // Owner side
 
-export interface CartaRow extends CartaInput { preview_token: string; updated_at: number }
+export interface CartaRow extends CartaInput { preview_token: string; updated_at: number; blocked: boolean }
 
 const COLUMNS = `slug, published, preview_token, notice, notice_moving, promo_title, promo_text, phone, delivery, pickup,
-  delivery_note, delivery_fee, auto_orders, hours, orders_after_hours, category_order, updated_at`;
+  delivery_note, delivery_fee, auto_orders, show_payments, hide_badge, hours, orders_after_hours, category_order, updated_at, blocked`;
 
 const loadRow = () => one<CartaRow>(`SELECT ${COLUMNS} FROM cartas WHERE business_id = $1`, [currentBusinessId()]);
 export const cartaUrl = (slug: string) => `${config.cartaUrl}/${slug}`;
@@ -123,11 +126,16 @@ export async function getCarta() {
     ...row,
     url: cartaUrl(row.slug),
     default_phone: await getSetting('account_phone', ''),
+    can_hide_badge: await paysForPlan(),
+    // Products past the plan's cap (after a downgrade) stay in the catalog but not on the page.
+    products_shown: await productCap(),
     promo_photo: brand.cover_url,
     // For the summary only: it is edited in Ajustes → Marca.
     brand: { name: brand.trade_name, tagline: brand.tagline, logo: brand.logo, color: brand.color, accent: brand.accent, address: brand.address },
   };
 }
+
+export const isCartaPublished = async () => !!(await one('SELECT 1 FROM cartas WHERE business_id = $1 AND published AND NOT blocked', [currentBusinessId()]));
 
 /** What the preview in Ajustes → Marca shows. Doesn't create the carta: looking at the brand isn't starting one. */
 export async function cartaTexts() {
@@ -135,14 +143,11 @@ export async function cartaTexts() {
   return { notice: row?.notice ?? '', promo_title: row?.promo_title ?? '', promo_text: row?.promo_text ?? '' };
 }
 
-export async function requireCarta(): Promise<void> {
-  if (!(await isFeatureEnabled(CARTA_FEATURE))) {
-    throw new CartaError(402, 'PLAN_REQUIRED', 'La carta digital está en el plan Pro.');
-  }
-}
+const paysForPlan = async () => (await getPlanTier()) !== 'free';
+/** null = no cap. */
+const productCap = async () => { const n = (await getLimits()).products; return Number.isFinite(n) ? n : null; };
 
 export async function saveCarta(c: CartaInput) {
-  await requireCarta();
   const current = await getCarta();
   if (c.published && !waPhone(c.phone || current.default_phone)) {
     throw new CartaError(400, 'PHONE_REQUIRED', 'Falta el WhatsApp que recibe los pedidos: escríbelo o conecta tu número.');
@@ -151,12 +156,12 @@ export async function saveCarta(c: CartaInput) {
     await none(
       `UPDATE cartas SET slug = $2, published = $3, notice = $4, notice_moving = $5, promo_title = $6, promo_text = $7, phone = $8,
               delivery = $9, pickup = $10, delivery_note = $11, delivery_fee = $12, auto_orders = $13,
-              hours = $14::jsonb, orders_after_hours = $15, category_order = $16::jsonb,
+              hours = $14::jsonb, orders_after_hours = $15, category_order = $16::jsonb, show_payments = $17, hide_badge = $18,
               updated_at = extract(epoch from now())::bigint
         WHERE business_id = $1`,
       [currentBusinessId(), c.slug, c.published, c.notice, c.notice_moving, c.promo_title, c.promo_text, c.phone,
         c.delivery, c.pickup, c.delivery_note, c.delivery_fee, c.auto_orders,
-        c.hours ? JSON.stringify(c.hours) : null, c.orders_after_hours, JSON.stringify(c.category_order)]);
+        c.hours ? JSON.stringify(c.hours) : null, c.orders_after_hours, JSON.stringify(c.category_order), c.show_payments, c.hide_badge]);
   } catch (err: any) {
     if (err?.code === '23505') throw new CartaError(409, 'SLUG_TAKEN', 'Ese enlace ya lo usa otra tienda. Prueba con otro.');
     throw err;
@@ -165,7 +170,6 @@ export async function saveCarta(c: CartaInput) {
 }
 
 export async function saveCartaProduct(id: number, input: z.infer<typeof cartaProductInput>): Promise<{ updated: number }> {
-  await requireCarta();
   const product = await one<{ category: string }>('SELECT category FROM products WHERE id = $1 AND business_id = $2', [id, currentBusinessId()]);
   if (!product) throw new CartaError(404, 'NOT_FOUND', 'Producto no encontrado');
   if (input.visible !== undefined) {
@@ -191,6 +195,10 @@ export interface PublicCarta {
   instagram: string; facebook: string; tiktok: string;
   delivery: boolean; pickup: boolean; deliveryNote: string; deliveryFee: number | null;
   hours: CartaInput['hours']; ordersAfterHours: boolean;
+  /** Where to pay, if the store shows it at checkout. */
+  payments: { label: 'Yape' | 'Plin'; name: string; phone: string }[];
+  /** "Hecho con WABOS" */
+  madeWith: boolean;
   categories: { name: string; products: PublicProduct[] }[];
 }
 export interface PublicProduct {
@@ -202,13 +210,16 @@ export interface PublicProduct {
 export async function asCartaOwner<T>(slug: string, preview: string, fn: (row: CartaRow, isPreview: boolean) => Promise<T>): Promise<T | null> {
   if (!/^[a-z0-9-]{3,40}$/i.test(slug)) return null;
   const row = await one<CartaRow & { business_id: number }>(`SELECT business_id, ${COLUMNS} FROM cartas WHERE slug = $1`, [slug.toLowerCase()]);
-  if (!row) return null;
+  if (!row || row.blocked) return null;
   if (!row.published && !safeEqual(preview, row.preview_token)) return null;
-  return runWithBusiness(Number(row.business_id), async () => {
-    // A store that leaves Pro keeps its settings, but the page goes offline.
-    if (!(await isFeatureEnabled(CARTA_FEATURE))) return null;
-    return fn(row, !row.published);
-  });
+  return runWithBusiness(Number(row.business_id), () => fn(row, !row.published));
+}
+
+async function publicPayments(): Promise<PublicCarta['payments']> {
+  const s = await getPaymentSettings();
+  // Without a number there is nothing to pay to: a name alone is no use here.
+  return [{ label: 'Yape' as const, name: s.yapeName, phone: s.yapePhone }, { label: 'Plin' as const, name: s.plinName, phone: s.plinPhone }]
+    .filter((p) => p.phone.trim() !== '');
 }
 
 export function groupByCategory<T extends { category: string }>(items: T[], order: string[]): { name: string; products: T[] }[] {
@@ -228,7 +239,7 @@ export function getPublicCarta(slug: string, preview = ''): Promise<PublicCarta 
     const products = await many<PublicProduct & { category: string }>(
       `SELECT id, name, description, price, currency, category, image_path AS image,
               (track_stock = 1 AND COALESCE(stock, 0) <= 0) AS "soldOut", carta_options AS options
-         FROM products WHERE business_id = $1 AND active = 1 AND carta_visible ORDER BY id`, [currentBusinessId()]);
+         FROM products WHERE business_id = $1 AND active = 1 AND carta_visible ORDER BY id LIMIT $2`, [currentBusinessId(), await productCap()]);
     return {
       // The version busts the logo's cache, so a brand change must move it too.
       slug: c.slug, url: cartaUrl(c.slug), preview: isPreview, version: Math.max(Number(c.updated_at), Number(b.updated_at)),
@@ -240,6 +251,8 @@ export function getPublicCarta(slug: string, preview = ''): Promise<PublicCarta 
       instagram: b.instagram, facebook: b.facebook, tiktok: b.tiktok,
       delivery: c.delivery, pickup: c.pickup, deliveryNote: c.delivery_note, deliveryFee: c.delivery_fee,
       hours: c.hours, ordersAfterHours: c.orders_after_hours,
+      payments: c.show_payments ? await publicPayments() : [],
+      madeWith: !(c.hide_badge && await paysForPlan()),
       categories: groupByCategory(products, c.category_order).map((g) => ({
         name: g.name, products: g.products.map(({ category: _c, ...p }) => ({ ...p, id: Number(p.id) })),
       })),

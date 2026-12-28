@@ -3,7 +3,7 @@ import { ENGINE_URL, getToken, getBusinessId } from './api';
 export type EngineEvent = {
   type: 'wa.status' | 'message.new' | 'conversation.updated' | 'broadcast.progress'
     | 'charge.updated' | 'receipt.review_needed' | 'payment.notification' | 'style.progress' | 'history.progress'
-    | 'account.number_changed' | 'ai.quota_exceeded' | 'register.updated';
+    | 'account.number_changed' | 'ai.quota_exceeded' | 'register.updated' | 'order.updated';
   [key: string]: any;
 };
 

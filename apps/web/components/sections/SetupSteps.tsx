@@ -2,14 +2,14 @@ import { Container, Eyebrow } from '../ui';
 import { RevealStagger, RevealItem, Reveal } from '../Reveal';
 
 /**
- * "Una tarde, y queda andando" — four numbered steps in a row, divided by
+ * Four numbered steps in a row, divided by
  * hairlines. Not cards: the page has enough boxes already.
  */
 const STEPS = [
-  { t: 'Vincula tu número', d: 'Escaneas un QR o escribes un código en WhatsApp → Dispositivos vinculados, igual que WhatsApp Web. Es el mismo número de siempre.' },
-  { t: 'Sube tus productos', d: 'Uno por uno con foto, o todos de una vez desde una hoja de cálculo.' },
-  { t: 'Escribe tus respuestas', d: 'Horarios, delivery, garantías: lo que ya contestas cien veces al día.' },
-  { t: 'Prende la IA', d: 'Desde ahí contesta con eso y con nada más. La apagas cuando quieras.' },
+  { t: 'Pon tu nombre y tu WhatsApp', d: 'Ahí te llegan los pedidos. Es el número de siempre, sin conectarlo a nada.' },
+  { t: 'Sube tus productos', d: 'Con foto y precio, uno por uno, o todos de una vez desde una hoja de cálculo.' },
+  { t: 'Comparte tu carta', d: 'En tus estados, en tus grupos y en tu perfil, o impresa con su QR en tu local.' },
+  { t: 'Prende la IA, si quieres', d: 'Vinculas tu WhatsApp como en WhatsApp Web y contesta con tu catálogo. La apagas cuando quieras.' },
 ];
 
 export function SetupSteps() {
@@ -21,7 +21,7 @@ export function SetupSteps() {
             <div className="max-w-xl">
               <Eyebrow>Puesta en marcha</Eyebrow>
               <h2 className="mt-3 text-4xl leading-[1.04] text-fg sm:text-5xl">
-                Una tarde, <span className="text-brand">y queda andando.</span>
+                Tres pasos, <span className="text-brand">y ya vendes.</span>
               </h2>
             </div>
             <p className="max-w-sm text-[15px] leading-relaxed text-muted">

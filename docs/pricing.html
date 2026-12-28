@@ -69,18 +69,19 @@ footer{border-top:1px solid var(--line);padding:26px 24px;text-align:center;colo
 
 <h2 id="planes">1. Los planes</h2>
 <div class="callout warn"><b>Fuente de la verdad:</b> <code>apps/web/lib/plans.ts</code>, que refleja <code>LIMITS</code> y <code>FEATURE_MATRIX</code> en <code>apps/engine/src/modules/entitlements.ts</code>. Las tablas de §1 y §2 se mantienen a mano contra ese archivo — si algo aquí no está allá, <b>no se vende</b>. (Este documento ya se desincronizó una vez y llegó a ofrecer usuarios, citas, pipelines y white label que el producto nunca tuvo.)</div>
-<p>Precios en soles peruanos (S/), por mes, IGV incluido, sin permanencia. Existe además un plan <b>Gratis</b> sin vencimiento (100 contactos · 1 agente · 20 productos · 200 respuestas IA) que es el punto de entrada sin tarjeta — no se vende como plan, se explica como prueba.</p>
-<div class="callout key"><b>Los planes se diferencian por volumen, no por funciones.</b> Inbox, empleado IA, verificación Yape/Plin, punto de venta, caja, inventario, campañas, analítica, base de conocimiento, cierre de día y PWA con notificaciones están en <b>todos</b> los planes de pago. Lo único bloqueado por plan es <b>ADN de voz</b> (Avanzado+).</div>
+<p>Precios en soles peruanos (S/), por mes, IGV incluido, sin permanencia. Existe además un plan <b>Gratis</b> sin vencimiento (100 contactos · 1 agente · 20 productos · 200 respuestas IA), sin tarjeta: es la puerta de entrada. Incluye la carta digital, los pedidos, la caja y el punto de venta; la carta lleva «Hecho con WABOS».</p>
+<p>Son los precios de la versión de lanzamiento (con pedidos y carta en todos los planes). Quien ya pagaba mantiene el suyo (S/29 Básico, S/69 Avanzado) al renovar.</p>
+<div class="callout key"><b>Los planes se diferencian por volumen, no por funciones.</b> Carta digital, pedidos, inbox, empleado IA, verificación Yape/Plin, punto de venta, caja, inventario, campañas, analítica, base de conocimiento, cierre de día y PWA con notificaciones están en <b>todos</b> los planes de pago. Lo único bloqueado por plan es <b>ADN de voz</b> (Avanzado+).</div>
 <div class="plans">
   <div class="plan">
     <h4>Básico</h4>
-    <div class="price">S/29<small> /mes</small></div>
+    <div class="price">S/39<small> /mes</small></div>
     <ul><li>1,000 contactos</li><li>1 agente IA</li><li>200 productos</li><li>1,000 respuestas IA / mes</li><li>1 número de WhatsApp</li></ul>
   </div>
   <div class="plan pop">
-    <span class="badge">★ MÁS ELEGIDO</span>
+    <span class="badge">★ RECOMENDADO</span>
     <h4>Avanzado</h4>
-    <div class="price">S/69<small> /mes</small></div>
+    <div class="price">S/79<small> /mes</small></div>
     <ul><li>5,000 contactos</li><li>3 agentes IA</li><li>1,000 productos</li><li>3,000 respuestas IA / mes</li><li>1 número de WhatsApp</li><li><b>ADN de voz</b> (la IA aprende tu estilo)</li></ul>
   </div>
   <div class="plan">
@@ -100,12 +101,13 @@ footer{border-top:1px solid var(--line);padding:26px 24px;text-align:center;colo
 <p>Estos son los límites que el motor <b>realmente aplica</b>. <code>contactos</code>, <code>agentes</code> y <code>productos</code> se validan al crear (<code>assertWithinLimit</code>); <code>respuestas IA / mes</code> es el tope duro de auto-respuesta; <code>números</code> es informativo (un número = un workspace = una suscripción).</p>
 <table>
 <tr><th>Límite</th><th>Gratis</th><th>Básico</th><th>Avanzado</th><th>Pro</th><th>Empresarial</th></tr>
-<tr><td>Precio / mes</td><td>S/0</td><td>S/29</td><td>S/69</td><td>S/139</td><td>Desde S/379</td></tr>
+<tr><td>Precio / mes</td><td>S/0</td><td>S/39</td><td>S/79</td><td>S/139</td><td>Desde S/379</td></tr>
 <tr><td>Contactos (CRM)</td><td class="num">100</td><td class="num">1,000</td><td class="num">5,000</td><td class="num">20,000</td><td>Ilimitado</td></tr>
 <tr><td>Agentes IA</td><td class="num">1</td><td class="num">1</td><td class="num">3</td><td class="num">5</td><td>Ilimitado</td></tr>
 <tr><td>Productos en catálogo</td><td class="num">20</td><td class="num">200</td><td class="num">1,000</td><td class="num">5,000</td><td>Ilimitado</td></tr>
 <tr><td>Respuestas IA / mes</td><td class="num">200</td><td class="num">1,000</td><td class="num">3,000</td><td class="num">6,000</td><td>Ilimitado</td></tr>
 <tr><td>Números de WhatsApp</td><td class="num">1</td><td class="num">1</td><td class="num">1</td><td class="num">2</td><td>Ilimitado</td></tr>
+<tr><td>Carta digital y pedidos</td><td>Con «Hecho con WABOS»</td><td>✅</td><td>✅</td><td>✅</td><td>✅</td></tr>
 <tr><td>ADN de voz</td><td>—</td><td>—</td><td>✅</td><td>✅</td><td>✅</td></tr>
 </table>
 <p style="font-size:13px;color:var(--muted)">No hay límite de usuarios porque <b>no hay usuarios múltiples</b>: una cuenta por negocio. Tampoco hay tope de FAQs, de difusiones ni retención de historial por plan — nada de eso está implementado.</p>
@@ -149,8 +151,8 @@ footer{border-top:1px solid var(--line);padding:26px 24px;text-align:center;colo
 <p>Con la mezcla de planeamiento (~S/0.015/mensaje) e infraestructura compartida. La utilización típica de mensajes IA es 30–50% del tope incluido.</p>
 <table>
 <tr><th>Plan</th><th>Precio</th><th>Costo IA (uso típico)</th><th>Costo IA (tope lleno)</th><th>Infra</th><th>Margen bruto típico</th></tr>
-<tr><td>Básico</td><td>S/29</td><td>~S/6 (400 msgs, Haiku)</td><td>~S/11 (1,000)</td><td>~S/15</td><td><b>~28%</b> (S/8)</td></tr>
-<tr><td>Avanzado</td><td>S/69</td><td>~S/20 (1,300 msgs)</td><td>~S/45 (3,000)</td><td>~S/15</td><td><b>~49%</b> (S/34)</td></tr>
+<tr><td>Básico</td><td>S/39</td><td>~S/6 (400 msgs, Haiku)</td><td>~S/11 (1,000)</td><td>~S/15</td><td><b>~46%</b> (S/18)</td></tr>
+<tr><td>Avanzado</td><td>S/79</td><td>~S/20 (1,300 msgs)</td><td>~S/45 (3,000)</td><td>~S/15</td><td><b>~56%</b> (S/44)</td></tr>
 <tr><td>Pro</td><td>S/139</td><td>~S/45 (3,000 msgs)</td><td>~S/90 (6,000)</td><td>~S/25</td><td><b>~50%</b> (S/69)</td></tr>
 <tr><td>Empresarial</td><td>Desde S/379</td><td>Facturado por uso</td><td>—</td><td>Dedicada</td><td>Se fija por contrato</td></tr>
 </table>
@@ -166,7 +168,7 @@ footer{border-top:1px solid var(--line);padding:26px 24px;text-align:center;colo
 
 <h2 id="principios">8. Principios de precio</h2>
 <ol>
-<li><b>No competir contra CRMs ni contra WhatsApp Business.</b> Competir contra <i>contratar otro empleado</i>. El sueldo mínimo en Perú (RMV) ronda S/1,130/mes; WABOS Avanzado a S/69 es ~6% de eso.</li>
+<li><b>No competir contra CRMs ni contra WhatsApp Business.</b> Competir contra <i>contratar otro empleado</i>. El sueldo mínimo en Perú (RMV) ronda S/1,130/mes; WABOS Avanzado a S/79 es ~7% de eso.</li>
 <li><b>Crecer gradualmente con add-ons</b> en vez de forzar planes caros. El cliente sube de plan cuando el negocio crece.</li>
 <li><b>Quedar bajo S/200</b> en el primer plan premium (Pro a S/139).</li>
 <li><b>El costo variable (IA) siempre por debajo del 30%</b> del precio del plan — garantizado por el diseño técnico (caché + tiering de modelos + topes).</li>

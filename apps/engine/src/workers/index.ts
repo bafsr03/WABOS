@@ -13,6 +13,8 @@ import { every } from '../jobs/schedule.js';
 import { logger } from '../logger.js';
 import { sweepFlowOrders } from '../modules/billing/flow.js';
 import { sweepManualPlans } from '../modules/manual-plans.js';
+import { sweepOrders } from '../modules/carta-orders.js';
+import { sweepSunat } from '../modules/sunat.js';
 import { runsStore, runsWhatsapp } from '../roles.js';
 
 // Workers are in-process modules that consume durable jobs. Each role registers
@@ -55,5 +57,7 @@ export async function registerWorkers() {
     void sweepManualPlans().catch((err) => logger.warn({ err }, 'manual plan sweep failed'));
     every(5 * 60_000, 'flow order sweep', () => sweepFlowOrders());
     every(60 * 60_000, 'manual plan sweep', () => sweepManualPlans());
+    every(60 * 60_000, 'order sweep', () => sweepOrders());
+    every(15 * 60_000, 'sunat sweep', () => sweepSunat());
   }
 }

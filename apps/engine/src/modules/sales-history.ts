@@ -46,7 +46,8 @@ export interface HistorySale {
   note: string;
   created_by: string;
   contact_name: string | null;
-  document_code?: string | null; // NV01-00000012 once a nota de venta exists
+  document_code?: string | null; // NV01-00000012 once a nota de venta exists, B001-12 once it has a boleta
+  sunat_type?: 'boleta' | 'factura' | null;
   sold_at: number;
   day: string;   // YYYY-MM-DD in the business timezone
   time: string;  // HH:MM in the business timezone
@@ -174,7 +175,9 @@ export async function listSalesHistory(
   const rows = await many<HistorySale>(
     `SELECT s.id, s.status, s.channel, s.subtotal, s.discount, s.total, s.fee_amount, s.net,
             s.payment_method, s.note, s.created_by, s.sold_at, c.name AS contact_name,
-            (SELECT d.series || '-' || lpad(d.number::text, 8, '0') FROM sale_documents d WHERE d.sale_id = s.id) AS document_code,
+            COALESCE((SELECT d.series || '-' || d.number FROM sunat_documents d WHERE d.sale_id = s.id AND d.status IN ('issued', 'voiding')),
+                     (SELECT d.series || '-' || lpad(d.number::text, 8, '0') FROM sale_documents d WHERE d.sale_id = s.id)) AS document_code,
+            (SELECT d.doc_type FROM sunat_documents d WHERE d.sale_id = s.id AND d.status IN ('issued', 'voiding')) AS sunat_type,
             to_char(to_timestamp(s.sold_at) AT TIME ZONE ${w.zone}, 'YYYY-MM-DD') AS day,
             to_char(to_timestamp(s.sold_at) AT TIME ZONE ${w.zone}, 'HH24:MI') AS time,
             COALESCE((

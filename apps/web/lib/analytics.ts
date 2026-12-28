@@ -41,7 +41,7 @@ export type AnalyticsEvent =
   | 'film_complete'       // watched a film to the end (marketing site)
   | 'register_started'    // submitted the signup form
   | 'register_done'       // account + business created
-  | 'wa_connected'        // linked a WhatsApp number  ← activation
+  | 'wa_connected'        // linked a WhatsApp number (optional)
   | 'checkout_started'    // opened the billing provider's checkout
   | 'subscribed';         // came back from checkout on a paid tier
 

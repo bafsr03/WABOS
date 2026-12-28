@@ -145,7 +145,7 @@ export default function SalesHistoryPage() {
     <Shell>
       <PageBody className="max-w-3xl px-4 pb-10 pt-4 sm:px-6 lg:p-8">
         <Link href="/sales" className="mb-2 inline-flex items-center gap-0.5 rounded-lg py-1 pr-2 text-sm text-muted transition hover:text-fg">
-          <ChevronLeft size={16} /> Punto de venta
+          <ChevronLeft size={16} /> Vender
         </Link>
         <PageHeader title="Historial de ventas" subtitle="Qué se vendió, cuándo y cómo se pagó." />
 

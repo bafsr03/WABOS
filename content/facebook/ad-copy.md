@@ -20,7 +20,7 @@ Versión 1 · 22 dic 2026 · para el lanzamiento de enero 2027.
      revisión si esa prueba pide tarjeta. Mientras no se confirme, usa solo «hay un espacio gratis con
      límites para probarlo», nunca «7 días gratis sin tarjeta».
    - **«IGV incluido»:** el sitio lo dice. Hay que comprobar con una compra de prueba desde Perú que
-     el checkout cobra exactamente S/29 y no S/29 + 18%.
+     el checkout cobra exactamente S/39 y no S/39 + 18%.
    - **La oferta fundadora** (3 meses gratis + 50% de por vida, 20 cupos): hay que confirmar que sigue
      en pie y que se puede aplicar desde admin o con un cupón.
 3. **Marcas de terceros.** «Yape», «Plin» o «transferencia» pueden aparecer **en el cuerpo del texto**
@@ -97,7 +97,7 @@ Botón en todos: **Enviar mensaje de WhatsApp**.
 > 3️⃣ **Cuadra:** cada venta entra a tu caja del día, y al cierre ves si falta o sobra.
 >
 > Tus clientes no instalan nada. Hay un espacio gratis con límites para probarlo `[CONFIRMAR]` y
-> planes desde S/29 al mes, IGV incluido `[CONFIRMAR]`. Condiciones en wabos.co/pricing.
+> planes desde S/39 al mes, IGV incluido `[CONFIRMAR]`. Condiciones en wabos.co/pricing.
 >
 > 👉 Escríbele ahora y pruébalo tú mismo.
 > *(Video: simulación, nombres y cifras ilustrativos.)*
@@ -154,7 +154,7 @@ Hola 👋 vi el video de las 23:47 y quiero probar
 3. Tu caja, dentro de WhatsApp
 
 ### Descripción
-> Inbox, IA, cobros verificados, caja y stock. Desde S/29 al mes `[CONFIRMAR IGV]`.
+> Inbox, IA, cobros verificados, caja y stock. Desde S/39 al mes `[CONFIRMAR IGV]`.
 
 ### Botón
 Enviar mensaje de WhatsApp
@@ -221,11 +221,11 @@ Hola 👋 vi el video del cobro de S/ 90 y quiero probar
 Titular: **La IA contesta. WABOS cuadra.**
 
 **RT2 · precio claro** *(imagen fija: la tarjeta «Caja cuadrada · diferencia S/ 0.00»)*
-> Planes desde S/29 al mes, IGV incluido `[CONFIRMAR]`, sin permanencia. Menos de S/1 al día por un
+> Planes desde S/39 al mes, IGV incluido `[CONFIRMAR]`, sin permanencia. S/1.30 al día por un
 > empleado que responde, verifica pagos y cuadra tu caja. ¿Dudas? Escríbenos: la IA te responde al
 > toque y, si quieres, te pasa con una persona.
 
-Titular: **Desde S/29 al mes, sin permanencia**
+Titular: **Desde S/39 al mes, sin permanencia**
 
 Autocompletado de los dos: *Hola 👋 quiero saber cuánto cuesta y cómo empiezo*
 
@@ -287,7 +287,7 @@ Si prefiere ver la web antes: el mismo enlace, pero con `https://wabos.co/?` en 
 
 ### Respuestas obligatorias (preguntas frecuentes del demo)
 
-- **¿Cuánto cuesta?** Básico S/29, Avanzado S/69, Pro S/139 al mes; Empresarial desde S/379. Se
+- **¿Cuánto cuesta?** Básico S/39, Avanzado S/79, Pro S/139 al mes; Empresarial desde S/379. Se
   diferencian por volumen (contactos, productos, respuestas IA), no por funciones. Anual: pagas 10
   meses. IGV incluido `[CONFIRMAR]`. Sin permanencia. Recomienda **Avanzado** si tiene catálogo
   grande o mucho movimiento.

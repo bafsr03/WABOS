@@ -183,6 +183,13 @@ export function createBusiness(name: string): Promise<BusinessLite> {
 export interface Status {
   status: string;
   planTier: string;
+  /** Soles per month for this business; older customers keep the price they had. */
+  planPrices: Record<CheckoutTier, number>;
+  /** '' until a WhatsApp number was linked. */
+  accountPhone: string;
+  cartaPublished: boolean;
+  /** Orders waiting for a person. */
+  newOrders: number;
   billingAvailable: boolean;
   billingProvider: string;
   subscriptionStatus: string | null;

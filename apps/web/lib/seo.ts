@@ -76,6 +76,7 @@ export function softwareApplicationSchema() {
       offerCount: PLANS.length,
     },
     featureList: [
+      'Carta digital con enlace, QR y pedidos por WhatsApp',
       'Inbox de WhatsApp en tiempo real',
       'Empleado IA con catálogo y base de conocimiento',
       'Verificación de comprobantes Yape y Plin',

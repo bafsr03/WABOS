@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Image from 'next/image';
-import { ArrowLeft, ChevronDown, Clock, MapPin, MessageCircle, Minus, Plus, Search, ShoppingBag, Trash2, X } from 'lucide-react';
+import { ArrowLeft, Check, ChevronDown, Clock, Copy, MapPin, MessageCircle, Minus, Plus, Search, ShoppingBag, Trash2, X } from 'lucide-react';
 import {
   DAYS, feeFor, fold, hour12, isOpen, limaNow, money, newOrderCode, nextOpening, orderMessage, picksValid, priceLines, totalText, unitPrice,
   type Carta, type Customer, type Line, type OptionGroup, type OrderRequest, type PricedLine, type Product,
@@ -12,6 +12,10 @@ import { SITE_URL } from '@/lib/site';
 const muted = 'text-[var(--c-muted)]';
 const surface = 'bg-[var(--c-surface)] border';
 const primary = 'bg-[var(--c-brand)] text-[var(--c-on-brand)] font-semibold transition active:scale-[0.98] disabled:opacity-50';
+
+/** The order they left for WhatsApp with. `contents` tells if the cart changed since. */
+interface Sent { code: string; contents: string; href: string; total: string; feePending: boolean; at: number }
+const SENT_MS = 3 * 3600_000;
 
 const EMPTY: Customer = { name: '', mode: 'delivery', address: '', reference: '' };
 const GRID = {
@@ -37,6 +41,7 @@ export default function CartaView({ carta, logo, now, imageHost }: { carta: Cart
   const [openCat, setOpenCat] = useState<string | null>(null); // phones, when the carta is long
   const [lines, setLines] = useState<Line[]>([]);
   const [customer, setCustomer] = useState<Customer>({ ...EMPTY, mode: carta.delivery ? 'delivery' : 'pickup' });
+  const [sent, setSent] = useState<Sent | null>(null);
   const [loaded, setLoaded] = useState(false);
 
   useEffect(() => {
@@ -50,7 +55,10 @@ export default function CartaView({ carta, logo, now, imageHost }: { carta: Cart
   useEffect(() => {
     try {
       const saved = JSON.parse(localStorage.getItem(storeKey) ?? '{}');
-      if (Array.isArray(saved.lines)) {
+      const s = saved.sent;
+      const old = typeof s?.at === 'number' && Date.now() - s.at > SENT_MS; // yesterday's order isn't today's cart
+      if (s && !old && [s.code, s.contents, s.href, s.total].every((v) => typeof v === 'string') && s.href.startsWith('https://wa.me/')) setSent(s);
+      if (!old && Array.isArray(saved.lines)) {
         setLines(saved.lines.filter((l: any) => l && Number.isInteger(l.productId) && Number.isInteger(l.qty) && l.qty > 0
           && Array.isArray(l.picks) && l.picks.every(Array.isArray) && typeof l.key === 'string' && typeof l.note === 'string'));
       }
@@ -67,8 +75,8 @@ export default function CartaView({ carta, logo, now, imageHost }: { carta: Cart
   }, [storeKey, carta.pickup, carta.delivery]);
   useEffect(() => {
     if (!loaded) return;
-    try { localStorage.setItem(storeKey, JSON.stringify({ lines, customer })); } catch { /* private mode */ }
-  }, [loaded, storeKey, lines, customer]);
+    try { localStorage.setItem(storeKey, JSON.stringify({ lines, customer, sent })); } catch { /* private mode */ }
+  }, [loaded, storeKey, lines, customer, sent]);
 
   const cart = useMemo(() => priceLines(lines, carta), [lines, carta]);
   const count = cart.reduce((n, l) => n + l.qty, 0);
@@ -218,6 +226,7 @@ export default function CartaView({ carta, logo, now, imageHost }: { carta: Cart
       </Sheet>
       <Sheet open={cartOpen} onClose={() => setCartOpen(false)} label="Tu pedido">
         <CartSheet carta={carta} cart={cart} customer={customer} setCustomer={setCustomer} setQty={setQty}
+          sent={sent} setSent={setSent} onAgain={() => { setSent(null); setLines([]); setCartOpen(false); }}
           canOrder={canOrder} opening={opening} onClose={() => setCartOpen(false)} />
       </Sheet>
     </>
@@ -541,11 +550,12 @@ function ProductSheet({ product: p, host, onAdd, onClose }: {
   );
 }
 
-function CartSheet({ carta, cart, customer, setCustomer, setQty, canOrder, opening, onClose }: {
+function CartSheet({ carta, cart, customer, setCustomer, setQty, sent, setSent, onAgain, canOrder, opening, onClose }: {
   carta: Carta; cart: PricedLine[]; customer: Customer; setCustomer: (c: Customer) => void;
-  setQty: (key: string, qty: number) => void; canOrder: boolean; opening: string | null; onClose: () => void;
+  setQty: (key: string, qty: number) => void; sent: Sent | null; setSent: (s: Sent) => void; onAgain: () => void; canOrder: boolean; opening: string | null; onClose: () => void;
 }) {
   const [tried, setTried] = useState(false);
+  const [editing, setEditing] = useState(false);
   const set = (patch: Partial<Customer>) => setCustomer({ ...customer, ...patch });
   const clean = { ...customer, name: customer.name.trim(), address: customer.address.trim(), reference: customer.reference.trim() };
   const noName = clean.name === '';
@@ -554,18 +564,21 @@ function CartSheet({ carta, cart, customer, setCustomer, setQty, canOrder, openi
   // A different order gets a different code, so going back to add a drink never
   // sends new contents under the old one.
   const lines: Line[] = cart.map(({ key, productId, picks, note, qty }) => ({ key, productId, picks, note, qty }));
-  const contents = JSON.stringify([lines, clean]);
-  const code = useMemo(newOrderCode, [contents]);
+  const contents = JSON.stringify([lines, clean.name, clean.mode, clean.address, clean.reference]);
+  const fresh = useMemo(newOrderCode, [contents]);
+  const code = sent?.contents === contents ? sent.code : fresh;
   const href = `https://wa.me/${carta.phone}?text=${encodeURIComponent(orderMessage(carta, cart, clean, code))}`;
 
   // Not awaited: iOS only lets the tap itself open WhatsApp. If this fails, the
   // message still carries the whole order and the store answers it by hand.
   function register() {
-    const body: OrderRequest = { code, lines, customer: clean };
+    const body: OrderRequest = { code, lines, customer: clean, ...(sent && sent.code !== code ? { replaces: sent.code } : {}) };
     const preview = new URLSearchParams(window.location.search).get('preview');
     void fetch(`/carta/${carta.slug}/order${preview ? `?preview=${encodeURIComponent(preview)}` : ''}`, {
       method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
     }).catch(() => {});
+    setSent({ code, contents, href, total: totalText(cart, fee ?? 0), feePending: fee === null, at: Date.now() });
+    setEditing(false);
   }
 
   if (cart.length === 0) {
@@ -575,6 +588,10 @@ function CartSheet({ carta, cart, customer, setCustomer, setQty, canOrder, openi
         <button onClick={onClose} className={`mt-5 rounded-2xl px-6 py-3 ${primary}`}>Ver la carta</button>
       </div>
     );
+  }
+
+  if (sent?.contents === contents && !editing) {
+    return <SentPanel carta={carta} sent={sent} onClose={onClose} onEdit={() => setEditing(true)} onAgain={onAgain} />;
   }
 
   return (
@@ -647,6 +664,60 @@ function CartSheet({ carta, cart, customer, setCustomer, setQty, canOrder, openi
   );
 }
 
+/** They're back from WhatsApp: did it go out, and how to pay. */
+function SentPanel({ carta, sent, onClose, onEdit, onAgain }: { carta: Carta; sent: Sent; onClose: () => void; onEdit: () => void; onAgain: () => void }) {
+  return (
+    <>
+      <div className="flex items-center gap-2 border-b p-3">
+        <button onClick={onClose} aria-label="Volver a la carta" className="grid h-10 w-10 place-items-center rounded-full"><ArrowLeft size={20} /></button>
+        <h2 className="text-xl">Pedido #{sent.code}</h2>
+      </div>
+      <div className="min-h-0 flex-1 space-y-6 overflow-y-auto overscroll-contain p-5">
+        <div>
+          <p className="text-lg font-semibold">¿Ya enviaste el mensaje?</p>
+          <p className={`mt-1 text-sm ${muted}`}>{carta.title} recibe tu pedido cuando lo envías en WhatsApp.</p>
+          <a href={sent.href} target="_blank" rel="noopener noreferrer" className="mt-3 inline-flex items-center gap-2 rounded-2xl border-2 px-4 py-2.5 text-sm font-semibold">
+            <MessageCircle size={17} /> Abrir WhatsApp otra vez
+          </a>
+        </div>
+        <div className="border-t pt-5">
+          <p className="flex items-baseline justify-between font-semibold"><span>{sent.feePending ? 'Subtotal' : 'Total'}</span><span className="tabular text-2xl">{sent.total}</span></p>
+          {sent.feePending ? (
+            <p className={`mt-2 text-sm ${muted}`}>{carta.title} te confirma el total con el delivery por WhatsApp.</p>
+          ) : carta.payments.length > 0 && (
+            <>
+              <p className={`mt-2 text-sm ${muted}`}>Cuando te confirmen el pedido, paga aquí y envía la captura por el mismo chat.</p>
+              <ul className="mt-3 space-y-2">{carta.payments.map((p) => <PayRow key={p.label} pay={p} />)}</ul>
+            </>
+          )}
+        </div>
+      </div>
+      <div className="grid grid-cols-2 gap-2 border-t p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
+        <button onClick={onEdit} className="rounded-2xl border-2 px-3 py-3.5 text-sm font-semibold">Cambiar mi pedido</button>
+        <button onClick={onAgain} className="rounded-2xl border-2 px-3 py-3.5 text-sm font-semibold">Hacer otro pedido</button>
+      </div>
+    </>
+  );
+}
+
+function PayRow({ pay }: { pay: Carta['payments'][number] }) {
+  const [copied, setCopied] = useState(false);
+  const digits = pay.phone.replace(/\D/g, '').replace(/^51(?=9\d{8}$)/, '');
+  return (
+    <li className="flex items-center gap-3 rounded-2xl border p-3.5">
+      <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl text-base font-bold text-white" style={{ background: pay.label === 'Yape' ? '#742284' : '#00857f' }} aria-hidden>{pay.label[0]}</span>
+      <span className="min-w-0 flex-1">
+        <span className="tabular block font-semibold">{pay.label} · {digits.length === 9 ? digits.replace(/(\d{3})(?=\d)/g, '$1 ') : pay.phone}</span>
+        {pay.name && <span className={`block text-sm ${muted}`}>A nombre de {pay.name}</span>}
+      </span>
+      <button onClick={() => navigator.clipboard?.writeText(digits).then(() => setCopied(true), () => {})} aria-label={`Copiar número de ${pay.label}`}
+        className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border-2 px-3 py-2 text-sm font-semibold">
+        {copied ? <><Check size={15} /> Copiado</> : <><Copy size={15} /> Copiar</>}
+      </button>
+    </li>
+  );
+}
+
 function Labeled({ label, error, children }: { label: string; error?: string; children: React.ReactNode }) {
   return (
     <label className="block">
@@ -685,9 +756,9 @@ function StoreInfo({ carta, clock }: { carta: Carta; clock: number }) {
           )}
         </div>
       </div>
-      <p className={`mt-10 text-center text-xs ${muted}`}>
+      {carta.madeWith && <p className={`mt-10 text-center text-xs ${muted}`}>
         <a href={`${SITE_URL}/?utm_source=carta&utm_medium=referral&utm_campaign=${carta.slug}`} target="_blank" rel="noopener" className="hover:underline">Hecho con WABOS</a>
-      </p>
+      </p>}
     </footer>
   );
 }

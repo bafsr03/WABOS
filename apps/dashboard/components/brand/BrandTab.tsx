@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { ArrowLeft, ChevronDown, Lock } from 'lucide-react';
+import { ArrowLeft, ChevronDown } from 'lucide-react';
 import { api } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { Button, EmptyState, Field, Input, SectionCard, Segmented, Spinner } from '@/components/ui/primitives';
@@ -115,61 +115,55 @@ export default function BrandTab({ toast }: { toast: Toast }) {
         </div>
       </SectionCard>
 
-      {brand.carta ? (
-        <SectionCard title="Estilo de tu carta digital">
-          <div className="grid gap-6 md:grid-cols-[1fr_13.5rem]">
-            <div className="md:order-2"><div className="md:sticky md:top-4"><BrandPreview form={form} brand={brand} />
-              <p className="mt-2 text-center text-xs text-muted">El aviso y la promoción se editan en <Link href="/carta" className="font-medium text-brand hover:underline">Carta digital</Link>.</p>
-            </div></div>
-            <div className="min-w-0 space-y-6">
-              <div>
-                <p className="mb-2 text-sm font-medium text-fg">Elige un estilo</p>
-                <div className="grid grid-cols-2 gap-2.5">
-                  {STYLES.map((s) => {
-                    const on = (Object.keys(s.set) as (keyof Style)[]).every((k) => form[k] === s.set[k]);
-                    const l = look({ ...form, ...s.set });
-                    return (
-                      <button key={s.name} type="button" aria-pressed={on} onClick={() => set(s.set)}
-                        className={cn('flex flex-col overflow-hidden rounded-xl border text-left transition', on ? 'border-brand ring-2 ring-brand/30' : 'border-border hover:border-border-strong')}>
-                        <span className="grid h-16 w-full shrink-0 place-items-center" style={{ background: l.bg, backgroundImage: l.pattern?.image, backgroundSize: l.pattern?.size }}>
-                          <span className="text-xl" style={{ ...displayFont(s.set.font), color: l.brandText }}>{s.name}</span>
-                        </span>
-                        <span className="w-full border-t border-border px-3 py-2 text-xs text-muted">{s.desc}</span>
-                      </button>
-                    );
-                  })}
-                </div>
+      <SectionCard title="Estilo de tu carta digital">
+        <div className="grid gap-6 md:grid-cols-[1fr_13.5rem]">
+          <div className="md:order-2"><div className="md:sticky md:top-4"><BrandPreview form={form} brand={brand} />
+            <p className="mt-2 text-center text-xs text-muted">El aviso y la promoción se editan en <Link href="/carta" className="font-medium text-brand hover:underline">Carta digital</Link>.</p>
+          </div></div>
+          <div className="min-w-0 space-y-6">
+            <div>
+              <p className="mb-2 text-sm font-medium text-fg">Elige un estilo</p>
+              <div className="grid grid-cols-2 gap-2.5">
+                {STYLES.map((s) => {
+                  const on = (Object.keys(s.set) as (keyof Style)[]).every((k) => form[k] === s.set[k]);
+                  const l = look({ ...form, ...s.set });
+                  return (
+                    <button key={s.name} type="button" aria-pressed={on} onClick={() => set(s.set)}
+                      className={cn('flex flex-col overflow-hidden rounded-xl border text-left transition', on ? 'border-brand ring-2 ring-brand/30' : 'border-border hover:border-border-strong')}>
+                      <span className="grid h-16 w-full shrink-0 place-items-center" style={{ background: l.bg, backgroundImage: l.pattern?.image, backgroundSize: l.pattern?.size }}>
+                        <span className="text-xl" style={{ ...displayFont(s.set.font), color: l.brandText }}>{s.name}</span>
+                      </span>
+                      <span className="w-full border-t border-border px-3 py-2 text-xs text-muted">{s.desc}</span>
+                    </button>
+                  );
+                })}
               </div>
+            </div>
 
-              <BackgroundPicker form={form} photo={brand.background_url} canUpload={brand.canUpload} toast={toast}
-                onPick={(background) => set({ background })} save={saveBackground} />
+            <BackgroundPicker form={form} photo={brand.background_url} canUpload={brand.canUpload} toast={toast}
+              onPick={(background) => set({ background })} save={saveBackground} />
 
-              <details className="group">
-                <summary className="flex cursor-pointer list-none items-center justify-between rounded-xl bg-surface-2 px-3.5 py-2.5 text-sm font-medium text-fg [&::-webkit-details-marker]:hidden">
-                  Ajustar los detalles <ChevronDown size={16} className="text-subtle transition group-open:rotate-180" />
-                </summary>
-                <div className="mt-4 space-y-5">
-                  <Choice label="Tono" value={form.theme} onChange={(theme) => set({ theme })} options={[{ id: 'light', label: 'Claro' }, { id: 'dark', label: 'Oscuro' }]} />
-                  <Choice label="Letra de los títulos" value={form.font} onChange={(font) => set({ font })} options={[{ id: 'moderna', label: 'Moderna' }, { id: 'audaz', label: 'Audaz' }, { id: 'elegante', label: 'Elegante' }]} />
-                  <Choice label="Productos" value={form.layout} onChange={(layout) => set({ layout })} options={[{ id: 'fotos', label: 'Fotos grandes' }, { id: 'cuadricula', label: 'Cuadrícula' }, { id: 'lista', label: 'Lista' }]} />
-                  <div>
-                    <p className="mb-2 text-sm font-medium text-fg">Segundo color</p>
-                    <div className="flex flex-wrap items-center gap-2.5">
-                      <Button type="button" size="sm" variant={form.accent ? 'ghost' : 'secondary'} aria-pressed={!form.accent} onClick={() => set({ accent: null })}>El mismo</Button>
-                      {swatches.filter((c) => !similar(c, form.color)).slice(0, 5).map((c) => <Swatch key={c} color={c} on={form.accent?.toUpperCase() === c} onPick={() => set({ accent: c })} />)}
-                      <Custom value={form.accent ?? form.color} onChange={(accent) => set({ accent })} />
-                    </div>
+            <details className="group">
+              <summary className="flex cursor-pointer list-none items-center justify-between rounded-xl bg-surface-2 px-3.5 py-2.5 text-sm font-medium text-fg [&::-webkit-details-marker]:hidden">
+                Ajustar los detalles <ChevronDown size={16} className="text-subtle transition group-open:rotate-180" />
+              </summary>
+              <div className="mt-4 space-y-5">
+                <Choice label="Tono" value={form.theme} onChange={(theme) => set({ theme })} options={[{ id: 'light', label: 'Claro' }, { id: 'dark', label: 'Oscuro' }]} />
+                <Choice label="Letra de los títulos" value={form.font} onChange={(font) => set({ font })} options={[{ id: 'moderna', label: 'Moderna' }, { id: 'audaz', label: 'Audaz' }, { id: 'elegante', label: 'Elegante' }]} />
+                <Choice label="Productos" value={form.layout} onChange={(layout) => set({ layout })} options={[{ id: 'fotos', label: 'Fotos grandes' }, { id: 'cuadricula', label: 'Cuadrícula' }, { id: 'lista', label: 'Lista' }]} />
+                <div>
+                  <p className="mb-2 text-sm font-medium text-fg">Segundo color</p>
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    <Button type="button" size="sm" variant={form.accent ? 'ghost' : 'secondary'} aria-pressed={!form.accent} onClick={() => set({ accent: null })}>El mismo</Button>
+                    {swatches.filter((c) => !similar(c, form.color)).slice(0, 5).map((c) => <Swatch key={c} color={c} on={form.accent?.toUpperCase() === c} onPick={() => set({ accent: c })} />)}
+                    <Custom value={form.accent ?? form.color} onChange={(accent) => set({ accent })} />
                   </div>
                 </div>
-              </details>
-            </div>
+              </div>
+            </details>
           </div>
-        </SectionCard>
-      ) : (
-        <SectionCard title="Estilo de tu carta digital">
-          <p className="flex items-start gap-2 text-sm text-muted"><Lock size={16} className="mt-0.5 shrink-0" /><span>La carta digital está en el plan Pro. <Link href="/settings?billing=carta" className="font-medium text-brand hover:underline">Ver planes</Link></span></p>
-        </SectionCard>
-      )}
+        </div>
+      </SectionCard>
 
       <SectionCard title="Contacto y redes">
         <div className="space-y-4">

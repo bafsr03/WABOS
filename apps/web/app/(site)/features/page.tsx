@@ -8,18 +8,19 @@ import { JsonLd } from '@/components/seo/JsonLd';
 import { Container, SectionHeading, Button, Pill, Backdrop } from '@/components/ui';
 import { Reveal } from '@/components/Reveal';
 import { DashboardMock, InboxMock, Panel } from '@/components/mocks';
-import { FeatureSpotlight, FeatureRow, DividedList, CTASection } from '@/components/sections';
+import { CartaSection, FeatureSpotlight, FeatureRow, DividedList, CTASection } from '@/components/sections';
 import { REGISTER_URL } from '@/lib/site';
 
 export const metadata = buildMetadata({
   title: 'Producto',
-  description: 'Inbox en tiempo real, Empleado IA con tu catálogo, verificación de comprobantes Yape y Plin, punto de venta, caja y analítica con ganancia real — todo sobre WhatsApp.',
+  description: 'Carta digital con pedidos, inbox en tiempo real, Empleado IA con tu catálogo, verificación de comprobantes Yape y Plin, punto de venta, caja y analítica con ganancia real — todo sobre WhatsApp.',
   path: '/features',
 });
 
 // Includes the secondary modules because Footer.tsx deep-links #catalogo,
 // #crm and #campanas — they need visible peers here.
 const ANCHORS = [
+  { href: '#carta', label: 'Carta digital' },
   { href: '#inbox', label: 'Inbox' },
   { href: '#ia', label: 'Empleado IA' },
   { href: '#cobros', label: 'Cobros' },
@@ -85,6 +86,8 @@ export default function FeaturesPage() {
           </Reveal>
         </Container>
       </section>
+
+      <CartaSection />
 
       <FeatureSpotlight
         id="inbox"
@@ -209,7 +212,7 @@ export default function FeaturesPage() {
 
       <CTASection
         lines={['Verlo funcionando', 'es mejor que la lista.']}
-        subtitle="Conéctalo a tu número y mira cómo responde a tus clientes de verdad. Sin tarjeta."
+        subtitle="Publica tu carta y recibe tu primer pedido. Sin tarjeta."
       />
     </>
   );

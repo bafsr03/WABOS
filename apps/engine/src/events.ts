@@ -22,8 +22,16 @@ type BaseEvent =
   // Anything that moves the register: a sale, a void, a cash movement. The
   // dashboard refetches its money views on this rather than polling.
   | { type: 'register.updated'; reason: 'sale' | 'void' | 'cash' }
+  // An order from the carta changed. `arrived`: it is new and waits for a person.
+  | { type: 'order.updated'; arrived: boolean; order: OrderEvent }
   // A product just ran out or dropped to its minimum (see adjustStock).
   | { type: 'stock.alert'; level: 'out' | 'low'; product: { id: number; name: string; stock: number; min: number } };
+
+export interface OrderEvent {
+  id: number; code: string; status: string; name: string; mode: 'delivery' | 'pickup'; conversationId: number | null;
+  /** null = the delivery cost is still open. */
+  total: string | null; summary: string;
+}
 
 export type WabosEvent = BaseEvent & { businessId?: number };
 

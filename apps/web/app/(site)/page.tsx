@@ -9,7 +9,7 @@ import { DemoButton } from '@/components/DemoButton';
 import { RiseHeadline } from '@/components/motion/RiseHeadline';
 import { FilmPlayer } from '@/components/film/FilmPlayer';
 import { Chapters } from '@/components/chapters/Chapters';
-import { FAQ, CTASection, ReelSection, SetupSteps, TrustBand, PricingTeaser } from '@/components/sections';
+import { FAQ, CartaSection, CTASection, ReelSection, SetupSteps, TrustBand, PricingTeaser } from '@/components/sections';
 
 /**
  * The landing page is the launch film, continued.
@@ -19,12 +19,13 @@ import { FAQ, CTASection, ReelSection, SetupSteps, TrustBand, PricingTeaser } fr
  * same three beats in the same words. So the page runs in the film's order:
  *
  *   1 · Hero       — the tagline as the headline, the v4 film right under it
- *   2 · Chapters   — the film's three beats as live, scroll-driven scenes
- *   3 · Reel       — the v2 vertical cut, the page's one saturated band
- *   4 · Setup      — one afternoon, four steps
- *   5 · Trust      — built for Peru, nothing locks you in
- *   6 · Price + FAQ
- *   7 · End card   — the film's last frame
+ *   2 · Carta      — where a shop starts, with nothing to connect
+ *   3 · Chapters   — the film's three beats as live, scroll-driven scenes
+ *   4 · Reel       — the v2 vertical cut, the page's one saturated band
+ *   5 · Setup      — four steps, the last one optional
+ *   6 · Trust      — built for Peru, nothing locks you in
+ *   7 · Price + FAQ
+ *   8 · End card   — the film's last frame
  *
  * Each module is described in exactly one place; /features carries the specs.
  */
@@ -47,8 +48,8 @@ export default function Home() {
               className="mt-5 text-balance text-[2.6rem] leading-[1.02] tracking-[-0.05em] text-fg sm:text-6xl lg:text-[5.4rem]"
             />
             <p className="hero-in mx-auto mt-7 max-w-2xl text-pretty text-lg leading-relaxed text-muted [--d:.45s] sm:text-xl">
-              Un empleado IA que contesta con tu catálogo, cada captura de pago comparada con la
-              notificación real, y la caja y el stock cuadrados al cierre. Con el mismo número que ya usas.
+              Publica tu carta, recibe los pedidos en el WhatsApp que ya usas y cierra el día con la caja y
+              el stock cuadrados. Cuando quieras, una IA contesta por ti y revisa cada captura de pago.
             </p>
             <div className="hero-in mt-9 flex flex-col items-center justify-center gap-3 [--d:.55s] sm:flex-row">
               <Button href={REGISTER_URL} size="xl" className="w-full sm:w-auto">
@@ -57,7 +58,7 @@ export default function Home() {
               <DemoButton placement="hero" className="w-full sm:w-auto" />
             </div>
             <ul className="hero-in mt-6 flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-sm text-muted [--d:.65s]">
-              {['Sin tarjeta', 'Sin apps para tus clientes', 'Listo en una tarde'].map((t) => (
+              {['Gratis para empezar', 'Sin tarjeta', 'Sin apps para tus clientes'].map((t) => (
                 <li key={t} className="flex items-center gap-1.5">
                   <Check size={14} strokeWidth={2.6} className="text-brand" /> {t}
                 </li>
@@ -75,19 +76,22 @@ export default function Home() {
         </Container>
       </section>
 
-      {/* 2 · The film's three beats, live */}
+      {/* 2 · The carta */}
+      <CartaSection />
+
+      {/* 3 · The film's three beats, live */}
       <Chapters />
 
-      {/* 3 · The vertical cut */}
+      {/* 4 · The vertical cut */}
       <ReelSection />
 
-      {/* 4 · Setup */}
+      {/* 5 · Setup */}
       <SetupSteps />
 
-      {/* 5 · Trust */}
+      {/* 6 · Trust */}
       <TrustBand />
 
-      {/* 6 · Price strip + FAQ */}
+      {/* 7 · Price strip + FAQ */}
       <section className="border-t border-border bg-bg-tint">
         <PricingTeaser />
         <Container className="pb-20 pt-16 lg:pb-28">
@@ -95,7 +99,7 @@ export default function Home() {
         </Container>
       </section>
 
-      {/* 7 · End card */}
+      {/* 8 · End card */}
       <CTASection />
     </>
   );

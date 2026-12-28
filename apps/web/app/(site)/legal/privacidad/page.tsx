@@ -7,7 +7,7 @@ export const metadata = buildMetadata({
   path: '/legal/privacidad',
 });
 
-const UPDATED = '22 de diciembre de 2026';
+const UPDATED = '28 de diciembre de 2026';
 
 export default function PrivacidadPage() {
   return (
@@ -51,6 +51,10 @@ export default function PrivacidadPage() {
         <li>Conversaciones de WhatsApp vinculadas a la cuenta, incluyendo texto e imágenes recibidas.</li>
         <li>Comprobantes de pago enviados por los clientes finales, y los datos extraídos de ellos.</li>
         <li>Catálogo, ventas, movimientos de caja y contactos cargados por el negocio.</li>
+        <li>
+          Pedidos hechos desde la carta digital de un negocio: el nombre, la dirección, la referencia y
+          los productos que escribe el cliente. Los recibe ese negocio, que decide qué hacer con ellos.
+        </li>
         <li>Datos técnicos básicos necesarios para operar el servicio.</li>
         <li>
           En nuestro sitio web (wabos.co): páginas visitadas, de qué anuncio o enlace llegaste
@@ -87,6 +91,11 @@ export default function PrivacidadPage() {
           <strong>Flow</strong> — cobro de los planes de WABOS. Recibe tu correo, el plan y el monto; los
           datos de tu tarjeta o billetera los escribes en su página y nosotros no los vemos.
         </li>
+        <li>
+          <strong>Nubefact</strong> — solo si el negocio conecta su propia cuenta para emitir boletas y
+          facturas: recibe el detalle de la venta y el nombre, documento y dirección de su cliente, y los
+          envía a la SUNAT.
+        </li>
         <li><strong>Proveedor de correo transaccional</strong> — envío de correos del sistema.</li>
         <li><strong>Proveedor de infraestructura</strong> — alojamiento de la aplicación y la base de datos.</li>
         <li>
@@ -108,6 +117,12 @@ export default function PrivacidadPage() {
         Conservamos la información mientras la cuenta esté activa. Al eliminar la cuenta, los datos
         asociados se eliminan de los sistemas activos, salvo aquello que debamos conservar por
         obligación legal o contable.
+      </p>
+      <p>
+        Los pedidos de la carta que no llegan a enviarse por WhatsApp se borran a los 2 días si el
+        negocio tiene su número conectado. Los que nadie atiende vencen a los 7 días, y los vencidos o
+        cancelados se borran 30 días después. Los pedidos cobrados se conservan como parte de las ventas del negocio, que
+        también puede borrar un pedido o los datos de un cliente cuando se lo pidan.
       </p>
 
       <h2>7. Tus derechos</h2>

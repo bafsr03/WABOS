@@ -5,9 +5,9 @@ import { getUsageRow } from './usage.js';
 // Thin premium-tier seam. The tier is the businesses.plan_tier column, kept in
 // sync with the billing provider by its webhook. New signups start on 'free'
 // (a limited trial); the paid ladder is basico → avanzado → pro; 'enterprise'
-// is a manual contact-us tier (no self-serve checkout). Premium features
-// unlock by tier: Voice DNA (style analysis) at avanzado+, the carta digital at
-// pro+. Feature call sites use
+// is a manual contact-us tier (no self-serve checkout). Voice DNA (style
+// analysis) unlocks at avanzado; everything else, the carta digital included,
+// is in every plan and grows by its limits. Feature call sites use
 // isFeatureEnabled()/assertWithinLimit() and need no per-tier changes.
 const FEATURE_MATRIX: Record<string, string[]> = {
   free: [],
@@ -32,8 +32,8 @@ export interface PlanLimits { numbers: number; contacts: number; agents: number;
 const INF = Number.POSITIVE_INFINITY;
 const LIMITS: Record<string, PlanLimits> = {
   free: { numbers: 1, contacts: 100, agents: 1, products: 20, aiMessagesPerMonth: 200, aiCostUsdPerMonth: 1 },
-  basico: { numbers: 1, contacts: 1000, agents: 1, products: 200, aiMessagesPerMonth: 1000, aiCostUsdPerMonth: 2.8 },
-  avanzado: { numbers: 1, contacts: 5000, agents: 3, products: 1000, aiMessagesPerMonth: 3000, aiCostUsdPerMonth: 6.7 },
+  basico: { numbers: 1, contacts: 1000, agents: 1, products: 200, aiMessagesPerMonth: 1000, aiCostUsdPerMonth: 3.7 },
+  avanzado: { numbers: 1, contacts: 5000, agents: 3, products: 1000, aiMessagesPerMonth: 3000, aiCostUsdPerMonth: 7.6 },
   pro: { numbers: 2, contacts: 20000, agents: 5, products: 5000, aiMessagesPerMonth: 6000, aiCostUsdPerMonth: 13.5 },
   enterprise: { numbers: INF, contacts: INF, agents: INF, products: INF, aiMessagesPerMonth: INF, aiCostUsdPerMonth: INF },
 };
@@ -138,7 +138,7 @@ export async function isFeatureEnabled(feature: string): Promise<boolean> {
 
 // Features the dashboard cares about, resolved for the current tier. Sent on
 // /api/status so the UI can gray out gated actions.
-export const GATED_FEATURES = ['style_analysis', 'carta'] as const;
+export const GATED_FEATURES = ['style_analysis'] as const;
 
 export async function featureFlags(): Promise<Record<string, boolean>> {
   const entries = await Promise.all(GATED_FEATURES.map(async (f) => [f, await isFeatureEnabled(f)] as const));

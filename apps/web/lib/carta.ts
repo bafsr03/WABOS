@@ -21,6 +21,10 @@ export interface Carta {
   /** null = the store confirms the cost by WhatsApp. */
   deliveryFee: number | null;
   hours: Hours; ordersAfterHours: boolean;
+  /** Where to pay, shown after ordering. Empty unless the store turned it on. */
+  payments: { label: 'Yape' | 'Plin'; name: string; phone: string }[];
+  /** "Hecho con WABOS" at the end. */
+  madeWith: boolean;
   categories: { name: string; products: Product[] }[];
 }
 
@@ -176,7 +180,11 @@ export interface Customer { name: string; mode: 'delivery' | 'pickup'; address: 
 export const feeFor = (carta: Carta, who: Customer) => (who.mode === 'delivery' ? carta.deliveryFee : 0);
 
 /** The body of POST /carta/[slug]/order. */
-export interface OrderRequest { code: string; lines: Line[]; customer: Customer }
+export interface OrderRequest {
+  code: string; lines: Line[]; customer: Customer;
+  /** The order this one corrects, if they came back to change it. */
+  replaces?: string;
+}
 
 /** Ties the WhatsApp message to the registered order. No 0/O or 1/I/L: people read it aloud. */
 export function newOrderCode(): string {

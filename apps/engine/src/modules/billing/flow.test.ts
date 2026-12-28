@@ -52,7 +52,7 @@ describe('Flow', () => {
 
   it('starts the plan only when Flow says it is paid, and only once', async () => {
     const { id, headers } = await shop(); const { token } = await checkout(headers);
-    expect(Object.fromEntries(calls[0]!.body)).toMatchObject({ amount: '29', currency: 'PEN' });
+    expect(Object.fromEntries(calls[0]!.body)).toMatchObject({ amount: '39', currency: 'PEN' });
     expect((await notice(token)).statusCode).toBe(200); expect((await get(id)).t).toBe('free');
     pay(token);
     await Promise.all([notice(token), notice(token), notice(token)]);
@@ -94,12 +94,24 @@ describe('Flow', () => {
     const { r } = await checkout(headers); expect(r.statusCode).toBe(400); expect(calls).toHaveLength(0);
   });
 
+  it('keeps the old price while the plan does not lapse, and only for that plan', async () => {
+    const { id, headers } = await shop();
+    const prices = async () => (await app.inject({ method: 'GET', url: '/api/status', headers })).json().planPrices;
+    expect(await prices()).toEqual({ basico: 39, avanzado: 79, pro: 139 });
+    await plans.activatePrepaidPlan({ businessId: id, tier: 'basico', months: 2, amount: 58, operationNumber: `old-${id}`, provider: 'manual', userId: null });
+    expect(await prices()).toEqual({ basico: 29, avanzado: 79, pro: 139 });
+    await checkout(headers);
+    expect(Object.fromEntries(calls[0]!.body)).toMatchObject({ amount: '29' });
+    await db.none("UPDATE businesses SET plan_tier = 'free', subscription_status = 'expired' WHERE id = $1", [id]);
+    expect((await prices()).basico).toBe(39);
+  });
+
   it('days left keep their value on another plan', async () => {
     const { id } = await shop();
     const buy = (tier: any, op: string) => plans.activatePrepaidPlan({ businessId: id, tier, months: 1, amount: 1, operationNumber: op, provider: 'flow', userId: null });
     const first = (await buy('basico', 'a1')).periodEnd;
     const left = first - now();
     const second = (await buy('pro', 'a2')).periodEnd;
-    expect(Math.abs(second - now() - left * 29 / 139 - 30.5 * DAY)).toBeLessThan(3 * DAY);
+    expect(Math.abs(second - now() - left * 39 / 139 - 30.5 * DAY)).toBeLessThan(3 * DAY);
   });
 });

@@ -2,9 +2,9 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { Wallet, Clock, ShieldCheck, MessageCircle, ArrowUpRight, Plus, QrCode, Coins, TrendingUp } from 'lucide-react';
+import { Wallet, Clock, ShieldCheck, MessageCircle, Plus, ClipboardList, Coins, Receipt, Store, TrendingUp } from 'lucide-react';
 import Shell from '@/components/Shell';
-import { api, getToken } from '@/lib/api';
+import { api, getStatus, getToken } from '@/lib/api';
 import { connectWs, throttled } from '@/lib/ws';
 import type { Analytics, CashPosition, DaySummary } from '@/lib/types';
 import { StatCard, PageBody, Card, SectionCard, Badge, Avatar, EmptyState, Button } from '@/components/ui/primitives';
@@ -39,6 +39,8 @@ export default function Home() {
   const [reviewCount, setReviewCount] = useState(0);
   const [businessName, setBusinessName] = useState('');
   const [waConnected, setWaConnected] = useState(false);
+  const [newOrders, setNewOrders] = useState(0);
+  const [linked, setLinked] = useState(false);
   const [signal, setSignal] = useState(0);
   // Auth gate: render the login form at / (root) when there's no token, so the PWA
   // is installable at the root path (see LoginForm). null = still checking (client).
@@ -46,6 +48,7 @@ export default function Home() {
   useEffect(() => { setAuthed(Boolean(getToken())); }, []);
 
   const load = useCallback(() => {
+    getStatus().then((s) => { setNewOrders(s.newOrders); setLinked(Boolean(s.accountPhone)); }).catch(() => {});
     api<Charge[]>('/api/charges').then(setCharges).catch(() => {});
     api<Conversation[]>('/api/conversations').then(setConvos).catch(() => {});
     api<any[]>('/api/receipts?outcome=review').then((r) => setReviewCount(r.length)).catch(() => {});
@@ -68,7 +71,7 @@ export default function Home() {
     }, 5000);
     const disconnect = connectWs((e) => {
       if (e.type === 'wa.status') setWaConnected(e.status === 'connected');
-      if (['charge.updated', 'receipt.review_needed', 'conversation.updated', 'payment.notification', 'register.updated'].includes(e.type)) reload.call();
+      if (['charge.updated', 'receipt.review_needed', 'conversation.updated', 'payment.notification', 'register.updated', 'order.updated'].includes(e.type)) reload.call();
     });
     return () => { reload.cancel(); disconnect(); };
   }, [load, authed]);
@@ -90,10 +93,24 @@ export default function Home() {
       <PageBody className="max-w-6xl space-y-6 p-6 lg:p-8">
         <div className="fade-up">
           <p className="text-sm text-muted">Buen día{businessName ? ',' : ''} <span className="font-medium text-fg">{businessName || 'bienvenido'}</span> 👋</p>
-          <h1 className="mt-1 font-display text-3xl font-semibold text-gradient">Resumen del negocio</h1>
+          <h1 className="mt-1 font-display text-3xl font-semibold text-gradient">Tu negocio hoy</h1>
         </div>
 
         <GettingStarted waConnected={waConnected} signal={signal} />
+
+        {/* Attention — what's waiting on a person. */}
+        <div className={`grid grid-cols-1 gap-4 ${linked ? 'sm:grid-cols-3' : ''}`}>
+          <Link href="/pedidos"><StatCard label="Pedidos nuevos" value={newOrders} sub={newOrders ? 'esperando que los aceptes' : 'sin pedidos por aceptar'}
+            accent={newOrders ? 'danger' : 'brand'} icon={<ClipboardList size={18} />} /></Link>
+          {linked && (
+            <>
+              <Link href="/payments"><StatCard label="Por revisar" value={reviewCount} sub={reviewCount ? 'comprobantes en cola' : 'sin pendientes'}
+                accent={reviewCount ? 'danger' : 'brand'} icon={<ShieldCheck size={18} />} /></Link>
+              <Link href="/inbox"><StatCard label="Sin leer" value={unread} sub={`${convos.length} conversaciones`}
+                accent="accent" icon={<MessageCircle size={18} />} /></Link>
+            </>
+          )}
+        </div>
 
         {/* Money — the same numbers Punto de venta, Caja and Analítica show. */}
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -108,14 +125,6 @@ export default function Home() {
             accent={(week?.netProfit ?? 0) < 0 ? 'danger' : 'brand'} icon={<TrendingUp size={18} />} />
           <StatCard label="Cobros pendientes" value={pending} sub={pending ? 'esperando pago' : 'todo al día'}
             accent={pending ? 'warn' : 'brand'} icon={<Clock size={18} />} />
-        </div>
-
-        {/* Attention — what's waiting on a person. */}
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <StatCard label="Por revisar" value={reviewCount} sub={reviewCount ? 'comprobantes en cola' : 'sin pendientes'}
-            accent={reviewCount ? 'danger' : 'brand'} icon={<ShieldCheck size={18} />} />
-          <StatCard label="Sin leer" value={unread} sub={`${convos.length} conversaciones`}
-            accent="accent" icon={<MessageCircle size={18} />} />
         </div>
 
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
@@ -136,14 +145,15 @@ export default function Home() {
           {/* Quick actions */}
           <Card className="flex flex-col gap-2.5 p-5">
             <h3 className="mb-1 text-base font-semibold text-fg">Acciones rápidas</h3>
-            <Link href="/payments"><Button className="w-full justify-start"><Plus size={15} /> Crear un cobro</Button></Link>
-            <Link href="/inbox"><Button variant="secondary" className="w-full justify-start"><MessageCircle size={15} /> Ir al Inbox</Button></Link>
-            <Link href="/broadcasts"><Button variant="secondary" className="w-full justify-start"><ArrowUpRight size={15} /> Nueva campaña</Button></Link>
-            <Link href="/connect"><Button variant="ghost" className="w-full justify-start"><QrCode size={15} /> Conexión WhatsApp</Button></Link>
+            <Link href="/sales"><Button className="w-full justify-start"><Receipt size={15} /> Registrar una venta</Button></Link>
+            <Link href="/pedidos"><Button variant="secondary" className="w-full justify-start"><ClipboardList size={15} /> Ver pedidos</Button></Link>
+            <Link href="/catalog"><Button variant="secondary" className="w-full justify-start"><Plus size={15} /> Agregar productos</Button></Link>
+            <Link href="/carta"><Button variant="ghost" className="w-full justify-start"><Store size={15} /> Compartir mi carta</Button></Link>
           </Card>
         </div>
 
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+        {/* Charges and chats only exist once a WhatsApp is linked, or a charge was made by hand. */}
+        {(linked || charges.length > 0) && <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
           {/* Recent charges */}
           <SectionCard title="Cobros recientes" className="lg:col-span-2"
             actions={<Link href="/payments" className="text-xs font-medium text-brand hover:underline">Ver todos</Link>}>
@@ -173,7 +183,7 @@ export default function Home() {
 
           {/* Unread conversations */}
           <SectionCard title="Sin leer"
-            actions={<Link href="/inbox" className="text-xs font-medium text-brand hover:underline">Inbox</Link>}>
+            actions={<Link href="/inbox" className="text-xs font-medium text-brand hover:underline">Ver chats</Link>}>
             {topUnread.length === 0 ? (
               <EmptyState icon={<MessageCircle size={22} />} title="Todo leído" />
             ) : (
@@ -191,7 +201,7 @@ export default function Home() {
               </div>
             )}
           </SectionCard>
-        </div>
+        </div>}
       </PageBody>
     </Shell>
   );

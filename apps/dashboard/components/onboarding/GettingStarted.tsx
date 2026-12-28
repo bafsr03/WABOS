@@ -3,19 +3,20 @@
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Check, ArrowRight, Smartphone, ShoppingBag, Receipt, Bell, Wallet, X } from 'lucide-react';
-import { api, getFlag, setFlag } from '@/lib/api';
+import { Check, ArrowRight, Smartphone, Store, Receipt, Bell, Wallet, X } from 'lucide-react';
+import { api, getFlag, getStatus, setFlag } from '@/lib/api';
 import { Card } from '@/components/ui/primitives';
 
 interface Item { id: string; label: string; href: string; icon: typeof Check; done: boolean }
 
-// A dismissible activation checklist on the Resumen dashboard. Each row's "done"
-// is derived from real state (WhatsApp link, catalog, first sale, reports hour), so
+// A dismissible activation checklist on Inicio. Each row's "done"
+// is derived from real state (carta, payment data, first sale, reports), so
 // it flips live as the owner completes each step. `waConnected` comes from the
 // page's ws subscription; `signal` bumps on ws events to trigger a refetch.
 export default function GettingStarted({ waConnected, signal = 0 }: { waConnected: boolean; signal?: number }) {
   const [hidden, setHidden] = useState(true); // start hidden → avoid a flash before we know
-  const [hasProduct, setHasProduct] = useState(false);
+  const [published, setPublished] = useState(false);
+  const [linked, setLinked] = useState(false);
   const [hasSale, setHasSale] = useState(false);
   const [hasReports, setHasReports] = useState(false);
   const [hasPayee, setHasPayee] = useState(false);
@@ -23,7 +24,7 @@ export default function GettingStarted({ waConnected, signal = 0 }: { waConnecte
   const [celebrated, setCelebrated] = useState(false);
 
   const refresh = useCallback(() => {
-    api<any[]>('/api/products').then((p) => setHasProduct(p.length > 0)).catch(() => {});
+    getStatus().then((s) => { setPublished(s.cartaPublished); setLinked(Boolean(s.accountPhone)); }).catch(() => {});
     api<any[]>('/api/sales').then((s) => setHasSale(s.length > 0)).catch(() => {});
     api<Record<string, string>>('/api/settings').then((s) => {
       // digest_enabled, not digest_hour: the hour is only stored when changed
@@ -38,14 +39,14 @@ export default function GettingStarted({ waConnected, signal = 0 }: { waConnecte
   useEffect(() => { refresh(); }, [refresh, signal, waConnected]);
 
   const items: Item[] = [
-    { id: 'connect', label: 'Conecta tu WhatsApp', href: '/connect', icon: Smartphone, done: waConnected },
-    { id: 'product', label: 'Agrega un producto', href: '/catalog', icon: ShoppingBag, done: hasProduct },
-    { id: 'sale', label: 'Registra tu primera venta', href: '/sales', icon: Receipt, done: hasSale },
+    { id: 'carta', label: 'Publica tu carta con tus productos', href: '/start', icon: Store, done: published },
     // Without the shop's own Yape/Plin data every customer receipt fails the
     // recipient check and waits for manual review — the headline feature
     // looks broken until this is filled in.
     { id: 'payments', label: 'Pon tus datos de Yape o Plin', href: '/settings?tab=pagos', icon: Wallet, done: hasPayee },
-    { id: 'reports', label: 'Activa tus reportes', href: '/settings?tab=caja', icon: Bell, done: hasReports },
+    { id: 'sale', label: 'Registra tu primera venta', href: '/sales', icon: Receipt, done: hasSale },
+    // The daily close travels over the shop's own WhatsApp.
+    ...(linked ? [{ id: 'reports', label: 'Recibe tu cierre del día por WhatsApp', href: '/settings?tab=caja', icon: Bell, done: hasReports }] : []),
   ];
   const doneCount = items.filter((i) => i.done).length;
   const allDone = doneCount === items.length;
@@ -105,6 +106,13 @@ export default function GettingStarted({ waConnected, signal = 0 }: { waConnecte
               );
             })}
           </div>
+          {!linked && (
+            <Link href="/connect" className="mt-2 flex items-center gap-3 border-t border-border px-2.5 pt-3 text-sm text-muted transition hover:text-fg">
+              <Smartphone size={16} className="shrink-0" />
+              <span className="flex-1">Opcional: conecta tu WhatsApp y la IA responde por ti</span>
+              <ArrowRight size={16} className="shrink-0 text-subtle" />
+            </Link>
+          )}
         </Card>
       </motion.div>
     </AnimatePresence>

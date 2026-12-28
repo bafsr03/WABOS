@@ -3,7 +3,7 @@ import { config } from '../../config.js';
 import { one, many, none } from '../../db/index.js';
 import { currentBusinessId } from '../../context.js';
 import { logger } from '../../logger.js';
-import { assertCanPrepay, activatePrepaidPlan, PLAN_PRICE } from '../manual-plans.js';
+import { assertCanPrepay, activatePrepaidPlan, pricesFor } from '../manual-plans.js';
 import { notifyOwner } from '../owner-notices.js';
 import { type BillingProvider, billingDisabled, badPlan } from './provider.js';
 
@@ -93,7 +93,7 @@ export const flowProvider: BillingProvider = {
       'SELECT u.email FROM memberships m JOIN users u ON u.id = m.user_id WHERE m.business_id = $1 ORDER BY m.created_at LIMIT 1', [businessId]);
     if (!owner) throw new Error('the business has no owner email');
     const id = `wabos-${crypto.randomUUID()}`;
-    const amount = PLAN_PRICE[tier];
+    const amount = (await pricesFor(businessId))[tier];
     await none('INSERT INTO flow_orders (id, business_id, tier, amount) VALUES ($1, $2, $3, $4)', [id, businessId, tier, amount]);
     const made = await call('POST', '/payment/create', {
       commerceOrder: id, subject: `WABOS ${LABEL[tier]} - 1 mes`, currency: 'PEN', amount: String(amount), email: owner.email,

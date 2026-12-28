@@ -6,13 +6,14 @@ import { usePathname, useRouter } from 'next/navigation';
 import { LayoutGroup, motion } from 'framer-motion';
 import {
   LayoutDashboard, MessageCircle, Users, ShoppingBag, Wallet, Megaphone,
-  Smartphone, Settings, LogOut, Plus, MoreHorizontal, X, Sparkles, Bot, BookOpen, BarChart3,
-  Receipt, Coins, Store, type LucideIcon,
+  Smartphone, Settings, LogOut, MoreHorizontal, X, Sparkles, Bot, BookOpen, BarChart3,
+  Receipt, Coins, Store, ClipboardList, type LucideIcon,
 } from 'lucide-react';
-import { api, clearToken, getToken, getStatus, getFlag, setFlag } from '@/lib/api';
-import { connectWs } from '@/lib/ws';
+import { api, clearToken, getToken, getStatus, getFlag, setFlag, getPref, setPref } from '@/lib/api';
+import { connectWs, throttled } from '@/lib/ws';
 import { cn } from '@/lib/cn';
 import { StatusDot } from '@/components/ui/primitives';
+import { useToast } from '@/components/ui/Toast';
 import BusinessSwitcher from '@/components/BusinessSwitcher';
 import MobileMenuSheet from '@/components/MobileMenuSheet';
 import InstallPrompt from '@/components/InstallPrompt';
@@ -24,52 +25,42 @@ import { unregisterNativePush } from '@/lib/native';
 
 interface NavItem { href: string; label: string; icon: LucideIcon }
 const NAV: { group: string; items: NavItem[] }[] = [
-  { group: '', items: [{ href: '/', label: 'Resumen', icon: LayoutDashboard }] },
-  { group: 'Caja', items: [
-    { href: '/sales', label: 'Punto de venta', icon: Receipt },
+  { group: '', items: [
+    { href: '/', label: 'Inicio', icon: LayoutDashboard },
+    { href: '/pedidos', label: 'Pedidos', icon: ClipboardList },
+  ] },
+  { group: 'Vender', items: [
+    { href: '/sales', label: 'Vender', icon: Receipt },
     { href: '/cashflow', label: 'Caja', icon: Coins },
-  ] },
-  { group: 'Cobros', items: [
-    { href: '/payments', label: 'Cobros', icon: Wallet },
-    { href: '/broadcasts', label: 'Campañas', icon: Megaphone },
-    { href: '/analytics', label: 'Analítica', icon: BarChart3 },
-  ] },
-  { group: 'Operación', items: [
-    { href: '/inbox', label: 'Inbox', icon: MessageCircle },
-    { href: '/contacts', label: 'Contactos', icon: Users },
     { href: '/catalog', label: 'Productos', icon: ShoppingBag },
     { href: '/carta', label: 'Carta digital', icon: Store },
-    { href: '/knowledge', label: 'Conocimiento', icon: BookOpen },
+    { href: '/payments', label: 'Cobros', icon: Wallet },
+  ] },
+  { group: 'Clientes', items: [
+    { href: '/inbox', label: 'Chats', icon: MessageCircle },
+    { href: '/contacts', label: 'Contactos', icon: Users },
+    { href: '/broadcasts', label: 'Campañas', icon: Megaphone },
+  ] },
+  { group: 'Asistente IA', items: [
     { href: '/agents', label: 'Agentes IA', icon: Bot },
+    { href: '/knowledge', label: 'Conocimiento', icon: BookOpen },
     { href: '/voice', label: 'ADN de voz', icon: Sparkles },
   ] },
-  { group: 'Sistema', items: [
-    { href: '/connect', label: 'Conexión', icon: Smartphone },
+  { group: 'Negocio', items: [
+    { href: '/analytics', label: 'Analítica', icon: BarChart3 },
+    { href: '/connect', label: 'WhatsApp', icon: Smartphone },
     { href: '/settings', label: 'Ajustes', icon: Settings },
   ] },
 ];
 const ALL = NAV.flatMap((g) => g.items);
-// Mobile floating bar: 4 primary destinations in the nav pill, the rest live in the "Más" sheet.
-const PRIMARY: NavItem[] = [
-  { href: '/', label: 'Resumen', icon: LayoutDashboard },
-  { href: '/inbox', label: 'Inbox', icon: MessageCircle },
-  { href: '/catalog', label: 'Productos', icon: ShoppingBag },
-  { href: '/sales', label: 'Punto de venta', icon: Receipt },
-];
-// Everything not already in the bar, kept in the sidebar's own groups so the menu
-// and the desktop nav tell the same story. A flat grid of 13 identical cards gave
-// Inventario the same weight as Ajustes and read as a wall — the group headings
-// are what make it scannable.
-const OVERFLOW_GROUPS: { group: string; items: NavItem[] }[] = NAV
-  .map((g) => ({ group: g.group, items: g.items.filter((i) => !PRIMARY.some((p) => p.href === i.href)) }))
-  .filter((g) => g.items.length > 0);
-const OVERFLOW: NavItem[] = OVERFLOW_GROUPS.flatMap((g) => g.items);
+// The phone's bar: what a shop opens every day. Chats joins only once a WhatsApp
+// is linked — before that it would be an empty screen in the best seat.
+const TABS = ['/', '/pedidos', '/sales', '/cashflow'];
+const LINKED_TABS = [...TABS, '/inbox'];
 const WA_LABEL: Record<string, string> = { connected: 'Conectado', qr: 'Escanea QR', connecting: 'Conectando…', disconnected: 'Desconectado' };
-// data-tour anchors — shared by the desktop sidebar link and the mobile pill for
+// data-tour anchors — shared by the desktop sidebar link and the mobile tab for
 // each destination, so the first-run tour highlights whichever is on screen.
-const TOUR_ANCHOR: Record<string, string> = {
-  '/connect': 'connect', '/catalog': 'catalog', '/sales': 'sales', '/cashflow': 'cashflow', '/inbox': 'inbox',
-};
+const TOUR_ANCHOR: Record<string, string> = { '/pedidos': 'orders', '/sales': 'sales', '/cashflow': 'cashflow' };
 
 /**
  * `fill` — for pages that lay themselves out to the full height instead of
@@ -86,20 +77,37 @@ export default function Shell({ children, fill = false }: { children: React.Reac
   const [sheet, setSheet] = useState(false);
   const [overCap, setOverCap] = useState(false);
   const [tourOpen, setTourOpen] = useState(false);
+  // Remembered on the device so the Chats tab doesn't pop in on every page.
+  const [linked, setLinked] = useState(false);
+  const [newOrders, setNewOrders] = useState(0);
+  const toast = useToast();
 
-  const checkCap = () => getStatus()
-    .then((s) => setOverCap(s.usage.aiMessagesLimit != null && s.usage.aiMessages >= s.usage.aiMessagesLimit))
-    .catch(() => {});
+  const knowLinked = (on: boolean) => { setLinked(on); setPref('wa_linked', on ? '1' : ''); };
+  const loadStatus = () => getStatus().then((s) => {
+    setOverCap(s.usage.aiMessagesLimit != null && s.usage.aiMessages >= s.usage.aiMessagesLimit);
+    setNewOrders(s.newOrders);
+    knowLinked(Boolean(s.accountPhone));
+  }).catch(() => {});
 
   useEffect(() => {
     if (!getToken()) { router.replace('/login'); return; }
+    setLinked(getPref('wa_linked') === '1');
     setReady(true);
-    checkCap();
-    return connectWs((event) => {
-      if (event.type === 'wa.status') setWaStatus(event.status);
+    loadStatus();
+    const count = throttled(() => { api<{ count: number }>('/api/orders/new-count').then((r) => setNewOrders(r.count)).catch(() => {}); }, 1000);
+    const off = connectWs((event) => {
+      if (event.type === 'wa.status') { setWaStatus(event.status); if (event.status === 'connected') knowLinked(true); }
       if (event.type === 'ai.quota_exceeded') setOverCap(true);
+      if (event.type === 'order.updated') {
+        count.call();
+        if (event.arrived && window.location.pathname !== '/pedidos') toast(`Nuevo pedido de ${event.order.name}`, 'success');
+      }
     });
-  }, [router]);
+    // The socket sleeps with the phone: catch up when the app is opened again.
+    const seen = () => { if (document.visibilityState === 'visible') count.call(); };
+    document.addEventListener('visibilitychange', seen);
+    return () => { off(); count.cancel(); document.removeEventListener('visibilitychange', seen); };
+  }, [router, toast]);
 
   useEffect(() => { setSheet(false); }, [pathname]); // close on navigate
 
@@ -111,8 +119,7 @@ export default function Shell({ children, fill = false }: { children: React.Reac
     const replay = new URLSearchParams(window.location.search).get('tour') === '1';
     if (replay) { setTourOpen(true); return; }
     if (getFlag('onboarding_done')) return;
-    // Signup lands on /connect: let the owner scan the QR first instead of
-    // covering it with the tour. It starts on the next page they open.
+    // Never over the QR: the tour starts on the next page they open.
     if (pathname === '/connect') return;
     let cancelled = false;
     api<Record<string, string>>('/api/settings')
@@ -139,7 +146,11 @@ export default function Shell({ children, fill = false }: { children: React.Reac
 
   if (!ready) return null;
 
-  const waTone = waStatus === 'connected' ? 'success' : waStatus === 'qr' || waStatus === 'connecting' ? 'warn' : 'danger';
+  // Linking is optional: a shop that never did it isn't "disconnected".
+  const wa = !linked && waStatus !== 'connected' ? { tone: 'neutral' as const, label: 'Sin conectar' } : {
+    tone: waStatus === 'connected' ? 'success' as const : waStatus === 'qr' || waStatus === 'connecting' ? 'warn' as const : 'danger' as const,
+    label: WA_LABEL[waStatus] ?? waStatus,
+  };
 
   const sidebar = (onNavigate?: () => void) => (
     <div className="flex h-full flex-col bg-surface/70">
@@ -154,9 +165,9 @@ export default function Shell({ children, fill = false }: { children: React.Reac
       <div className="space-y-2 px-5">
         <BusinessSwitcher />
         <Link href="/connect" onClick={onNavigate} className="flex items-center gap-2 rounded-lg border border-border bg-surface-2/60 px-3 py-2 text-xs transition hover:border-border-strong">
-          <StatusDot tone={waTone} pulse={waStatus === 'connected'} />
+          <StatusDot tone={wa.tone} pulse={waStatus === 'connected'} />
           <span className="text-muted">WhatsApp</span>
-          <span className="ml-auto font-medium text-fg">{WA_LABEL[waStatus] ?? waStatus}</span>
+          <span className="ml-auto font-medium text-fg">{wa.label}</span>
         </Link>
       </div>
 
@@ -175,6 +186,7 @@ export default function Shell({ children, fill = false }: { children: React.Reac
                     {isActive && <span className="absolute inset-y-1.5 left-0 w-0.5 rounded-full bg-brand" />}
                     <Icon size={17} className={cn('transition', isActive ? 'text-brand' : 'text-subtle group-hover:text-fg')} />
                     {item.label}
+                    {item.href === '/pedidos' && newOrders > 0 && <OrderCount n={newOrders} className="ml-auto" />}
                   </Link>
                 );
               })}
@@ -193,30 +205,23 @@ export default function Shell({ children, fill = false }: { children: React.Reac
     </div>
   );
 
-  const overflowActive = OVERFLOW.some((i) => active?.href === i.href);
-  const barPill = 'liquid-glass pointer-events-auto flex shrink-0 items-center gap-0.5 rounded-full p-1.5';
+  const tabs = (linked ? LINKED_TABS : TABS).map((href) => ALL.find((i) => i.href === href)!);
+  // Everything not in the bar, in the sidebar's own groups, so the menu and the
+  // desktop nav tell the same story.
+  const overflow = NAV.map((g) => ({ group: g.group, items: g.items.filter((i) => !tabs.includes(i)) })).filter((g) => g.items.length > 0);
+  const moreActive = Boolean(active) && !tabs.includes(active!);
   const navSpring = { type: 'spring', stiffness: 480, damping: 34, mass: 0.8 } as const;
-  // Size from --nav-tab, not a fixed h-11/w-11: six 44px targets plus their
-  // paddings and gaps come to 328px, which overflows a 320pt viewport — an
-  // iPhone SE, or any iPhone with Display Zoom on — and `overflow-x: clip`
-  // then shears the right-hand pill off the screen. --nav-tab floors at 40px
-  // there and is still 44px on every normal phone. It also feeds --nav-h, so
-  // everything that clears the bar tracks the change automatically.
-  const tabSize = { height: 'var(--nav-tab)', width: 'var(--nav-tab)' };
   const tabCls = (on: boolean) =>
-    cn('relative grid shrink-0 place-items-center rounded-full transition-colors',
-      on ? 'text-brand' : 'text-subtle hover:bg-surface-2/60 hover:text-fg');
-  // Shared inner content for every tab: the sliding highlight (only on the active
-  // tab — one layoutId="navHighlight" mounted at a time, so framer glides it from
-  // the old tab to the new one) plus a springy, popping icon.
-  const tabInner = (Icon: LucideIcon, on: boolean) => (
+    cn('relative grid h-[var(--nav-tab)] min-w-0 flex-1 place-items-center rounded-full transition-colors', on ? 'text-brand' : 'text-muted hover:text-fg');
+  // The sliding highlight is one layoutId mounted only on the active tab, so
+  // framer glides it from the old tab to the new one.
+  const tabInner = (Icon: LucideIcon, label: string, on: boolean, count = 0) => (
     <>
-      {on && (
-        <motion.span layoutId="navHighlight" transition={navSpring}
-          className="absolute inset-0 rounded-full bg-brand/15 ring-1 ring-inset ring-brand/25" />
-      )}
-      <motion.span className="relative" whileTap={{ scale: 0.85 }} animate={{ scale: on ? 1.06 : 1 }} transition={navSpring}>
-        <Icon size={21} />
+      {on && <motion.span layoutId="navHighlight" transition={navSpring} className="absolute inset-0 rounded-full bg-brand/12" />}
+      <motion.span className="relative flex flex-col items-center gap-0.5" whileTap={{ scale: 0.9 }} transition={navSpring}>
+        <Icon size={20} />
+        <span className="text-[10.5px] font-medium leading-none">{label}</span>
+        {count > 0 && <OrderCount n={count} className="absolute -top-1.5 left-1/2 ml-1" />}
       </motion.span>
     </>
   );
@@ -257,42 +262,41 @@ export default function Shell({ children, fill = false }: { children: React.Reac
 
       <Tour steps={TOUR_STEPS} open={tourOpen} onClose={endTour} onFinish={endTour} />
 
-      {/* Floating bottom bar (mobile) — Whop-style grouped pills. LayoutGroup lets the
-          single navHighlight glide across both pills (primary tabs ↔ "Más" button). */}
+      {/* Floating bottom bar (mobile). absolute, not fixed — see the shell root.
+          Its geometry lives in --nav-* (globals.css) so everything that has to
+          clear this bar measures it the same way. The tabs share the width, so
+          it fits any phone, Display Zoom included. */}
       <LayoutGroup>
-        {/* absolute, not fixed — see the shell root. Geometry lives in --nav-*
-            (globals.css) so everything that has to clear this bar measures it
-            the same way. */}
-        <div data-nav-bar className="pointer-events-none absolute inset-x-0 bottom-0 z-40 flex items-center justify-center gap-2 px-3 pb-[var(--nav-inset)] lg:hidden">
-          <nav className={barPill}>
-            {PRIMARY.map((item) => (
-              <Link key={item.href} href={item.href} aria-label={item.label} title={item.label} data-tour={TOUR_ANCHOR[item.href]}
-                style={tabSize} className={tabCls(active?.href === item.href)}>
-                {tabInner(item.icon, active?.href === item.href)}
+        <div data-nav-bar className="pointer-events-none absolute inset-x-0 bottom-0 z-40 flex justify-center px-3 pb-[var(--nav-inset)] lg:hidden">
+          <nav aria-label="Principal" className="liquid-glass pointer-events-auto flex w-full max-w-md items-center rounded-full p-1.5">
+            {tabs.map((item) => (
+              <Link key={item.href} href={item.href} data-tour={TOUR_ANCHOR[item.href]} className={tabCls(active === item)}
+                aria-current={active === item ? 'page' : undefined}>
+                {tabInner(item.icon, item.label, active === item, item.href === '/pedidos' ? newOrders : 0)}
               </Link>
             ))}
+            <button onClick={() => setSheet(true)} aria-haspopup="dialog" className={tabCls(moreActive)}>{tabInner(MoreHorizontal, 'Más', moreActive)}</button>
           </nav>
-          <div className={barPill}>
-            <button onClick={() => setSheet(true)} aria-label="Más opciones" title="Más" style={tabSize} className={tabCls(overflowActive)}>
-              {tabInner(MoreHorizontal, overflowActive)}
-            </button>
-            <Link href="/sales" aria-label="Nueva venta" title="Nueva venta" style={tabSize}
-              className="grid shrink-0 place-items-center rounded-full bg-brand text-white shadow-[var(--shadow-card)] transition hover:bg-brand-strong">
-              <motion.span whileTap={{ scale: 0.85 }} transition={navSpring}><Plus size={21} /></motion.span>
-            </Link>
-          </div>
         </div>
       </LayoutGroup>
 
       <MobileMenuSheet
         open={sheet}
         onClose={() => setSheet(false)}
-        groups={OVERFLOW_GROUPS}
+        groups={overflow}
         activeHref={active?.href}
-        waStatus={waStatus}
+        wa={{ ...wa, pulse: waStatus === 'connected' }}
         onSignOut={signOut}
       />
 
     </div>
+  );
+}
+
+function OrderCount({ n, className }: { n: number; className?: string }) {
+  return (
+    <span className={cn('tabular grid h-[1.125rem] min-w-[1.125rem] place-items-center rounded-full bg-danger px-1 text-[10px] font-bold leading-none text-white', className)}>
+      {n > 99 ? '99+' : n}<span className="sr-only"> pedidos nuevos</span>
+    </span>
   );
 }

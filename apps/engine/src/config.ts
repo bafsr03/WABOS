@@ -64,6 +64,10 @@ export const config = {
   // be swapped without touching routes/metering/UI. Empty keys = billing disabled
   // (checkout/portal return 503). Lemon Squeezy variant ids map to plan tiers.
   billingProvider: process.env.BILLING_PROVIDER ?? 'lemonsqueezy',
+  // Flow (Peru): one payment per month, no subscriptions. ops/set-flow-key.sh.
+  flowApiKey: process.env.FLOW_API_KEY ?? '',
+  flowSecretKey: process.env.FLOW_SECRET_KEY ?? '',
+  flowApiUrl: process.env.FLOW_API_URL || 'https://www.flow.cl/api',
   lemonSqueezyApiKey: process.env.LEMONSQUEEZY_API_KEY ?? '',
   lemonSqueezyStoreId: process.env.LEMONSQUEEZY_STORE_ID ?? '',
   lemonSqueezyWebhookSecret: process.env.LEMONSQUEEZY_WEBHOOK_SECRET ?? '',

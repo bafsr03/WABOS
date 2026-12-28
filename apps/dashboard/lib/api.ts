@@ -181,6 +181,7 @@ export interface Status {
   status: string;
   planTier: string;
   billingAvailable: boolean;
+  billingProvider: string;
   subscriptionStatus: string | null;
   currentPeriodEnd: number | null;
   usage: { aiMessages: number; aiMessagesLimit: number | null; period: string };

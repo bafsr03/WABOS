@@ -54,6 +54,7 @@ import { saveSubscription, removeSubscription, isPushConfigured, vapidPublicKey,
 import { getPaymentSettings } from '../modules/charges.js';
 import { featureFlags, getPlanTier, isFeatureEnabled, assertWithinLimit, getAiUsage, isAiSpendWithinLimit } from '../modules/entitlements.js';
 import { isAdminUser, getAdminOverview } from '../modules/admin.js';
+import { confirmFlowPayment } from '../modules/billing/flow.js';
 import { createCheckoutSession, createPortalSession, handleWebhook, isBillingAvailable, changePlan, cancelSubscription, resumeSubscription, syncSubscriptionFromProvider } from '../modules/billing/index.js';
 import { startAgentTest, sendTestMessage, deleteTestConversation, sendTestReceipt, injectTestNotification, simulateOwnerReply, NOT_A_TEST, AI_UNAVAILABLE, AI_FAILED } from '../modules/agent-testing.js';
 import {
@@ -150,6 +151,8 @@ const PUBLIC_API_ROUTES = new Set([
   '/api/auth/reset',
   '/api/webhooks/payment',
   '/api/webhooks/billing',
+  '/api/webhooks/flow',
+  '/api/billing/flow/return',
   '/api/public/contact',
   '/api/public/carta/:slug',
   '/api/public/carta/:slug/logo',
@@ -501,7 +504,7 @@ export async function buildApi() {
       return { url: await createCheckoutSession(body.tier, body.interval) };
     } catch (err: any) {
       if (err.code === 'BILLING_DISABLED') return reply.code(503).send({ error: err.message });
-      if (err.code === 'BAD_PLAN') return reply.code(400).send({ error: err.message });
+      if (err.code === 'BAD_PLAN' || err.statusCode === 400) return reply.code(400).send({ error: err.message });
       return billingFailed(reply, err);
     }
   });
@@ -636,6 +639,7 @@ export async function buildApi() {
       features: await featureFlags(),
       accountPhone: await getSetting('account_phone', ''),
       billingAvailable: isBillingAvailable(),
+      billingProvider: config.billingProvider,
       subscriptionStatus: biz?.subscription_status ?? null,
       currentPeriodEnd: biz?.current_period_end ?? null,
       usage: {
@@ -1936,6 +1940,35 @@ export async function buildApi() {
       logger.warn({ err }, 'billing webhook rejected');
       return reply.code(400).send({ error: 'Webhook error' });
     }
+  });
+
+  // ---- Flow ----------------------------------------------------------------
+  // Flow posts a form with only a token. The notice proves nothing by itself:
+  // confirmFlowPayment asks Flow what was really paid.
+  app.addContentTypeParser('application/x-www-form-urlencoded', { parseAs: 'string', bodyLimit: 4096 }, (_req, body, done) =>
+    done(null, Object.fromEntries(new URLSearchParams(body as string))));
+  const flowToken = (req: any): string => {
+    const t = req.body?.token ?? req.query?.token;
+    return typeof t === 'string' && t.length <= 200 ? t : '';
+  };
+  app.post('/api/webhooks/flow', async (req, reply) => {
+    const token = flowToken(req);
+    if (!token) return reply.code(400).send({ error: 'Missing token' });
+    try {
+      await confirmFlowPayment(token);
+      return { received: true };
+    } catch (err) {
+      logger.error({ err }, 'flow notice failed'); // the sweep asks again in minutes
+      return reply.code(502).send({ error: 'Try again' });
+    }
+  });
+  // Flow sends the customer back with a POST, which a page can't receive.
+  app.route({
+    method: ['GET', 'POST'], url: '/api/billing/flow/return',
+    handler: async (req, reply) => {
+      const paid = await confirmFlowPayment(flowToken(req)).catch(() => false);
+      return reply.redirect(`${config.dashboardUrl}/settings?tab=plan&billing=${paid ? 'success' : 'pending'}`, 303);
+    },
   });
 
   app.setErrorHandler((err, _req, reply) => {

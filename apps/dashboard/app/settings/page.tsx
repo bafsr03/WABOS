@@ -558,7 +558,7 @@ const MANAGEABLE = ['active', 'on_trial', 'past_due', 'cancelled', 'paused'];
 // Lemon Squeezy's subscription statuses, as the owner should read them.
 const SUB_LABEL: Record<string, string> = {
   on_trial: 'En prueba', past_due: 'Pago pendiente', unpaid: 'Sin pagar', cancelled: 'Cancelada',
-  expired: 'Vencida', paused: 'Pausada', manual: 'Yape o transferencia',
+  expired: 'Vencida', paused: 'Pausada', manual: 'Mes a mes',
 };
 
 /**
@@ -633,10 +633,15 @@ function PlanTab({ toast }: { toast: (msg: string, tone?: 'success' | 'info' | '
       // is confirmed by the webhook, not by this redirect — this event is the
       // funnel's end marker, and businesses.subscription_status stays the truth.
       track('subscribed');
-      toast('¡Suscripción activada! Confirmando…', 'success');
+      toast('¡Listo! Tu plan está activo.', 'success');
       // LS may take a moment to finalize; reconcile now and again shortly after.
       sync();
       const t = setTimeout(() => sync(), 4000);
+      return () => clearTimeout(t);
+    }
+    if (params.get('billing') === 'pending') {
+      toast('Todavía no vemos tu pago. Si ya pagaste, tu plan se activa solo en unos minutos.', 'info');
+      const t = setTimeout(() => sync(), 8000);
       return () => clearTimeout(t);
     }
     if (params.get('billing') === 'cancelled') toast('Pago cancelado.', 'info');
@@ -683,6 +688,7 @@ function PlanTab({ toast }: { toast: (msg: string, tone?: 'success' | 'info' | '
 
   const sub = status.subscriptionStatus;
   const hasSub = !!sub && MANAGEABLE.includes(sub);       // has a subscription we can modify
+  const monthly = status.billingProvider === 'flow';       // paid month by month, nothing renews by itself
   const cancelled = sub === 'cancelled';                   // scheduled to end at period end
   const periodEnd = status.currentPeriodEnd
     ? new Date(status.currentPeriodEnd * 1000).toLocaleDateString('es-PE', { day: '2-digit', month: 'short', year: 'numeric' })
@@ -695,8 +701,8 @@ function PlanTab({ toast }: { toast: (msg: string, tone?: 'success' | 'info' | '
           <div className="flex items-start gap-3">
             <span className="grid h-9 w-9 place-items-center rounded-xl bg-brand/12 text-brand"><CreditCard size={18} /></span>
             <div>
-              <div className="flex items-center gap-2">
-                <span className="font-medium text-fg">Plan actual</span>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="whitespace-nowrap font-medium text-fg">Plan actual</span>
                 <Badge tone={tier === 'free' ? 'neutral' : 'brand'}>{meta.label}</Badge>
                 {sub && sub !== 'active' && <Badge tone={sub === 'manual' ? 'neutral' : 'warn'}>{SUB_LABEL[sub] ?? sub}</Badge>}
               </div>
@@ -739,7 +745,7 @@ function PlanTab({ toast }: { toast: (msg: string, tone?: 'success' | 'info' | '
       {status.billingAvailable ? (
         <>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          {SELF_SERVE.map(({ tier: t, monthly, popular }) => {
+          {SELF_SERVE.map(({ tier: t, monthly: price, popular }) => {
             return (
             <Card key={t} className={cn('flex flex-col gap-3 p-5', popular && 'border-brand/40')}>
               <div>
@@ -748,16 +754,18 @@ function PlanTab({ toast }: { toast: (msg: string, tone?: 'success' | 'info' | '
                   {tier === t ? <Badge tone="brand"><Check size={11} /> Actual</Badge>
                     : popular ? <Badge tone="brand">Más popular</Badge> : null}
                 </div>
-                <p className="mt-1 text-xl font-semibold text-fg">S/{monthly}<span className="text-xs font-normal text-subtle"> /mes</span></p>
+                <p className="mt-1 text-xl font-semibold text-fg">S/{price}<span className="text-xs font-normal text-subtle"> /mes</span></p>
                 <p className="mt-0.5 text-xs text-muted">{TIER_META[t].blurb}</p>
               </div>
               {tier === t ? (
                 cancelled
                   ? <Button className="mt-auto w-full" disabled={busy} onClick={resume}>Reanudar</Button>
+                  : monthly && sub === 'manual'
+                  ? <Button className="mt-auto w-full" disabled={busy} onClick={() => subscribe(t)}>Pagar otro mes</Button>
                   : <Button className="mt-auto w-full" variant="secondary" disabled>Plan actual</Button>
               ) : (
                 <Button className="mt-auto w-full" disabled={busy} onClick={() => (hasSub ? change(t) : subscribe(t))}>
-                  {hasSub ? `Cambiar a ${TIER_META[t].label}` : `Suscribirme a ${TIER_META[t].label}`}
+                  {hasSub ? `Cambiar a ${TIER_META[t].label}` : monthly ? `Pagar 1 mes de ${TIER_META[t].label}` : `Suscribirme a ${TIER_META[t].label}`}
                 </Button>
               )}
             </Card>
@@ -776,6 +784,12 @@ function PlanTab({ toast }: { toast: (msg: string, tone?: 'success' | 'info' | '
             <a href={CONTACT_URL} className="mt-auto"><Button variant="secondary" className="w-full">Contáctanos</Button></a>
           </Card>
         </div>
+        {monthly && (
+          <p className="text-xs text-muted">
+            Pagas un mes por adelantado en la página segura de Flow. No se cobra solo: te avisamos antes de que venza.
+            Si pagas antes, el mes se suma. Si cambias de plan, los días que te quedan pasan al plan nuevo según su precio.
+          </p>
+        )}
         </>
       ) : (
         <Card className="p-5 text-sm text-muted">

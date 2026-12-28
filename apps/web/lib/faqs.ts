@@ -45,7 +45,7 @@ export const HOME_FAQS: Faq[] = [
 export const PRICING_FAQS: Faq[] = [
   {
     q: '¿Puedo cambiar de plan cuando quiera?',
-    a: 'Sí, subes o bajas cuando quieras y el cobro se prorratea automáticamente: solo pagas la diferencia por los días que faltan. No hay permanencia ni penalidad por cancelar.',
+    a: 'Sí, cuando quieras. Los días que ya pagaste pasan al plan nuevo según su precio. No hay permanencia ni penalidad: pagas mes a mes y, si no sigues, tu cuenta vuelve al espacio gratuito.',
   },
   {
     q: 'El precio, ¿es por número de WhatsApp o por negocio?',

@@ -83,6 +83,10 @@ export default function PrivacidadPage() {
           para ser procesados.
         </li>
         <li><strong>Cloudflare</strong> — almacenamiento de las imágenes de productos.</li>
+        <li>
+          <strong>Flow</strong> — cobro de los planes de WABOS. Recibe tu correo, el plan y el monto; los
+          datos de tu tarjeta o billetera los escribes en su página y nosotros no los vemos.
+        </li>
         <li><strong>Proveedor de correo transaccional</strong> — envío de correos del sistema.</li>
         <li><strong>Proveedor de infraestructura</strong> — alojamiento de la aplicación y la base de datos.</li>
         <li>

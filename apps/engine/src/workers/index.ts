@@ -11,6 +11,7 @@ import { startBackupScheduler } from './backup.js';
 import { startPushDispatcher } from '../modules/push.js';
 import { every } from '../jobs/schedule.js';
 import { logger } from '../logger.js';
+import { sweepFlowOrders } from '../modules/billing/flow.js';
 import { sweepManualPlans } from '../modules/manual-plans.js';
 import { runsStore, runsWhatsapp } from '../roles.js';
 
@@ -52,6 +53,7 @@ export async function registerWorkers() {
     startBackupScheduler();
     startPushDispatcher();
     void sweepManualPlans().catch((err) => logger.warn({ err }, 'manual plan sweep failed'));
+    every(5 * 60_000, 'flow order sweep', () => sweepFlowOrders());
     every(60 * 60_000, 'manual plan sweep', () => sweepManualPlans());
   }
 }

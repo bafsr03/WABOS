@@ -1,9 +1,11 @@
-import { many, tx } from '../db/index.js';
+import { many, one, tx } from '../db/index.js';
 import { logger } from '../logger.js';
+import { config } from '../config.js';
+import { isEmailEnabled, sendMail } from './mailer.js';
 import { notifyOwner } from './owner-notices.js';
 
-// Plans paid by Yape or transfer. The owner checks the money and activates the
-// plan in /admin; it ends by itself. Complimentary shops (a paid plan with no
+// Plans paid month by month: through Flow (billing/flow.ts), or by Yape or
+// transfer, which the owner checks and activates in /admin. They end by themselves. Complimentary shops (a paid plan with no
 // subscription status) are never touched: they have no end date on purpose.
 
 export const MANUAL_TIERS = ['basico', 'avanzado', 'pro'] as const;
@@ -11,31 +13,56 @@ const GRACE_DAYS = 5;
 const DAY = 86_400;
 const bad = (message: string) => Object.assign(new Error(message), { statusCode: 400 });
 
-export async function activateManualPlan(input: {
-  businessId: number; tier: (typeof MANUAL_TIERS)[number]; months: number; amount: number; operationNumber: string; userId: number;
+/** Soles per month. The website and Ajustes show the same prices. */
+export const PLAN_PRICE = { basico: 29, avanzado: 69, pro: 139 } as const;
+type Tier = (typeof MANUAL_TIERS)[number];
+
+function refusal(biz: { plan_tier: string; status: string | null; ends: number | null } | undefined, now: number): string | null {
+  if (!biz) return 'Ese negocio no existe';
+  if (biz.plan_tier !== 'free' && !biz.status) return 'Este negocio tiene un plan de cortesía sin vencimiento. No necesita activación.';
+  if (['active', 'on_trial', 'past_due', 'paused', 'unpaid'].includes(biz.status ?? '') || (biz.status === 'cancelled' && (biz.ends ?? 0) > now)) {
+    return 'Este negocio ya paga con tarjeta. Cancela primero esa suscripción para no cobrarle dos veces.';
+  }
+  return null;
+}
+const BIZ = 'SELECT plan_tier, subscription_status AS status, current_period_end AS ends FROM businesses WHERE id = $1';
+
+/** Asked before taking anyone's money. */
+export async function assertCanPrepay(businessId: number): Promise<void> {
+  const why = refusal(await one<any>(BIZ, [businessId]), Math.floor(Date.now() / 1000));
+  if (why) throw bad(why);
+}
+
+export const activateManualPlan = (input: { businessId: number; tier: Tier; months: number; amount: number; operationNumber: string; userId: number }) =>
+  activatePrepaidPlan({ ...input, provider: 'manual' });
+
+export async function activatePrepaidPlan(input: {
+  businessId: number; tier: Tier; months: number; amount: number; operationNumber: string;
+  provider: 'manual' | 'flow'; userId: number | null; flowOrderId?: string;
 }): Promise<{ periodEnd: number }> {
   const now = Math.floor(Date.now() / 1000);
   return tx(async (c) => {
-    const { rows: [biz] } = await c.query(
-      'SELECT plan_tier, subscription_status AS status, current_period_end AS ends FROM businesses WHERE id = $1 FOR UPDATE', [input.businessId]);
-    if (!biz) throw bad('Ese negocio no existe');
-    if (biz.plan_tier !== 'free' && !biz.status) throw bad('Este negocio tiene un plan de cortesía sin vencimiento. No necesita activación.');
-    if (['active', 'on_trial', 'past_due', 'paused', 'unpaid'].includes(biz.status) || (biz.status === 'cancelled' && biz.ends > now)) {
-      throw bad('Este negocio ya paga con tarjeta. Cancela primero esa suscripción para no cobrarle dos veces.');
-    }
-    const { rowCount: used } = await c.query('SELECT 1 FROM manual_payments WHERE operation_number = $1', [input.operationNumber]);
+    const { rows: [biz] } = await c.query(`${BIZ} FOR UPDATE`, [input.businessId]);
+    const { rows: [used] } = await c.query('SELECT period_end FROM manual_payments WHERE operation_number = $1', [input.operationNumber]);
+    // Flow repeats its notices; a person typing the same number twice made a mistake.
+    if (used && input.provider === 'flow') return { periodEnd: used.period_end };
     if (used) throw bad('Ese número de operación ya se usó para activar un plan.');
-    // Paying early adds to the time left; another plan starts today.
-    const from = biz.status === 'manual' && biz.plan_tier === input.tier && biz.ends > now ? biz.ends : now;
+    const why = refusal(biz, now);
+    if (why) throw bad(why);
+    // Paying early adds to the time left. On another plan, what was left is worth
+    // the same money there: 10 days of Avanzado are 23 of Básico.
+    const left = biz.status === 'manual' && biz.ends > now ? biz.ends - now : 0;
+    const from = now + Math.round(left * (PLAN_PRICE[biz.plan_tier as Tier] ?? 0) / PLAN_PRICE[input.tier]);
     const { rows: [{ ends }] } = await c.query(
       `SELECT extract(epoch from ((to_timestamp($1) AT TIME ZONE 'America/Lima' + make_interval(months => $2)) AT TIME ZONE 'America/Lima'))::bigint AS ends`,
       [from, input.months]);
     await c.query(
-      `UPDATE businesses SET plan_tier = $2, subscription_status = 'manual', billing_provider = 'manual', current_period_end = $3 WHERE id = $1`,
-      [input.businessId, input.tier, ends]);
+      `UPDATE businesses SET plan_tier = $2, subscription_status = 'manual', billing_provider = $4, current_period_end = $3 WHERE id = $1`,
+      [input.businessId, input.tier, ends, input.provider]);
     await c.query(
       `INSERT INTO manual_payments (business_id, tier, months, amount, operation_number, period_end, created_by) VALUES ($1,$2,$3,$4,$5,$6,$7)`,
       [input.businessId, input.tier, input.months, input.amount, input.operationNumber, ends, input.userId]);
+    if (input.flowOrderId) await c.query('UPDATE flow_orders SET paid_at = $2 WHERE id = $1', [input.flowOrderId, now]);
     return { periodEnd: ends };
   });
 }
@@ -49,11 +76,19 @@ export async function sweepManualPlans(now = Math.floor(Date.now() / 1000)): Pro
        FROM businesses b WHERE b.subscription_status = 'manual' AND b.current_period_end <= $1`, [now + 3 * DAY]);
   for (const b of ending) {
     const phase = b.ends > now ? 'soon' : 'due';
-    await notifyOwner(
+    const fresh = await notifyOwner(
       `${phase === 'soon' ? 'Vence pronto' : 'Venció'}: el plan ${b.plan_tier} de "${b.name}" (${date(b.ends)}).\n` +
       `Contacto: ${[b.wa_phone, b.email].filter(Boolean).join(' · ') || 'sin datos'}\n` +
       `Si no paga, vuelve al plan gratis el ${date(b.ends + GRACE_DAYS * DAY)}.`,
       `plan:${b.id}:${b.ends}:${phase}`);
+    if (fresh && b.email && isEmailEnabled()) {
+      await sendMail({
+        to: b.email,
+        subject: phase === 'soon' ? `Tu plan de WABOS vence el ${date(b.ends)}` : 'Tu plan de WABOS venció',
+        text: `Hola:\n\nEl plan de "${b.name}" ${phase === 'soon' ? 'vence' : 'venció'} el ${date(b.ends)}. No se cobra solo: para seguir, paga el siguiente mes aquí:\n${config.dashboardUrl}/settings?tab=plan\n\n` +
+          `Si no, el ${date(b.ends + GRACE_DAYS * DAY)} tu cuenta pasa al plan gratis. No se borra nada.\n\nWABOS`,
+      }).catch((err) => logger.warn({ err, businessId: b.id }, 'plan reminder email failed'));
+    }
   }
   const ended = await many<{ id: number }>(
     `UPDATE businesses SET plan_tier = 'free', subscription_status = 'expired'

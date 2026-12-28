@@ -130,7 +130,7 @@ export default function PricingPage() {
       <FAQ items={PRICING_FAQS} title="Preguntas sobre precios" />
       <CTASection
         lines={['Empieza con el plan', 'que te queda.']}
-        subtitle="Pruébalo sin tarjeta. Subes o bajas de plan cuando lo necesites, con el cobro prorrateado."
+        subtitle="Pruébalo sin tarjeta. Subes o bajas de plan cuando lo necesites, sin perder los días que ya pagaste."
       />
     </>
   );

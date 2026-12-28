@@ -1,0 +1,11 @@
+{
+  // Published by hand: npx wrangler deploy (Cloudflare account that owns wabos.co)
+  "name": "wabos-mail",
+  "main": "worker.js",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  "send_email": [{ "name": "EMAIL", "allowed_sender_addresses": ["no-reply@wabos.co"] }],
+  // Not a secret: it can only check the engine's signature.
+  "vars": { "ENGINE_PUBLIC_KEY": "MCowBQYDK2VwAyEAjRcQONYQCGRMgVwY/iDlPDfcJL8gcQJfPoUbvoJmLj4=" }
+}

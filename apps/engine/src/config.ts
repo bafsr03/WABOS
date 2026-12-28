@@ -85,6 +85,10 @@ export const config = {
   cartaUrl: (process.env.CARTA_URL || (process.env.NODE_ENV === 'production' ? 'https://wabos.co/carta' : 'http://localhost:3001/carta')).replace(/\/$/, ''),
   // Outbound email (SMTP) for transactional mail like password resets. Empty
   // host = email disabled → reset links are logged to the console instead.
+  // Or, without SMTP, through the wabos-mail Worker (ops/mail): its URL and the
+  // engine's own Ed25519 private key (pkcs8 DER, base64).
+  mailWorkerUrl: process.env.MAIL_WORKER_URL ?? '',
+  mailSigningKey: process.env.MAIL_SIGNING_KEY ?? '',
   smtpHost: process.env.SMTP_HOST ?? '',
   smtpPort: Number(process.env.SMTP_PORT ?? 587),
   smtpUser: process.env.SMTP_USER ?? '',

@@ -1,8 +1,10 @@
+import { createPrivateKey, sign } from 'node:crypto';
 import nodemailer from 'nodemailer';
 import { config } from '../config.js';
 import { logger } from '../logger.js';
 
-// Outbound transactional email over SMTP. When SMTP isn't configured (no host),
+// Outbound transactional email over SMTP, or through the wabos-mail Worker
+// (ops/mail). When neither is configured,
 // email is disabled and callers fall back to logging — so dev works with no
 // setup and production works once the SMTP_* env vars are set.
 
@@ -15,11 +17,25 @@ const transport = config.smtpHost
     })
   : null;
 
+const workerKey = config.mailWorkerUrl && config.mailSigningKey
+  ? createPrivateKey({ key: Buffer.from(config.mailSigningKey, 'base64'), format: 'der', type: 'pkcs8' })
+  : null;
+
 export function isEmailEnabled(): boolean {
-  return transport !== null;
+  return transport !== null || workerKey !== null;
 }
 
 export async function sendMail(opts: { to: string; subject: string; text: string; html?: string; replyTo?: string }): Promise<void> {
+  if (!transport && workerKey) {
+    const body = JSON.stringify(opts);
+    const time = String(Math.floor(Date.now() / 1000));
+    const res = await fetch(config.mailWorkerUrl, {
+      method: 'POST', body, signal: AbortSignal.timeout(15_000),
+      headers: { 'content-type': 'application/json', 'x-time': time, 'x-signature': sign(null, Buffer.from(`${time}\n${body}`), workerKey).toString('base64') },
+    });
+    if (!res.ok) throw new Error(`mail worker answered ${res.status}: ${(await res.text()).slice(0, 200)}`);
+    return;
+  }
   if (!transport) {
     logger.warn({ to: opts.to, subject: opts.subject }, 'email disabled (no SMTP) — not sent');
     return;
@@ -30,7 +46,7 @@ export async function sendMail(opts: { to: string; subject: string; text: string
 // Password-reset email. Logs the link when email is disabled so a dev can still
 // complete the flow from the console.
 export async function sendPasswordReset(to: string, link: string): Promise<void> {
-  if (!transport) {
+  if (!isEmailEnabled()) {
     // The link IS the account: anyone who can read the logs could use it. Only
     // print it in development; production just says email is off.
     if (process.env.NODE_ENV === 'production') {

@@ -1,4 +1,4 @@
-import { queueNotice } from '../modules/owner-notices.js';
+import { notifyOwner, queueNotice } from '../modules/owner-notices.js';
 import { activateManualPlan, MANUAL_TIERS } from '../modules/manual-plans.js';
 import { eraseContact } from '../modules/reset.js';
 import { isAllowedModel } from '../ai/pricing.js';
@@ -414,7 +414,11 @@ export async function buildApi() {
     const result = await requestPasswordReset(body.email);
     if (result) {
       const link = `${config.dashboardUrl}/reset?token=${result.token}`;
-      await sendPasswordReset(result.user.email, link).catch((err) => logger.error({ err }, 'reset email failed'));
+      // Not awaited: a slower answer would reveal which addresses have an account.
+      void sendPasswordReset(result.user.email, link).catch(async (err) => {
+        logger.error({ err }, 'reset email failed');
+        await notifyOwner(`No se pudo enviar el correo para restablecer la contraseña a ${result.user.email}. Escríbele para ayudarle.`, `reset-mail:${result.user.email}:${new Date().toISOString().slice(0, 10)}`);
+      });
     }
     return { ok: true };
   });

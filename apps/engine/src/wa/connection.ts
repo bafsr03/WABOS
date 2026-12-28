@@ -222,7 +222,7 @@ async function openSocket(businessId: number, c: Conn, attempt: number): Promise
           logger.info({ businessId }, 'QR not scanned — waiting for the owner to ask again');
           closeSocket(c);
         } else {
-          logger.warn({ businessId, statusCode }, `connection closed — reconnecting in ${c.reconnectDelay}ms`);
+          logger.warn({ businessId, statusCode, reason: lastDisconnect?.error?.message }, `connection closed — reconnecting in ${c.reconnectDelay}ms`);
           scheduleReconnect(businessId, c);
         }
       }

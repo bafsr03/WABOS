@@ -1,0 +1,60 @@
+diff --git a/lib/Socket/messages-recv.js b/lib/Socket/messages-recv.js
+index c46b096077b8a9965722fe51257669fe6697b2a2..b258f04a7bcd76f749dfcf56c52b0bf8f7c147ec 100644
+--- a/lib/Socket/messages-recv.js
++++ b/lib/Socket/messages-recv.js
+@@ -97,8 +97,8 @@ export const makeMessagesRecvSocket = (config) => {
+         const { account, signedPreKey, signedIdentityKey: identityKey } = authState.creds;
+         if (retryCount === 1) {
+             //request a resend via phone
+-            const msgId = await requestPlaceholderResend(msgKey);
+-            logger.debug(`sendRetryRequest: requested placeholder resend for message ${msgId}`);
++            // WABOS: a failure here must not stop the retry receipt and the ack below.
++            requestPlaceholderResend(msgKey).catch((err) => logger.warn({ err, msgId }, 'placeholder resend failed'));
+         }
+         const deviceIdentity = encodeSignedDeviceIdentity(account, true);
+         await authState.keys.transaction(async () => {
+@@ -624,7 +624,7 @@ export const makeMessagesRecvSocket = (config) => {
+         if (getBinaryNodeChild(node, 'unavailable') && !encNode) {
+             await sendMessageAck(node);
+             const { key } = decodeMessageNode(node, authState.creds.me.id, authState.creds.me.lid || '').fullMessage;
+-            response = await requestPlaceholderResend(key);
++            response = await requestPlaceholderResend(key).catch((err) => { logger.warn({ err }, 'placeholder resend failed'); });
+             if (response === 'RESOLVED') {
+                 return;
+             }
+@@ -652,21 +652,28 @@ export const makeMessagesRecvSocket = (config) => {
+                         if (msg?.messageStubParameters?.[0] === MISSING_KEYS_ERROR_TEXT) {
+                             return sendMessageAck(node, NACK_REASONS.ParsingError);
+                         }
++                        // WABOS: as Baileys 7 does, always ack after asking for the retry. Unacked
++                        // messages come back on every reconnect, and WhatsApp ends the connection.
+                         retryMutex.mutex(async () => {
+-                            if (ws.isOpen) {
+-                                if (getBinaryNodeChild(node, 'unavailable')) {
+-                                    return;
+-                                }
++                            if (!ws.isOpen) {
++                                logger.debug({ node }, 'connection closed, ignoring retry req');
++                                return;
++                            }
++                            if (getBinaryNodeChild(node, 'unavailable')) {
++                                return; // acked above
++                            }
++                            try {
+                                 const encNode = getBinaryNodeChild(node, 'enc');
+                                 await sendRetryRequest(node, !encNode);
+                                 if (retryRequestDelayMs) {
+                                     await delay(retryRequestDelayMs);
+                                 }
+                             }
+-                            else {
+-                                logger.debug({ node }, 'connection closed, ignoring retry req');
++                            catch (err) {
++                                logger.error({ err }, 'failed to send retry');
+                             }
+-                        });
++                            await sendMessageAck(node, NACK_REASONS.UnhandledError);
++                        }).catch((err) => logger.error({ err }, 'failed to ack undecryptable message'));
+                     }
+                     else {
+                         // no type in the receipt => message delivered

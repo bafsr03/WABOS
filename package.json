@@ -32,6 +32,9 @@
       "dompurify": "^3.5.0",
       "nodemailer@9": "^9.1.0",
       "cross-spawn@7": "^7.1.0"
+    },
+    "patchedDependencies": {
+      "@whiskeysockets/baileys@6.7.23": "patches/@whiskeysockets__baileys@6.7.23.patch"
     }
   }
 }

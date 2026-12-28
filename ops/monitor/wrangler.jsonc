@@ -1,0 +1,17 @@
+{
+  // Published by hand: npx wrangler deploy (Cloudflare account that owns wabos.co)
+  "name": "wabos-monitor",
+  "main": "worker.js",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  "triggers": { "crons": ["*/5 * * * *"] },
+  "r2_buckets": [{ "binding": "BUCKET", "bucket_name": "wabos-backups" }],
+  "send_email": [{ "name": "MAIL", "destination_address": "bafsr@proton.me" }],
+  "vars": {
+    "MAIL_FROM": "alertas@wabos.co",
+    "MAIL_TO": "bafsr@proton.me",
+    // Not a secret: it can only check the server's signature.
+    "SERVER_PUBLIC_KEY": "MCowBQYDK2VwAyEAhKPRbwWqpIjFDL0xBJmaurprCjTYcoZWvH5G6H5MTmo="
+  }
+}

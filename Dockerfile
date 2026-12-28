@@ -13,6 +13,7 @@ ENV NODE_ENV=production
 
 # ---- install deps (cached on lockfile) ----
 COPY pnpm-workspace.yaml pnpm-lock.yaml package.json ./
+COPY patches ./patches
 COPY apps/engine/package.json ./apps/engine/
 COPY apps/dashboard/package.json ./apps/dashboard/
 COPY apps/web/package.json ./apps/web/

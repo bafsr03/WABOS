@@ -256,7 +256,7 @@ export async function buildApi() {
       if (!uid) { reply.code(401).send({ error: 'Unauthorized' }); return; }
       const requested = req.headers['x-business-id'] ? Number(req.headers['x-business-id']) : undefined;
       const businessId = await resolveBusinessForUser(uid, requested);
-      if (!businessId) { reply.code(403).send({ error: 'No tienes acceso a este negocio' }); return; }
+      if (!businessId) { reply.code(403).send({ error: 'No tienes acceso a este negocio', code: 'NOT_A_MEMBER' }); return; }
       (req as any).uid = uid;
       runWithBusiness(businessId, done);
     })().catch(done);

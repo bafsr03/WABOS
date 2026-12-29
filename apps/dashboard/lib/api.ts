@@ -18,6 +18,22 @@ export function setToken(token: string) {
 export function clearToken() {
   localStorage.removeItem('wabos_token');
   localStorage.removeItem('wabos_business_id');
+  // These belong to a business, and the server keeps its own copy.
+  for (const flag of ['onboarding_done', 'getting_started_hidden', 'knowledge_intro_hidden']) localStorage.removeItem(`wabos_${flag}`);
+}
+
+const userOf = (token: string | null): unknown => {
+  try { return JSON.parse(atob(token!.split('.')[1]!)).uid; } catch { return null; }
+};
+
+/** Another tab signed out, changed account or changed business: this one is showing the wrong shop. */
+export function onSessionChange(reload: () => void): () => void {
+  const check = (e: StorageEvent) => {
+    if (!e.oldValue) return;
+    if (e.key === 'wabos_business_id' || (e.key === 'wabos_token' && userOf(e.oldValue) !== userOf(e.newValue))) reload();
+  };
+  window.addEventListener('storage', check);
+  return () => window.removeEventListener('storage', check);
 }
 
 // The active workspace. Sent as X-Business-Id so the engine scopes every request
@@ -165,6 +181,12 @@ export async function api<T = any>(path: string, options: RequestInit = {}): Pro
   }
   if (!res.ok) {
     const body = await res.json().catch(() => ({}));
+    // The remembered business is not this account's: forget it and read again
+    // from its own. Reads only, so nothing is ever written to a shop by surprise.
+    if (body.code === 'NOT_A_MEMBER' && businessId && (options.method ?? 'GET') === 'GET') {
+      if (getBusinessId() === businessId) localStorage.removeItem('wabos_business_id');
+      return api<T>(path, options);
+    }
     throw new Error(body.error ?? `Request failed (${res.status})`);
   }
   return res.json();

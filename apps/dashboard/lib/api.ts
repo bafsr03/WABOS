@@ -77,6 +77,8 @@ async function authRequest(path: string, payload: object): Promise<boolean> {
     throw new Error(body.error ?? 'No se pudo completar la solicitud');
   }
   const { token, business } = await res.json();
+  // The remembered workspace may belong to whoever used this browser before.
+  clearToken();
   setToken(token);
   return Boolean(business);
 }

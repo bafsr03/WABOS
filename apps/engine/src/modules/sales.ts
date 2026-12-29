@@ -401,6 +401,7 @@ export interface DaySummary {
   byMethod: { method: string; total: number; net: number; count: number }[];
   byChannel: { channel: string; total: number; net: number; count: number }[];
   linelessCount: number; // sales with no products attached (WhatsApp/AI charges)
+  uncostedCount: number; // sales missing some product's cost: `margin` reads too high by it
 }
 
 export async function getDaySummary(day: string, opts: { channel?: 'pos' | 'whatsapp' | 'ai' } = {}): Promise<DaySummary> {
@@ -434,9 +435,17 @@ export async function getDaySummary(day: string, opts: { channel?: 'pos' | 'what
        AND NOT EXISTS (SELECT 1 FROM sale_items si WHERE si.sale_id = s.id)`,
     params,
   );
+  // A missing cost is stored as 0 on the line.
+  const uncosted = await one<{ n: number }>(
+    `SELECT COUNT(*)::int AS n FROM sales s WHERE ${where}
+       AND (EXISTS (SELECT 1 FROM sale_items si WHERE si.sale_id = s.id AND si.unit_cost = 0)
+            OR NOT EXISTS (SELECT 1 FROM sale_items si WHERE si.sale_id = s.id))`,
+    params,
+  );
   const t = totals ?? { count: 0, gross: 0, net: 0, fees: 0, cost: 0 };
   return {
     day, count: t.count, gross: t.gross, net: t.net, fees: t.fees, cost: t.cost,
     margin: round2(t.net - t.cost), byMethod, byChannel, linelessCount: lineless?.n ?? 0,
+    uncostedCount: uncosted?.n ?? 0,
   };
 }

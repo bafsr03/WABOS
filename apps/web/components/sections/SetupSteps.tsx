@@ -12,7 +12,12 @@ const STEPS = [
   { t: 'Prende la IA, si quieres', d: 'Vinculas tu WhatsApp como en WhatsApp Web y contesta con tu catálogo. La apagas cuando quieras.' },
 ];
 
-export function SetupSteps() {
+interface Step { t: string; d: string }
+
+export function SetupSteps({
+  steps = STEPS, lead = 'Tres pasos,', end = 'y ya vendes.',
+  note = 'Sin migraciones, sin capacitación y sin un número nuevo que repartir. Tus clientes te siguen escribiendo adonde siempre.',
+}: { steps?: Step[]; lead?: string; end?: string; note?: string }) {
   return (
     <section className="border-y border-border bg-bg-tint py-20 lg:py-28">
       <Container>
@@ -21,17 +26,17 @@ export function SetupSteps() {
             <div className="max-w-xl">
               <Eyebrow>Puesta en marcha</Eyebrow>
               <h2 className="mt-3 text-4xl leading-[1.04] text-fg sm:text-5xl">
-                Tres pasos, <span className="text-brand">y ya vendes.</span>
+                {lead} <span className="text-brand">{end}</span>
               </h2>
             </div>
             <p className="max-w-sm text-[15px] leading-relaxed text-muted">
-              Sin migraciones, sin capacitación y sin un número nuevo que repartir. Tus clientes te siguen escribiendo adonde siempre.
+              {note}
             </p>
           </div>
         </Reveal>
 
-        <RevealStagger className="mt-14 grid gap-px overflow-hidden rounded-2xl border border-border bg-border sm:grid-cols-2 lg:grid-cols-4">
-          {STEPS.map((s, i) => (
+        <RevealStagger className={`mt-14 grid gap-px overflow-hidden rounded-2xl border border-border bg-border ${steps.length === 3 ? 'lg:grid-cols-3' : 'sm:grid-cols-2 lg:grid-cols-4'}`}>
+          {steps.map((s, i) => (
             <RevealItem key={s.t} className="bg-bg-tint p-6 lg:p-7">
               <span className="tabular text-sm font-bold text-brand">0{i + 1}</span>
               <h3 className="mt-6 text-lg font-bold tracking-[-0.02em] text-fg">{s.t}</h3>

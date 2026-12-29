@@ -69,6 +69,30 @@ export const PRICING_FAQS: Faq[] = [
   },
 ];
 
+/** /ventas: where the «¿Cuánto ganaste hoy?» ad lands. */
+export const VENTAS_FAQS: Faq[] = [
+  {
+    q: '¿Cómo sabe cuánto gané?',
+    a: 'Pones una vez cuánto te cuesta cada producto. Al registrar una venta, WABOS resta ese costo y la comisión del pago. Si también anotas tus gastos, en Analítica ves tu ganancia neta.',
+  },
+  {
+    q: '¿Qué incluye gratis?',
+    a: 'Hasta 20 productos, ventas, stock, caja y tu carta digital. No vence y no pide tarjeta. Si tienes más productos, los planes empiezan en S/ 39 al mes.',
+  },
+  {
+    q: '¿Necesito una computadora o un equipo especial?',
+    a: 'No. Funciona en el navegador de tu celular, con internet. También puedes usarlo en una tablet o una computadora con la misma cuenta.',
+  },
+  {
+    q: 'Tengo muchos productos. ¿Los subo uno por uno?',
+    a: 'No hace falta. Puedes importarlos todos de una vez desde una hoja de cálculo, con su precio, su costo y su stock.',
+  },
+  {
+    q: '¿Emite boletas o facturas electrónicas?',
+    a: 'Todavía no. Por ahora WABOS genera notas de venta, que no reemplazan un comprobante de SUNAT.',
+  },
+];
+
 /** /carta-digital: the ad's landing page. */
 export const CARTA_FAQS: Faq[] = [
   {

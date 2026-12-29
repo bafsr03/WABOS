@@ -11,8 +11,9 @@ import { RiseHeadline } from '../motion/RiseHeadline';
  */
 export function CTASection({
   lines = ['Vende, cobra y cuadra tu caja', 'en WhatsApp.'],
+  href = REGISTER_URL,
   subtitle = 'Crea tu cuenta gratis, sin tarjeta, y publica tu carta. Tus clientes no instalan nada.',
-}: { lines?: string[]; subtitle?: string }) {
+}: { lines?: string[]; subtitle?: string; href?: string }) {
   return (
     <section className="relative isolate overflow-hidden border-t border-border">
       <Backdrop />
@@ -25,7 +26,7 @@ export function CTASection({
         />
         <p className="mx-auto mt-6 max-w-xl text-pretty text-lg text-muted">{subtitle}</p>
         <div className="mt-9 flex flex-col items-center justify-center gap-3 sm:flex-row">
-          <Button href={REGISTER_URL} size="xl" className="w-full sm:w-auto">
+          <Button href={href} size="xl" className="w-full sm:w-auto">
             Empieza gratis <ArrowRight size={16} />
           </Button>
           <DemoButton placement="cierre" className="w-full sm:w-auto" />

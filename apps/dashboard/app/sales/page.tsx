@@ -256,6 +256,8 @@ function DayStrip({ summary, methods }: { summary: DaySummary | null; methods: P
   if (!summary) return null;
   const cells: { label: string; value: string; sub?: string }[] = [
     { label: 'Ventas de hoy', value: money(summary.gross), sub: `${summary.count} venta${summary.count === 1 ? '' : 's'}` },
+    { label: 'Ganancia de hoy', value: money(summary.margin),
+      sub: summary.uncostedCount > 0 ? `falta el costo en ${summary.uncostedCount} venta${summary.uncostedCount === 1 ? '' : 's'}` : 'antes de tus gastos' },
     { label: 'Neto', value: money(summary.net), sub: summary.fees > 0 ? `comisiones ${money(summary.fees)}` : undefined },
     ...summary.byMethod.slice(0, 3).map((m) => ({
       label: methods.find((x) => x.id === m.method)?.label ?? m.method,

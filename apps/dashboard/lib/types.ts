@@ -17,6 +17,7 @@ export interface DaySummary {
   byMethod: { method: string; total: number; net: number; count: number }[];
   byChannel: { channel: string; total: number; net: number; count: number }[];
   linelessCount: number;
+  uncostedCount: number;
 }
 
 // The cash drawer for one day. `net` is what should physically be in it.

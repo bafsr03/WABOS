@@ -1,11 +1,12 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { motion } from 'framer-motion';
 import { Mail, Lock, Store, ArrowRight } from 'lucide-react';
 import { register } from '@/lib/api';
 import { track } from '@/lib/analytics';
+import { rememberStart, startUrl } from '@/lib/start';
 import { Input, Button } from '@/components/ui/primitives';
 import SocialAuth from '@/components/SocialAuth';
 
@@ -16,6 +17,9 @@ export default function RegisterPage() {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
 
+  const [shop, setShop] = useState(false);
+  useEffect(() => { setShop(rememberStart()); }, []);
+
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (password.length < 8) { setError('La contraseña debe tener al menos 8 caracteres'); return; }
@@ -25,9 +29,9 @@ export default function RegisterPage() {
     try {
       await register(email.trim(), password, businessName.trim());
       track('register_done');
-      // New shop → its carta first. Hard load (not router.replace) so an iOS
+      // New shop → its carta first, or its products if the ad was about sales. Hard load (not router.replace) so an iOS
       // standalone PWA stays fullscreen instead of dropping into Safari.
-      window.location.href = '/start';
+      window.location.href = startUrl();
     } catch (err: any) {
       setError(err.message ?? 'No se pudo crear la cuenta');
     } finally {
@@ -51,7 +55,7 @@ export default function RegisterPage() {
           <img src="/logo.png" alt="WABOS" width={40} height={40} className="h-10 w-10 rounded-xl object-cover shadow-[0_6px_18px_-4px_var(--brand)]" />
           <span className="font-display text-2xl font-semibold tracking-tight text-fg">WAB<span className="text-brand">OS</span></span>
         </div>
-        <p className="mt-3 text-sm text-muted">Crea tu cuenta y publica tu carta en unos minutos. Gratis y sin tarjeta.</p>
+        <p className="mt-3 text-sm text-muted">{shop ? 'Crea tu cuenta y registra tu primera venta en unos minutos.' : 'Crea tu cuenta y publica tu carta en unos minutos.'} Gratis y sin tarjeta.</p>
 
         <label className="mt-7 mb-1.5 block text-sm font-medium text-fg">Nombre del negocio</label>
         <div className="relative">

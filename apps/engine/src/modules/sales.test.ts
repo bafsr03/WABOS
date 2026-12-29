@@ -288,6 +288,8 @@ describe('getDaySummary + cash position', () => {
     expect(sum.gross).toBe(120);
     expect(sum.fees).toBe(3.5);
     expect(sum.net).toBe(116.5);
+    expect(sum.margin).toBe(108.5);   // 116.5 - 8 of cost
+    expect(sum.uncostedCount).toBe(1); // the service has no cost
     expect(sum.byMethod.find((m) => m.method === 'cash')!.total).toBe(20);
     expect(sum.byMethod.find((m) => m.method === 'card')!.total).toBe(100);
 

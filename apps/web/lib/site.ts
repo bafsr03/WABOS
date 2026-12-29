@@ -2,6 +2,8 @@
 export const APP_URL = process.env.NEXT_PUBLIC_APP_URL ?? 'http://localhost:3000';
 export const LOGIN_URL = `${APP_URL}/login`;
 export const REGISTER_URL = `${APP_URL}/register`;
+/** From the sales page: the app starts with products and a first sale, not with the carta. */
+export const REGISTER_SHOP_URL = `${REGISTER_URL}?para=tienda`;
 
 /** This marketing site's own origin — canonicals, sitemap, robots, JSON-LD. */
 export const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL ?? 'https://wabos.co').replace(/\/$/, '');
@@ -42,6 +44,7 @@ export const FOOTER_SECTIONS = [
     links: [
       { href: '/features', label: 'Funciones' },
       { href: '/pricing', label: 'Precios' },
+      { href: '/ventas', label: 'Ventas y ganancia' },
       { href: '/features#carta', label: 'Carta digital' },
       { href: '/features#ia', label: 'Empleado IA' },
       { href: '/features#cobros', label: 'Cobros verificados' },

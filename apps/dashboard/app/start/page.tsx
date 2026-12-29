@@ -12,6 +12,7 @@ import { photoJpeg } from '@/components/brand/images';
 import { toForm, type Carta } from '@/components/carta/types';
 import { shareLink } from '@/components/carta/share';
 import type { Product } from '@/components/products/types';
+import ShopStart from '@/components/onboarding/ShopStart';
 
 // From a new account to a published carta in three steps. No WhatsApp to link
 // and no plan to pick: the shop's number is enough to receive orders.
@@ -24,9 +25,11 @@ export default function StartPage() {
   const [step, setStep] = useState<0 | 1 | 2 | null>(null);
   const [carta, setCarta] = useState<Carta | null>(null);
   const [name, setName] = useState('');
+  const [shop, setShop] = useState(false);
 
   useEffect(() => {
     if (!getToken()) { window.location.replace('/login'); return; }
+    if (new URLSearchParams(window.location.search).get('para') === 'tienda') { setShop(true); return; }
     Promise.all([getStatus(), api<Record<string, string>>('/api/settings')]).then(async ([s, settings]) => {
       setName(settings.business_name ?? '');
       if (s.cartaPublished) setCarta(await api<Carta>('/api/carta'));
@@ -39,9 +42,9 @@ export default function StartPage() {
       <div className="mx-auto flex min-h-full w-full max-w-lg flex-col px-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-6">
         <header className="mb-7 flex items-center justify-between">
           <span className="flex items-center gap-2 font-display text-lg font-semibold"><img src="/logo.png" alt="" className="h-8 w-8 rounded-lg" />WABOS</span>
-          {step !== null && step < 2 && <Link href="/" className="text-sm text-muted hover:text-fg">Ahora no</Link>}
+          {(shop || (step !== null && step < 2)) && <Link href="/" className="text-sm text-muted hover:text-fg">Ahora no</Link>}
         </header>
-        {step === null ? <div className="grid flex-1 place-items-center"><Spinner /></div> : (
+        {shop ? <ShopStart /> : step === null ? <div className="grid flex-1 place-items-center"><Spinner /></div> : (
           <>
             <ol className="mb-7 grid grid-cols-3 gap-2" aria-label="Pasos">
               {STEPS.map((s, i) => (

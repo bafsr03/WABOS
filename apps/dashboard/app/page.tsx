@@ -115,7 +115,7 @@ export default function Home() {
         {/* Money — the same numbers Punto de venta, Caja and Analítica show. */}
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <StatCard label="Ventas hoy" value={money(today?.gross ?? 0)}
-            sub={today?.count ? `${today.count} venta${today.count === 1 ? '' : 's'} · neto ${money(today.net)}` : 'sin ventas todavía'}
+            sub={today?.count ? `${today.count} venta${today.count === 1 ? '' : 's'} · ${today.uncostedCount ? `neto ${money(today.net)}` : `ganancia ${money(today.margin)}`}` : 'sin ventas todavía'}
             icon={<Wallet size={18} />} chart={hasSales ? <Sparkline data={daily} className="h-full w-full" /> : undefined} />
           <StatCard label="Efectivo en caja" value={money(cash?.net ?? 0)}
             sub={cash?.status === 'closed' ? 'caja cerrada' : cash?.status === 'open' ? `inicio ${money(cash.opening)}` : 'caja sin abrir'}

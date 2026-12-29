@@ -9,7 +9,7 @@ La app y la web muestran S/39 (Básico) y S/79 (Avanzado). Quien ya pagaba conse
 - [ ] Mira qué cobra hoy la producción: `BILLING_PROVIDER` en el `.env` del servidor. Con Flow o Yape manual no hay nada que cambiar: el precio sale del código.
 - [ ] Si sigue **Lemon Squeezy**, cambia ahí el precio mensual de Básico (variante 2395724) y Avanzado (2395723). Si no, la web dirá S/39 y el cobro será de S/29.
 - [ ] Haz una compra de prueba y confirma que el total cobrado es el que muestra la web.
-- [ ] Reemplaza `[RAZÓN SOCIAL]` y `[DOMICILIO]` en las páginas legales: ahora la política de privacidad también cubre a quienes piden por la carta.
+- [x] Reemplaza `[RAZÓN SOCIAL]` y `[DOMICILIO]` en las páginas legales: ahora la política de privacidad también cubre a quienes piden por la carta.
 
 ## 2. Boletas y facturas, antes de anunciarlas
 

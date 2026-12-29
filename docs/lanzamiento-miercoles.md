@@ -6,7 +6,7 @@ No usamos el número demo (llega en febrero) ni prometemos IA, boletas o pagos v
 
 ## Antes de encender (martes 29)
 
-- [ ] Razón social y domicilio en las páginas legales.
+- [x] Razón social y domicilio en las páginas legales.
 - [ ] Un pago real de Básico (S/39) por Flow. Si falla, los primeros pagos se cobran por Yape y se activan en `/admin`.
 - [ ] En un iPhone y un Android: abrir wabos.co/carta-digital **desde un enlace dentro de Facebook**, registrarse con correo, publicar una carta, pedir desde otro celular y aceptar el pedido.
 - [ ] Página de Facebook de WABOS con logo, portada, enlace a wabos.co/carta-digital y Messenger activo. Messenger y support@wabos.co son el soporte hasta febrero.

@@ -15,19 +15,13 @@ export default function PrivacidadPage() {
       <h1 className="text-3xl font-semibold tracking-tight text-fg">Política de privacidad</h1>
       <p className="mt-2 text-sm text-subtle">Última actualización: {UPDATED}</p>
 
-      {/* TODO(legal): reemplazar por la razón social, RUC y domicilio fiscal reales
-          antes de publicar. Revisar con un abogado. */}
-      <div className="mt-6 rounded-xl border border-warn/25 bg-warn/[0.06] p-4 text-sm text-muted">
-        <strong className="text-fg">Pendiente de completar:</strong> faltan la razón social y el domicilio fiscal del responsable del tratamiento. Este documento debe ser revisado por un
-        abogado antes de publicarse.
-      </div>
-
+      {/* TODO(legal): falta la revisión de un abogado. */}
       <h2>1. Quiénes somos</h2>
       <p>
         WABOS es una plataforma que permite a un negocio gestionar su atención, sus ventas y sus cobros
         a través de WhatsApp. El responsable del tratamiento de los datos es{' '}
-        <strong>[RAZÓN SOCIAL]</strong>, con RUC <strong>10719654091</strong> y domicilio en{' '}
-        <strong>[DOMICILIO]</strong>, Perú.
+        <strong>Brian Sanchez Ramirez</strong>, con RUC <strong>10719654091</strong> y domicilio en{' '}
+        <strong>Av. José Santos Chocano, La Molina 15012, Lima</strong>, Perú.
       </p>
 
       <h2>2. Dos tipos de datos</h2>

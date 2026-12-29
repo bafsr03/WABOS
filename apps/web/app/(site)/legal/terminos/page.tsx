@@ -7,7 +7,7 @@ export const metadata = buildMetadata({
   path: '/legal/terminos',
 });
 
-const UPDATED = '11 de agosto de 2026';
+const UPDATED = '28 de diciembre de 2026';
 
 export default function TerminosPage() {
   return (
@@ -15,16 +15,12 @@ export default function TerminosPage() {
       <h1 className="text-3xl font-semibold tracking-tight text-fg">Términos y condiciones</h1>
       <p className="mt-2 text-sm text-subtle">Última actualización: {UPDATED}</p>
 
-      {/* TODO(legal): completar razón social / RUC / domicilio y revisar con abogado. */}
-      <div className="mt-6 rounded-xl border border-warn/25 bg-warn/[0.06] p-4 text-sm text-muted">
-        <strong className="text-fg">Pendiente de completar:</strong> faltan la razón social y el domicilio fiscal. Este documento debe ser revisado por un abogado antes de publicarse.
-      </div>
-
+      {/* TODO(legal): falta la revisión de un abogado. */}
       <h2>1. Aceptación</h2>
       <p>
         Al crear una cuenta o usar WABOS aceptas estos términos. El servicio es prestado por{' '}
-        <strong>[RAZÓN SOCIAL]</strong>, RUC <strong>10719654091</strong>, con domicilio en{' '}
-        <strong>[DOMICILIO]</strong>, Perú.
+        <strong>Brian Sanchez Ramirez</strong>, RUC <strong>10719654091</strong>, con domicilio en{' '}
+        <strong>Av. José Santos Chocano, La Molina 15012, Lima</strong>, Perú.
       </p>
 
       <h2>2. Qué es el servicio</h2>

@@ -6,10 +6,10 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Bot, Sparkles, Wallet, ShieldCheck, HelpCircle, Trash2, AlertTriangle, Store, Wand2, CreditCard, Check, Bell, Coins, Send, Download, Database, Plus, ChevronDown, BookOpen, SunMoon, Palette, UserRound, FileText, ReceiptText, type LucideIcon } from 'lucide-react';
 import Shell from '@/components/Shell';
-import { api, deleteAccount, getStatus, startCheckout, openBillingPortal, changePlan, cancelSubscription, resumeSubscription, syncBilling, changePassword, getToken, getBusinessId, ENGINE_URL, type Status, type CheckoutTier, type BillingInterval } from '@/lib/api';
+import { api, deleteAccount, getStatus, startCheckout, openBillingPortal, changePlan, cancelSubscription, resumeSubscription, setAutoRenew, syncBilling, changePassword, getToken, getBusinessId, ENGINE_URL, type Status, type CheckoutTier, type BillingInterval } from '@/lib/api';
 import { track } from '@/lib/analytics';
 import { cn } from '@/lib/cn';
-import { PageHeader, PageBody, Card, SectionCard, Input, Textarea, Select, Switch, Button, Field, Badge } from '@/components/ui/primitives';
+import { PageHeader, PageBody, Card, SectionCard, Input, Textarea, Select, Segmented, Switch, Button, Field, Badge } from '@/components/ui/primitives';
 import { useToast } from '@/components/ui/Toast';
 import { useConfirm } from '@/components/ui/Modal';
 import BrandTab from '@/components/brand/BrandTab';
@@ -562,7 +562,7 @@ const MANAGEABLE = ['active', 'on_trial', 'past_due', 'cancelled', 'paused'];
 // Lemon Squeezy's subscription statuses, as the owner should read them.
 const SUB_LABEL: Record<string, string> = {
   on_trial: 'En prueba', past_due: 'Pago pendiente', unpaid: 'Sin pagar', cancelled: 'Cancelada',
-  expired: 'Vencida', paused: 'Pausada', manual: 'Mes a mes',
+  expired: 'Vencida', paused: 'Pausada', manual: 'Pagado',
 };
 
 /**
@@ -618,7 +618,11 @@ function PlanTab({ toast }: { toast: (msg: string, tone?: 'success' | 'info' | '
   const confirm = useConfirm();
   const [status, setStatus] = useState<Status | null>(null);
   const [busy, setBusy] = useState(false);
-  const interval: BillingInterval = 'month';
+  const overdue = !!status?.currentPeriodEnd && status.currentPeriodEnd * 1000 <= Date.now();
+  const periodEnd = status?.currentPeriodEnd
+    ? new Date(status.currentPeriodEnd * 1000).toLocaleDateString('es-PE', { day: '2-digit', month: 'short', year: 'numeric' })
+    : null;
+  const [interval, setBillingInterval] = useState<BillingInterval>('month');
 
   const refresh = () => getStatus().then(setStatus).catch(() => {});
 
@@ -648,6 +652,8 @@ function PlanTab({ toast }: { toast: (msg: string, tone?: 'success' | 'info' | '
       const t = setTimeout(() => sync(), 8000);
       return () => clearTimeout(t);
     }
+    if (params.get('auto') === 'on') toast('Listo: tu plan se renueva solo cada mes.', 'success');
+    if (params.get('auto') === 'failed') toast('No se vinculó tu Yape ni tu tarjeta. No se cobró nada. Puedes intentarlo otra vez.', 'info');
     if (params.get('billing') === 'cancelled') toast('Pago cancelado.', 'info');
   }, [toast]);
 
@@ -676,6 +682,17 @@ function PlanTab({ toast }: { toast: (msg: string, tone?: 'success' | 'info' | '
     catch (err: any) { toast(err.message, 'error'); }
     finally { setBusy(false); }
   }
+  async function renewAlone(on: boolean) {
+    const price = status?.autoRenew.amount;
+    const ok = await confirm(on
+      ? { title: 'Renovar automáticamente', message: `Cada mes se cobrarán S/${price} al Yape o la tarjeta que vincules en la página de Flow. ${overdue ? 'Como tu plan ya venció, el primer cobro se hace hoy.' : `Hoy no se cobra nada: el primer cobro es el ${periodEnd}.`} Puedes desactivarlo cuando quieras.`, confirmLabel: 'Vincular Yape o tarjeta' }
+      : { title: 'Desactivar la renovación automática', message: `No se te volverá a cobrar.${overdue ? '' : ` Tu plan sigue activo hasta el ${periodEnd}.`} Cuando quieras, puedes pagar otro mes tú mismo.`, confirmLabel: 'Desactivar' });
+    if (!ok) return;
+    setBusy(true);
+    try { await setAutoRenew(on); if (on) return; toast('Renovación automática desactivada.', 'success'); await refresh(); }
+    catch (err: any) { toast(err.message, 'error'); }
+    setBusy(false);
+  }
   async function manage() {
     setBusy(true);
     try { await openBillingPortal(); } catch (err: any) { toast(err.message, 'error'); setBusy(false); }
@@ -692,11 +709,10 @@ function PlanTab({ toast }: { toast: (msg: string, tone?: 'success' | 'info' | '
 
   const sub = status.subscriptionStatus;
   const hasSub = !!sub && MANAGEABLE.includes(sub);       // has a subscription we can modify
-  const monthly = status.billingProvider === 'flow';       // paid month by month, nothing renews by itself
+  const prepaid = status.billingProvider === 'flow';       // paid in advance, by month or by year
+  const yearly = prepaid && interval === 'year';
+  const auto = status.autoRenew;
   const cancelled = sub === 'cancelled';                   // scheduled to end at period end
-  const periodEnd = status.currentPeriodEnd
-    ? new Date(status.currentPeriodEnd * 1000).toLocaleDateString('es-PE', { day: '2-digit', month: 'short', year: 'numeric' })
-    : null;
 
   return (
     <div className="space-y-5">
@@ -708,11 +724,11 @@ function PlanTab({ toast }: { toast: (msg: string, tone?: 'success' | 'info' | '
               <div className="flex flex-wrap items-center gap-2">
                 <span className="whitespace-nowrap font-medium text-fg">Plan actual</span>
                 <Badge tone={tier === 'free' ? 'neutral' : 'brand'}>{meta.label}</Badge>
-                {sub && sub !== 'active' && <Badge tone={sub === 'manual' ? 'neutral' : 'warn'}>{SUB_LABEL[sub] ?? sub}</Badge>}
+                {sub && sub !== 'active' && <Badge tone={sub === 'manual' ? 'neutral' : 'warn'}>{sub === 'manual' && overdue ? 'Por renovar' : SUB_LABEL[sub] ?? sub}</Badge>}
               </div>
               <p className="mt-0.5 text-xs text-muted">
                 {cancelled && periodEnd ? `Se cancela el ${periodEnd} — reanuda para seguir.`
-                  : sub === 'manual' && periodEnd ? `Pagado hasta el ${periodEnd}.`
+                  : sub === 'manual' && periodEnd ? (overdue ? `Venció el ${periodEnd}. Sigue activo unos días mientras lo renuevas.` : auto.on ? `Se renueva solo el ${periodEnd}: S/${auto.amount}.` : `Pagado hasta el ${periodEnd}.`)
                   : hasSub && periodEnd ? `Se renueva el ${periodEnd}.`
                   : meta.blurb}
               </p>
@@ -748,29 +764,45 @@ function PlanTab({ toast }: { toast: (msg: string, tone?: 'success' | 'info' | '
 
       {status.billingAvailable ? (
         <>
+        {auto.available && sub === 'manual' && auto.amount !== null && (
+          <Card className="flex items-center justify-between gap-4 p-5">
+            <div className="min-w-0">
+              <p className="font-medium text-fg">Renovar automáticamente</p>
+              <p className="mt-0.5 text-xs text-muted">
+                {auto.on ? `Próximo cobro: S/${auto.amount} ${overdue ? 'en estos días' : `el ${periodEnd}`}${auto.label ? `, con ${auto.label}` : ''}.`
+                  : `Vincula tu Yape o tarjeta y olvídate de pagar cada mes. El primer cobro sería de S/${auto.amount} ${overdue ? 'hoy' : `el ${periodEnd}`}.`}
+              </p>
+            </div>
+            <Switch checked={auto.on} onChange={(on) => { if (!busy) renewAlone(on); }} label="Renovar automáticamente" />
+          </Card>
+        )}
+        {prepaid && (
+          <Segmented value={interval} onChange={setBillingInterval} options={[{ id: 'month', label: 'Por mes' }, { id: 'year', label: 'Por año · 5% menos' }]} />
+        )}
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
           {SELF_SERVE.map(({ tier: t, popular }) => {
-            const price = status.planPrices[t];
+            const price = yearly ? status.yearPrices[t] : status.planPrices[t];
             return (
             <Card key={t} className={cn('flex flex-col gap-3 p-5', popular && 'border-brand/40')}>
               <div>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                   <span className="font-semibold text-fg">{TIER_META[t].label}</span>
                   {tier === t ? <Badge tone="brand"><Check size={11} /> Actual</Badge>
-                    : popular ? <Badge tone="brand">Más popular</Badge> : null}
+                    : popular ? <Badge tone="brand" className="whitespace-nowrap">Más popular</Badge> : null}
                 </div>
-                <p className="mt-1 text-xl font-semibold text-fg">S/{price}<span className="text-xs font-normal text-subtle"> /mes</span></p>
+                <p className="mt-1 text-xl font-semibold text-fg">S/{price.toLocaleString('es-PE')}<span className="text-xs font-normal text-subtle"> {yearly ? '/año' : '/mes'}</span></p>
+                {yearly && <p className="mt-0.5 text-xs font-medium text-success">Ahorras S/{status.planPrices[t] * 12 - price}</p>}
                 <p className="mt-0.5 text-xs text-muted">{TIER_META[t].blurb}</p>
               </div>
               {tier === t ? (
                 cancelled
                   ? <Button className="mt-auto w-full" disabled={busy} onClick={resume}>Reanudar</Button>
-                  : monthly && sub === 'manual'
-                  ? <Button className="mt-auto w-full" disabled={busy} onClick={() => subscribe(t)}>Pagar otro mes</Button>
+                  : prepaid && sub === 'manual'
+                  ? <Button className="mt-auto w-full" disabled={busy} onClick={() => subscribe(t)}>{yearly ? 'Pagar 1 año' : 'Pagar otro mes'}</Button>
                   : <Button className="mt-auto w-full" variant="secondary" disabled>Plan actual</Button>
               ) : (
                 <Button className="mt-auto w-full" disabled={busy} onClick={() => (hasSub ? change(t) : subscribe(t))}>
-                  {hasSub ? `Cambiar a ${TIER_META[t].label}` : monthly ? `Pagar 1 mes de ${TIER_META[t].label}` : `Suscribirme a ${TIER_META[t].label}`}
+                  {hasSub ? `Cambiar a ${TIER_META[t].label}` : prepaid ? `Pagar 1 ${yearly ? 'año' : 'mes'} de ${TIER_META[t].label}` : `Suscribirme a ${TIER_META[t].label}`}
                 </Button>
               )}
             </Card>
@@ -789,10 +821,12 @@ function PlanTab({ toast }: { toast: (msg: string, tone?: 'success' | 'info' | '
             <a href={CONTACT_URL} className="mt-auto"><Button variant="secondary" className="w-full">Contáctanos</Button></a>
           </Card>
         </div>
-        {monthly && (
+        {prepaid && (
           <p className="text-xs text-muted">
-            Pagas un mes por adelantado en la página segura de Flow. No se cobra solo: te avisamos antes de que venza.
-            Si pagas antes, el mes se suma. Si cambias de plan, los días que te quedan pasan al plan nuevo según su precio.
+            {yearly
+              ? `Es un solo pago por 12 meses en la página segura de Flow. No se renueva solo: te avisamos antes de que venza.${auto.on ? ' Al pagarlo se apaga tu renovación automática.' : ''}`
+              : `Pagas un mes por adelantado en la página segura de Flow. ${auto.on ? 'Después se renueva solo hasta que lo desactives.' : 'No se cobra solo: te avisamos antes de que venza.'}`}
+            {' '}Si pagas antes, el tiempo se suma. Si cambias de plan, los días que te quedan pasan al plan nuevo según su precio.
           </p>
         )}
         </>

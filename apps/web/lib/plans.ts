@@ -14,6 +14,9 @@
 
 export const FREE = { contacts: 100, products: 20, aiMessages: 200 };
 
+/** A year in one payment: 5% less, in whole soles. Same rule as the engine's yearPrice (manual-plans.ts). */
+export const yearPrice = (monthly: number) => Math.floor(monthly * 12 * 95 / 100);
+
 export interface Plan {
   id: 'basico' | 'avanzado' | 'pro' | 'enterprise';
   name: string;

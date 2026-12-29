@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { api } from '@/lib/api';
-import { PLAN_PRICE } from '@/lib/plans';
+import { PLAN_PRICE, yearPrice } from '@/lib/plans';
 import { useConfirm } from '@/components/ui/Modal';
 import { useToast } from '@/components/ui/Toast';
 
@@ -254,7 +254,7 @@ function ActivatePlan({ list, onDone }: { list: BizRow[]; onDone: () => void }) 
   const field = 'mt-1 block w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-fg';
   const set = (patch: Partial<typeof f>) => setF((old) => {
     const next = { ...old, ...patch };
-    if (patch.tier || patch.months) next.amount = String(PLAN_PRICE[next.tier] * (Number(next.months) || 1));
+    if (patch.tier || patch.months) next.amount = String(next.months === '12' ? yearPrice(PLAN_PRICE[next.tier]) : PLAN_PRICE[next.tier] * (Number(next.months) || 1));
     return next;
   });
   async function submit(e: React.FormEvent) {

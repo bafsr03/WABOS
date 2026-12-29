@@ -55,6 +55,7 @@ import { getPaymentSettings } from '../modules/charges.js';
 import { featureFlags, getPlanTier, isFeatureEnabled, assertWithinLimit, getAiUsage, isAiSpendWithinLimit } from '../modules/entitlements.js';
 import { isAdminUser, getAdminOverview, setCartaBlocked } from '../modules/admin.js';
 import { confirmFlowPayment } from '../modules/billing/flow.js';
+import { autoRenewStatus, startAutoRenew, finishAutoRenew, stopAutoRenew } from '../modules/billing/flow-renewals.js';
 import { createCheckoutSession, createPortalSession, handleWebhook, isBillingAvailable, changePlan, cancelSubscription, resumeSubscription, syncSubscriptionFromProvider } from '../modules/billing/index.js';
 import { startAgentTest, sendTestMessage, deleteTestConversation, sendTestReceipt, injectTestNotification, simulateOwnerReply, NOT_A_TEST, AI_UNAVAILABLE, AI_FAILED } from '../modules/agent-testing.js';
 import {
@@ -84,7 +85,7 @@ import {
   OrderError, orderInput, registerOrder, confirmOrder, listOrders, countNewOrders, acceptOrder, payOrder, finishOrder, cancelOrder,
   cancelOrderOfCharge, deleteOrder,
 } from '../modules/carta-orders.js';
-import { pricesFor } from '../modules/manual-plans.js';
+import { pricesFor, yearPrice } from '../modules/manual-plans.js';
 import { accountInput, disconnectSunat, getSaleSunat, getSunatAccount, issueDocument, issueInput, refreshDocument, saveSunatAccount, voidDocument } from '../modules/sunat.js';
 import { DocumentError, getDocumentProfile, saveDocumentProfile, getSaleDocument, saveSaleDocument, profileInput, documentInput } from '../modules/documents.js';
 import { isStorageConfigured, uploadProductImage, uploadImage } from '../modules/storage.js';
@@ -158,6 +159,7 @@ const PUBLIC_API_ROUTES = new Set([
   '/api/webhooks/billing',
   '/api/webhooks/flow',
   '/api/billing/flow/return',
+  '/api/billing/flow/linked',
   '/api/public/contact',
   '/api/public/carta/:slug',
   '/api/public/carta/:slug/logo',
@@ -566,6 +568,21 @@ export async function buildApi() {
     }
   });
 
+  // Monthly charge to a Yape or card the owner links on Flow's page. Turning it on
+  // answers with that page's address; turning it off is immediate.
+  app.post('/api/billing/auto-renew', async (req, reply) => {
+    const { on } = z.object({ on: z.boolean() }).parse(req.body);
+    try {
+      if (on) return { url: await startAutoRenew(currentBusinessId()) };
+      await stopAutoRenew(currentBusinessId());
+      return { ok: true };
+    } catch (err: any) {
+      if (err.code === 'BILLING_DISABLED') return reply.code(503).send({ error: err.message });
+      if (err.code === 'NO_SUBSCRIPTION') return reply.code(409).send({ error: err.message });
+      return billingFailed(reply, err);
+    }
+  });
+
   // Webhook-independent reconcile — pull the subscription from the provider and
   // apply it. Called after checkout (and by a manual "refresh" in the UI) so the
   // plan reflects even if the webhook was missed.
@@ -635,6 +652,7 @@ export async function buildApi() {
   app.get('/api/status', async () => {
     const wa = await waState();
     const usage = await getAiUsage();
+    const planPrices = await pricesFor(currentBusinessId());
     const biz = await one<{ subscription_status: string | null; current_period_end: number | null }>(
       'SELECT subscription_status, current_period_end FROM businesses WHERE id = $1', [currentBusinessId()]);
     return {
@@ -642,7 +660,9 @@ export async function buildApi() {
       qrDataUrl: wa.qr ? await QRCode.toDataURL(wa.qr, { margin: 1, width: 320 }) : null,
       aiAvailable: isAiAvailable(),
       planTier: await getPlanTier(),
-      planPrices: await pricesFor(currentBusinessId()),
+      planPrices,
+      yearPrices: { basico: yearPrice(planPrices.basico), avanzado: yearPrice(planPrices.avanzado), pro: yearPrice(planPrices.pro) },
+      autoRenew: await autoRenewStatus(currentBusinessId()),
       cartaPublished: await isCartaPublished(),
       newOrders: await countNewOrders(),
       features: await featureFlags(),
@@ -2038,6 +2058,16 @@ export async function buildApi() {
     handler: async (req, reply) => {
       const paid = await confirmFlowPayment(flowToken(req)).catch(() => false);
       return reply.redirect(`${config.dashboardUrl}/settings?tab=plan&billing=${paid ? 'success' : 'pending'}`, 303);
+    },
+  });
+
+  // Back from linking a Yape or card.
+  app.route({
+    method: ['GET', 'POST'], url: '/api/billing/flow/linked',
+    handler: async (req, reply) => {
+      const token = flowToken(req);
+      const on = token ? await finishAutoRenew(token).catch((err) => { logger.warn({ err }, 'flow link check failed'); return false; }) : false;
+      return reply.redirect(`${config.dashboardUrl}/settings?tab=plan&auto=${on ? 'on' : 'failed'}`, 303);
     },
   });
 

@@ -53,7 +53,11 @@ export const PRICING_FAQS: Faq[] = [
   },
   {
     q: '¿Puedo cambiar de plan cuando quiera?',
-    a: 'Sí, cuando quieras. Los días que ya pagaste pasan al plan nuevo según su precio. No hay permanencia ni penalidad: pagas mes a mes y, si no sigues, tu cuenta vuelve al espacio gratuito.',
+    a: 'Sí, cuando quieras. Los días que ya pagaste pasan al plan nuevo según su precio. No hay permanencia ni penalidad: pagas por adelantado y, si no sigues, tu cuenta vuelve al espacio gratuito.',
+  },
+  {
+    q: '¿Puedo pagar todo el año?',
+    a: 'Sí, en un solo pago y con 5% menos: Básico S/444, Avanzado S/900 y Pro S/1,584 por 12 meses. No se renueva solo: te avisamos antes de que venza.',
   },
   {
     q: 'El precio, ¿es por número de WhatsApp o por negocio?',

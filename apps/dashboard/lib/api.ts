@@ -209,6 +209,10 @@ export interface Status {
   planTier: string;
   /** Soles per month for this business; older customers keep the price they had. */
   planPrices: Record<CheckoutTier, number>;
+  /** Soles for twelve months in one payment. */
+  yearPrices: Record<CheckoutTier, number>;
+  /** Monthly charge to a linked Yape or card. `amount` is null while there is no paid plan to renew. */
+  autoRenew: { available: boolean; on: boolean; label: string | null; amount: number | null };
   /** '' until a WhatsApp number was linked. */
   accountPhone: string;
   cartaPublished: boolean;
@@ -232,6 +236,12 @@ export type BillingInterval = 'month' | 'year';
 export async function startCheckout(tier: CheckoutTier, interval: BillingInterval = 'month'): Promise<void> {
   const { url } = await api<{ url: string }>('/api/billing/checkout', { method: 'POST', body: JSON.stringify({ tier, interval }) });
   window.location.href = url;
+}
+
+/** On: leaves for Flow's page to link a Yape or card. Off: immediate. */
+export async function setAutoRenew(on: boolean): Promise<void> {
+  const { url } = await api<{ url?: string }>('/api/billing/auto-renew', { method: 'POST', body: JSON.stringify({ on }) });
+  if (url) window.location.href = url;
 }
 
 // Switch an existing subscription to another plan/interval (no redirect, prorated).

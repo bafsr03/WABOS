@@ -7,7 +7,7 @@ export const metadata = buildMetadata({
   path: '/legal/terminos',
 });
 
-const UPDATED = '28 de diciembre de 2026';
+const UPDATED = '29 de diciembre de 2026';
 
 export default function TerminosPage() {
   return (
@@ -78,7 +78,8 @@ export default function TerminosPage() {
         <li>Los precios están en soles e incluyen IGV, y se muestran en la página de precios.</li>
         <li>Cada plan tiene límites de contactos, productos, agentes y respuestas de IA al mes.</li>
         <li>Al alcanzar el límite mensual de respuestas de IA, esta deja de responder de forma automática hasta el siguiente periodo; el resto del servicio continúa funcionando.</li>
-        <li>Tu plan se paga por mes adelantado y no se renueva solo. Si alguna vez eliges una suscripción con cobro automático, te lo diremos antes de pagar y se renovará hasta que la canceles.</li>
+        <li>Tu plan se paga por adelantado, por un mes o por un año, y no se renueva solo. El pago anual es uno solo y cubre 12 meses.</li>
+        <li>Si la opción está disponible y activas la renovación automática, cada mes se cobrará el precio que aceptaste al Yape o la tarjeta que vinculaste. Te avisamos por correo antes de cada cobro y puedes desactivarla cuando quieras desde Ajustes.</li>
         <li>Si cambias de plan, los días que ya pagaste pasan al plan nuevo según su precio.</li>
       </ul>
 

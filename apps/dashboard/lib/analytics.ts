@@ -1,5 +1,5 @@
 import posthog from 'posthog-js';
-import { PLAN_PRICE } from './plans';
+import { PLAN_PRICE, yearPrice } from './plans';
 
 /**
  * Product analytics — the app half of the acquisition funnel.
@@ -66,7 +66,6 @@ export function track(event: AnalyticsEvent, props?: Record<string, unknown>): v
  * events below and nothing else. Unset NEXT_PUBLIC_META_PIXEL_ID → no-op.
  */
 const PIXEL_ID = process.env.NEXT_PUBLIC_META_PIXEL_ID ?? '';
-const ANNUAL_MONTHS_CHARGED = 10; // keep in step with apps/web/lib/plans.ts
 const CHECKOUT_KEY = 'wabos_checkout';
 
 type Fbq = ((...args: unknown[]) => void) & { callMethod?: (...a: unknown[]) => void; queue: unknown[]; push: unknown; loaded: boolean; version: string };
@@ -112,7 +111,7 @@ function resendPixelEvents(): void {
 function checkoutValue(tier: unknown, interval: unknown): number | undefined {
   const m = PLAN_PRICE[String(tier)];
   if (!m) return undefined;
-  return interval === 'year' ? m * ANNUAL_MONTHS_CHARGED : m;
+  return interval === 'year' ? yearPrice(m) : m;
 }
 
 function metaPixel(event: AnalyticsEvent, props?: Record<string, unknown>): void {

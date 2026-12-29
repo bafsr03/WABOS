@@ -7,7 +7,7 @@ export const metadata = buildMetadata({
   path: '/legal/privacidad',
 });
 
-const UPDATED = '28 de diciembre de 2026';
+const UPDATED = '29 de diciembre de 2026';
 
 export default function PrivacidadPage() {
   return (
@@ -82,8 +82,9 @@ export default function PrivacidadPage() {
         </li>
         <li><strong>Cloudflare</strong> — almacenamiento de las imágenes de productos.</li>
         <li>
-          <strong>Flow</strong> — cobro de los planes de WABOS. Recibe tu correo, el plan y el monto; los
-          datos de tu tarjeta o billetera los escribes en su página y nosotros no los vemos.
+          <strong>Flow</strong> — cobro de los planes de WABOS. Recibe tu correo, el plan y el monto y, si
+          activas la renovación automática, el nombre de tu negocio; los datos de tu tarjeta o billetera
+          los escribes en su página y nosotros no los vemos.
         </li>
         <li>
           <strong>Nubefact</strong> — solo si el negocio conecta su propia cuenta para emitir boletas y
